@@ -1,7 +1,7 @@
 {
-  "name": "DocTheatre-tools",
+  "name": "spectre-icon",
   "version": "1.0.0",
-  "description": "Utility scripts for the DocTheatre project",
+  "description": "Icon generation utility scripts for the Spectre project",
   "main": "convert-svg-to-png.js",
   "scripts": {
     "convert-icon": "node convert-svg-to-png.js"

@@ -1,4 +1,4 @@
-<h1 align="center">Spectre Previewer</h1>
+<h1 align="center">Spectre VS Code Extension</h1>
 
 <p align="center">
   <strong>The all-in-one preview companion for Markdown, PlantUML, Mermaid, and OpenAPI specs.</strong>
@@ -6,7 +6,7 @@
 
 ---
 
-**Spectre Previewer** is a rich, lightweight Visual Studio Code extension that provides an instantly responsive live preview for various technical documentation and diagram formats. Instead of juggling multiple disjointed extensions, Spectre brings a unified, elegant previewing experience to your technical documents.
+**Spectre** is a rich, lightweight Visual Studio Code extension that provides an instantly responsive live preview for various technical documentation and diagram formats. Instead of juggling multiple disjointed extensions, Spectre brings a unified, elegant previewing experience to your technical documents.
 
 ## ✨ Features
 
@@ -74,7 +74,7 @@ To package the extension into a `.vsix` file for local distribution or manual in
 npm run build
 npm run package
 ```
-A file named **`spectre-x.x.x.vsix`** will be created in the root directory.
+A `.vsix` package will be created in the `vscode-ext` directory.
 
 ---
 
