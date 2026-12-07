@@ -185,7 +185,7 @@ ${!isSwagger ? `    .container { max-width: 860px; margin: 0 auto; padding: 2.5r
   </script>`
       : `<div class="container">${bodyContent}</div>`
   }
-${isDiagram ? '<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"><\/script><script>mermaid.initialize({startOnLoad:true});<\/script>' : ''}
+${isDiagram ? '<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"><\/script><script>mermaid.initialize({startOnLoad:true,theme:\'neutral\'});<\/script>' : ''}
 </body>
 </html>`;
 }

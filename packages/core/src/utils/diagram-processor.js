@@ -268,7 +268,7 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
 
     if (blocksToRender.length > 0) {
       try {
-        const desiredTheme = isDarkMode ? 'dark' : 'default';
+        const desiredTheme = isDarkMode ? 'dark' : 'neutral';
 
         // Re-initialize mermaid if the theme has changed since the last render
         if (_lastMermaidTheme !== desiredTheme) {

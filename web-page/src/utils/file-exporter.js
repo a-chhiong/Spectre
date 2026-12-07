@@ -171,7 +171,7 @@ export const exporterService = {
   </div>
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-      mermaid.initialize({ startOnLoad: true, theme: 'default' });
+      mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
     });
   </script>
 </body>
