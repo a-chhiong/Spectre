@@ -24,3 +24,6 @@ dist-ssr
 .example
 .sample
 .kiro
+
+# Tauri build artifacts
+src-tauri/target

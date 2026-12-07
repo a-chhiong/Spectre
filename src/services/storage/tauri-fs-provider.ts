@@ -1,0 +1,311 @@
+import type {
+  EntryType,
+  ExternalChangeEvent,
+  ProjectRecord,
+  WorkspaceFile
+} from '../../types/workspace';
+import type { StorageProvider, UnwatchFn, WriteFileResult } from './storage-provider';
+
+const IGNORED_NAMES = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'out',
+  '.next',
+  '.nuxt',
+  '.cache',
+  '.DS_Store',
+  'Thumbs.db'
+]);
+
+const BINARY_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.icns',
+  '.pdf', '.zip', '.tar', '.gz', '.7z', '.rar', '.vsix', '.wasm',
+  '.woff', '.woff2', '.ttf', '.otf', '.eot',
+  '.mp3', '.wav', '.mp4', '.mov', '.webm', '.avi',
+  '.exe', '.dll', '.so', '.dylib', '.dmg', '.bin', '.lockb'
+]);
+
+const MAX_FILE_BYTES = 3 * 1024 * 1024; // 3 MB text guardrail
+const SELF_WRITE_SUPPRESS_MS = 1500;
+
+export class ConflictError extends Error {
+  readonly path: string;
+  readonly diskMtimeMs?: number;
+
+  constructor(path: string, diskMtimeMs?: number) {
+    super(`File "${path}" was modified externally on disk.`);
+    this.name = 'ConflictError';
+    this.path = path;
+    this.diskMtimeMs = diskMtimeMs;
+  }
+}
+
+function getSeparator(rootPath: string): string {
+  return rootPath.includes('\\') && !rootPath.includes('/') ? '\\' : '/';
+}
+
+function joinRoot(rootPath: string, relPath = ''): string {
+  const cleanRoot = rootPath.replace(/[\\/]+$/, '');
+  if (!relPath) return cleanRoot;
+  const sep = getSeparator(rootPath);
+  const cleanRel = relPath.replace(/^[\\/]+/, '').split('/').join(sep);
+  return `${cleanRoot}${sep}${cleanRel}`;
+}
+
+function toRelativePath(rootPath: string, absPath: string): string | null {
+  const normRoot = rootPath.replace(/\\/g, '/').replace(/\/+$/, '');
+  const normAbs = absPath.replace(/\\/g, '/');
+  if (!normAbs.startsWith(normRoot)) return null;
+  const rel = normAbs.slice(normRoot.length).replace(/^\/+/, '');
+  return rel || null;
+}
+
+function shouldIgnoreSegment(name: string): boolean {
+  return IGNORED_NAMES.has(name) || name.startsWith('._');
+}
+
+function shouldIgnoreRelPath(relPath: string): boolean {
+  const segments = relPath.split('/').filter(Boolean);
+  return segments.some(shouldIgnoreSegment);
+}
+
+function isBinaryFile(path: string): boolean {
+  const idx = path.lastIndexOf('.');
+  if (idx === -1) return false;
+  return BINARY_EXTENSIONS.has(path.slice(idx).toLowerCase());
+}
+
+export class TauriFSStorageProvider implements StorageProvider {
+  readonly mode = 'physical' as const;
+  private recentWrites = new Map<string, number>();
+
+  private markSelfWrite(fullPath: string): void {
+    const now = Date.now();
+    this.recentWrites.set(fullPath.replace(/\\/g, '/'), now);
+    for (const [key, ts] of this.recentWrites.entries()) {
+      if (now - ts > SELF_WRITE_SUPPRESS_MS * 2) {
+        this.recentWrites.delete(key);
+      }
+    }
+  }
+
+  private wasRecentlyWrittenByUs(fullPath: string): boolean {
+    const key = fullPath.replace(/\\/g, '/');
+    const ts = this.recentWrites.get(key);
+    if (!ts) return false;
+    return Date.now() - ts < SELF_WRITE_SUPPRESS_MS;
+  }
+
+  async pickFolder(): Promise<string | null> {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const selected = await open({
+      directory: true,
+      recursive: true,
+      multiple: false,
+      title: 'Open Local Folder'
+    });
+    if (typeof selected === 'string' && selected.length > 0) {
+      return selected;
+    }
+    return null;
+  }
+
+  async listFiles(project: ProjectRecord): Promise<WorkspaceFile[]> {
+    const rootPath = project.rootPath;
+    if (!rootPath) return [];
+
+    const fs = await import('@tauri-apps/plugin-fs');
+    const rootExists = await fs.exists(rootPath);
+    if (!rootExists) {
+      throw new Error('FOLDER_NOT_FOUND');
+    }
+
+    const collected: WorkspaceFile[] = [];
+
+    const walk = async (dirAbsPath: string, relPrefix: string): Promise<void> => {
+      const entries = await fs.readDir(dirAbsPath);
+      for (const entry of entries) {
+        if (!entry.name || shouldIgnoreSegment(entry.name) || entry.isSymlink) {
+          continue;
+        }
+
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        const fullPath = joinRoot(rootPath, relPath);
+
+        if (entry.isDirectory) {
+          collected.push({
+            projectKey: project.key,
+            path: relPath,
+            content: '',
+            type: 'dir',
+            updatedAt: Date.now()
+          });
+          await walk(fullPath, relPath);
+        } else if (entry.isFile) {
+          if (isBinaryFile(relPath)) continue;
+
+          try {
+            const info = await fs.stat(fullPath);
+            if (info.size > MAX_FILE_BYTES) continue;
+
+            const content = await fs.readTextFile(fullPath);
+            const mtimeMs = info.mtime ? info.mtime.getTime() : Date.now();
+            collected.push({
+              projectKey: project.key,
+              path: relPath,
+              content,
+              type: 'file',
+              updatedAt: mtimeMs,
+              diskMtimeMs: mtimeMs
+            });
+          } catch {
+            // Skip unreadable or non-UTF-8 files gracefully
+          }
+        }
+      }
+    };
+
+    await walk(rootPath, '');
+    return collected;
+  }
+
+  async readFile(project: ProjectRecord, relPath: string): Promise<WorkspaceFile | null> {
+    if (!project.rootPath) return null;
+    const fs = await import('@tauri-apps/plugin-fs');
+    const fullPath = joinRoot(project.rootPath, relPath);
+
+    if (!(await fs.exists(fullPath))) return null;
+    const info = await fs.stat(fullPath);
+    if (!info.isFile || isBinaryFile(relPath) || info.size > MAX_FILE_BYTES) {
+      return null;
+    }
+
+    const content = await fs.readTextFile(fullPath);
+    const mtimeMs = info.mtime ? info.mtime.getTime() : Date.now();
+    return {
+      projectKey: project.key,
+      path: relPath,
+      content,
+      type: 'file',
+      updatedAt: mtimeMs,
+      diskMtimeMs: mtimeMs
+    };
+  }
+
+  async writeFile(
+    project: ProjectRecord,
+    relPath: string,
+    content: string,
+    expectedMtimeMs?: number
+  ): Promise<WriteFileResult> {
+    if (!project.rootPath) throw new Error('Project has no rootPath.');
+    const fs = await import('@tauri-apps/plugin-fs');
+    const fullPath = joinRoot(project.rootPath, relPath);
+
+    const lastSlash = relPath.lastIndexOf('/');
+    if (lastSlash > 0) {
+      const parentRel = relPath.slice(0, lastSlash);
+      await fs.mkdir(joinRoot(project.rootPath, parentRel), { recursive: true });
+    }
+
+    if (expectedMtimeMs !== undefined && (await fs.exists(fullPath))) {
+      const info = await fs.stat(fullPath);
+      const currentMtime = info.mtime ? info.mtime.getTime() : undefined;
+      if (currentMtime !== undefined && currentMtime > expectedMtimeMs + 50) {
+        throw new ConflictError(relPath, currentMtime);
+      }
+    }
+
+    this.markSelfWrite(fullPath);
+    await fs.writeTextFile(fullPath, content);
+
+    try {
+      const updatedInfo = await fs.stat(fullPath);
+      return {
+        diskMtimeMs: updatedInfo.mtime ? updatedInfo.mtime.getTime() : Date.now()
+      };
+    } catch {
+      return { diskMtimeMs: Date.now() };
+    }
+  }
+
+  async createDir(project: ProjectRecord, relPath: string): Promise<void> {
+    if (!project.rootPath) throw new Error('Project has no rootPath.');
+    const fs = await import('@tauri-apps/plugin-fs');
+    const fullPath = joinRoot(project.rootPath, relPath);
+    this.markSelfWrite(fullPath);
+    await fs.mkdir(fullPath, { recursive: true });
+  }
+
+  async deleteEntry(project: ProjectRecord, relPath: string, _type: EntryType): Promise<void> {
+    if (!project.rootPath) throw new Error('Project has no rootPath.');
+    const { invoke } = await import('@tauri-apps/api/core');
+    const fullPath = joinRoot(project.rootPath, relPath);
+    this.markSelfWrite(fullPath);
+    await invoke('move_to_trash', { path: fullPath });
+  }
+
+  async renameEntry(
+    project: ProjectRecord,
+    oldPath: string,
+    newPath: string,
+    _type: EntryType
+  ): Promise<void> {
+    if (!project.rootPath) throw new Error('Project has no rootPath.');
+    const fs = await import('@tauri-apps/plugin-fs');
+    const oldFull = joinRoot(project.rootPath, oldPath);
+    const newFull = joinRoot(project.rootPath, newPath);
+
+    const lastSlash = newPath.lastIndexOf('/');
+    if (lastSlash > 0) {
+      await fs.mkdir(joinRoot(project.rootPath, newPath.slice(0, lastSlash)), { recursive: true });
+    }
+
+    this.markSelfWrite(oldFull);
+    this.markSelfWrite(newFull);
+    await fs.rename(oldFull, newFull);
+  }
+
+  async watchProject(
+    project: ProjectRecord,
+    onExternalChange: (event: ExternalChangeEvent) => void
+  ): Promise<UnwatchFn> {
+    if (!project.rootPath) return () => {};
+    const rootPath = project.rootPath;
+    const fs = await import('@tauri-apps/plugin-fs');
+
+    const unwatch = await fs.watch(
+      rootPath,
+      (event) => {
+        const relPaths: string[] = [];
+        for (const absPath of event.paths || []) {
+          if (this.wasRecentlyWrittenByUs(absPath)) continue;
+          const rel = toRelativePath(rootPath, absPath);
+          if (!rel || shouldIgnoreRelPath(rel) || isBinaryFile(rel)) continue;
+          relPaths.push(rel);
+        }
+
+        if (relPaths.length === 0) return;
+
+        let kind: ExternalChangeEvent['type'] = 'any';
+        if (typeof event.type === 'object' && event.type !== null) {
+          if ('create' in event.type) kind = 'create';
+          else if ('remove' in event.type) kind = 'remove';
+          else if ('modify' in event.type) kind = 'modify';
+        }
+
+        onExternalChange({ type: kind, paths: relPaths });
+      },
+      { recursive: true, delayMs: 250 }
+    );
+
+    return () => {
+      try {
+        unwatch();
+      } catch {
+        // Ignore unwatch errors on teardown
+      }
+    };
+  }
+}

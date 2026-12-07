@@ -1,0 +1,52 @@
+/* code-viewer.css - Co-located companion for code-viewer.js */
+
+.code-viewer-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+#previewer-target {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+}
+
+/* Child viewer components fill the previewer target */
+#previewer-target > markdown-viewer,
+#previewer-target > dbml-viewer,
+#previewer-target > diagram-viewer,
+#previewer-target > swagger-viewer,
+#previewer-target > html-viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media print {
+  .code-viewer-container {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+  #previewer-target {
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+#previewer-target::-webkit-scrollbar,
+#previewer-target *::-webkit-scrollbar {
+  display: none;
+}
+
+#previewer-target {
+  /* Hide scrollbar for Firefox and IE/Edge */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

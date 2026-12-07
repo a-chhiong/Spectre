@@ -3,8 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 const inputPath = path.join(__dirname, 'icon.svg');
-const outputPath1 = path.join(__dirname, '../vscode-ext/media/icons/icon.png');
-const outputPath2 = path.join(__dirname, '../web-page/public/icon.png');
+const outputPath = path.join(__dirname, '../public/icon.png');
 
 if (!fs.existsSync(inputPath)) {
     console.error(`Error: Could not find input file at ${inputPath}`);
@@ -13,7 +12,7 @@ if (!fs.existsSync(inputPath)) {
 
 console.log('Reading SVG from:', inputPath);
 
-const outputPaths = [outputPath1, outputPath2];
+const outputPaths = [outputPath];
 
 Promise.all(outputPaths.map(outputPath => {
     console.log('Writing PNG to:', outputPath);
