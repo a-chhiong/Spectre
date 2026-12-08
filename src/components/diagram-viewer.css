@@ -45,12 +45,12 @@ diagram-viewer.diagram-preview .diagram-viewer-container {
 
 /* Dedicated Paper Background for PlantUML / Mermaid SVGs */
 .diagram-viewer-paper {
-  background: #ffffff;
+  background: var(--diagram-surface);
   border-radius: 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
   padding: 20px;
   box-sizing: border-box;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--diagram-border);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -67,8 +67,6 @@ diagram-viewer.diagram-preview .diagram-viewer-container {
 
 /* Dark theme paper adjustments */
 [data-theme="dark"] .diagram-viewer-paper {
-  background: #1e2433;
-  border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
 

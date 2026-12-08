@@ -6,6 +6,29 @@ import { renderDiagrams } from '../utils/diagram-processor.js';
 import type { WorkspaceFile } from '../types/workspace';
 import './markdown-viewer.css';
 
+const ALERT_META = {
+  note: {
+    label: 'Note',
+    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><line x1="8" y1="7.2" x2="8" y2="11.2"/><circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/></svg>`
+  },
+  tip: {
+    label: 'Tip',
+    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.75 11.5h4.5M6.5 13.5h3M8 2a4.25 4.25 0 0 0-2.45 7.72c.48.35.75.87.75 1.44v.34h3.4v-.34c0-.57.27-1.09.75-1.44A4.25 4.25 0 0 0 8 2Z"/></svg>`
+  },
+  important: {
+    label: 'Important',
+    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.25A1.25 1.25 0 0 1 3.75 2h8.5a1.25 1.25 0 0 1 1.25 1.25v7.5A1.25 1.25 0 0 1 12.25 12H6.5l-2.75 2.25V12h-.01A1.25 1.25 0 0 1 2.5 10.75v-7.5Z"/><line x1="8" y1="4.7" x2="8" y2="8.1"/><circle cx="8" cy="10" r="0.6" fill="currentColor" stroke="none"/></svg>`
+  },
+  warning: {
+    label: 'Warning',
+    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.15 2.55a1 1 0 0 1 1.7 0l5.4 9.35A1 1 0 0 1 13.4 13.4H2.6a1 1 0 0 1-.85-1.5l5.4-9.35Z"/><line x1="8" y1="6" x2="8" y2="9.1"/><circle cx="8" cy="11.1" r="0.6" fill="currentColor" stroke="none"/></svg>`
+  },
+  caution: {
+    label: 'Caution',
+    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5.4 2 10.6 2 14 5.4 14 10.6 10.6 14 5.4 14 2 10.6 2 5.4"/><line x1="8" y1="5" x2="8" y2="8.7"/><circle cx="8" cy="10.9" r="0.6" fill="currentColor" stroke="none"/></svg>`
+  }
+} as const;
+
 /**
  * markdown-viewer — Renders Markdown documents with:
  * - @import statement preprocessing
@@ -64,6 +87,20 @@ export class MarkdownViewer extends LitElement {
       }
       return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer"${titleAttr}>${text}</a>`;
     };
+
+    const alertRegex = /^\s*<p>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s*<br\s*\/?>|\s*\n|\s+)?([\s\S]*?)<\/p>([\s\S]*)$/i;
+    renderer.blockquote = (quote: string): string => {
+      const match = quote.match(alertRegex);
+      if (match) {
+        const kind = match[1].toLowerCase() as keyof typeof ALERT_META;
+        const meta = ALERT_META[kind];
+        const firstPara = match[2].trim() ? `<p>${match[2].trim()}</p>` : '';
+        const body = `${firstPara}${match[3] || ''}`;
+        return `<div class="alert-callout alert-${kind}"><div class="alert-title">${meta.icon}<span>${meta.label}</span></div><div class="alert-body">${body}</div></div>\n`;
+      }
+      return `<blockquote>\n${quote}</blockquote>\n`;
+    };
+
     marked.setOptions({ renderer });
   }
 
