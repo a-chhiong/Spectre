@@ -307,26 +307,28 @@ This repository uses three GitHub Actions workflows:
 
 - **[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)** — runs on pushes and pull requests: `npm ci`, `npm run typecheck`, `npm test`, and `npm run build` across Ubuntu, Windows, and macOS, plus a `cargo check` job for the Tauri Rust crate on Ubuntu.
 - **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `./dist`.
-- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
+- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `src-vsix/package.json` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, builds/attaches the VS Code extension `spectre-<version>.vsix`, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
 
-To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v0.0.4` or run the **Release** workflow manually.
+To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), `src-vsix/package.json` (and `src-vsix/package-lock.json`), then push a matching tag such as `v0.0.4` or run the **Release** workflow manually.
 
 ```mermaid
 flowchart LR
     A["Push to main / master"] --> B["CI checks<br/>typecheck • tests • build"]
     B --> C["Deploy workflow<br/>GitHub Pages (web app)"]
 
-    D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml"]
+    D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml • src-vsix"]
     E --> F["Verify & package web<br/>spectre-web.zip + SHA-256"]
     E --> G["Matrix Tauri builds<br/>Windows • Linux • macOS Intel • Apple Silicon"]
+    E --> V["Build VS Code extension<br/>spectre-&lt;version&gt;.vsix"]
     F --> H["Draft GitHub Release"]
     G --> H
-    H --> I["Publish release<br/>web bundle + native installers"]
+    V --> H
+    H --> I["Publish release<br/>web bundle + VSIX + native installers"]
 
     classDef ci fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
     classDef release fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
     classDef output fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
-    class A,B,D,E,F,G ci
+    class A,B,D,E,F,G,V ci
     class H release
     class C,I output
 ```

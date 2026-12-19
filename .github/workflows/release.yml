@@ -1,8 +1,9 @@
 name: Release
 
 # Deliberate releases: push a `v*.*.*` tag, or run this workflow manually.
-# Every release publishes the static web bundle and native Tauri installers
-# (Windows, Linux, macOS Intel + Apple Silicon) to the same GitHub Release.
+# Every release publishes the static web bundle, the VS Code extension (.vsix),
+# and native Tauri installers (Windows, Linux, macOS Intel + Apple Silicon) to
+# the same GitHub Release.
 on:
   push:
     tags:
@@ -48,8 +49,9 @@ jobs:
           pkg_version=$(node -p "require('./package.json').version")
           tauri_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           cargo_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
-          if [[ "${pkg_version}" != "${tauri_version}" || "${pkg_version}" != "${cargo_version}" ]]; then
-            echo "ERROR: Version mismatch: package.json=${pkg_version}, tauri.conf.json=${tauri_version}, Cargo.toml=${cargo_version}" >&2
+          vsix_version=$(node -p "require('./src-vsix/package.json').version")
+          if [[ "${pkg_version}" != "${tauri_version}" || "${pkg_version}" != "${cargo_version}" || "${pkg_version}" != "${vsix_version}" ]]; then
+            echo "ERROR: Version mismatch: package.json=${pkg_version}, tauri.conf.json=${tauri_version}, Cargo.toml=${cargo_version}, src-vsix/package.json=${vsix_version}" >&2
             exit 1
           fi
           tag="v${pkg_version}"
@@ -139,6 +141,65 @@ jobs:
           path: spectre-web-${{ steps.meta.outputs.version }}.zip
           retention-days: 14
 
+  build-vsix:
+    name: Build VS Code extension (.vsix)
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            src-vsix/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install extension dependencies
+        run: npm ci
+        working-directory: src-vsix
+
+      - name: Typecheck extension
+        run: npm run typecheck
+        working-directory: src-vsix
+
+      - name: Test extension
+        run: npm test
+        working-directory: src-vsix
+
+      - name: Build and package VSIX
+        run: npm run package
+        working-directory: src-vsix
+
+      - name: Attach VSIX to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          vsix="src-vsix/spectre-${VERSION}.vsix"
+          test -f "${vsix}"
+          gh release upload "${TAG}" "${vsix}" --clobber
+
+      - name: Upload VSIX as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectre-vsix-${{ needs.prepare.outputs.version }}
+          path: src-vsix/spectre-${{ needs.prepare.outputs.version }}.vsix
+          retention-days: 14
+
   build-tauri:
     name: Tauri build (${{ matrix.label }})
     needs: prepare
@@ -220,7 +281,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [prepare, build-tauri]
+    needs: [prepare, build-tauri, build-vsix]
     runs-on: ubuntu-latest
     permissions:
       contents: write
