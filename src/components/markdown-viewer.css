@@ -1128,7 +1128,8 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   flex-shrink: 0;
 }
 
-.diagram-error-message {
+.diagram-error-message,
+.markdown-preview .diagram-error-card .diagram-error-message {
   margin: 0;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--viewer-border);

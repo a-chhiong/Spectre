@@ -438,6 +438,34 @@ function normalizeDiagramSvg(svg) {
 const inlineDiagramStates = new WeakMap();
 
 /**
+ * Remove interactive chrome/listeners from a diagram host before its contents
+ * are replaced (re-render, cache hydration, or error state). Without this a
+ * stale `data-zoom-enabled` attribute would suppress re-attaching the toolbar
+ * after `innerHTML`/`replaceChildren` wiped the old one.
+ * @param {HTMLElement} host
+ */
+function teardownInlineDiagramControls(host) {
+  if (!host) return;
+  const previousState = inlineDiagramStates.get(host);
+  if (previousState?.abortController) {
+    previousState.abortController.abort();
+  }
+  inlineDiagramStates.delete(host);
+  for (const child of Array.from(host.children)) {
+    if (child.classList.contains('inline-diagram-toolbar')) child.remove();
+  }
+  host.classList.remove('inline-diagram-interactive', 'is-zoomed', 'is-dragging');
+  host.removeAttribute('data-zoom-enabled');
+}
+
+function getDirectToolbar(host) {
+  for (const child of Array.from(host.children)) {
+    if (child.classList.contains('inline-diagram-toolbar')) return child;
+  }
+  return null;
+}
+
+/**
  * Markdown Preview Kit-style inline diagram chrome: hover toolbar with zoom
  * out / % / zoom in / Fit / 1:1 / Copy / Export, plus Ctrl/Alt+wheel zoom and
  * drag-to-pan when zoomed. Sizing itself is pure CSS (see markdown-viewer.css).
@@ -449,10 +477,15 @@ const inlineDiagramStates = new WeakMap();
  * @param {'mermaid' | 'plantuml'} kind
  */
 function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
-  if (host.getAttribute('data-zoom-enabled')) return;
+  if (getDirectToolbar(host)) return;
+  const previousState = inlineDiagramStates.get(host);
+  if (previousState?.abortController) {
+    previousState.abortController.abort();
+  }
   host.setAttribute('data-zoom-enabled', 'true');
   host.classList.add('inline-diagram-interactive');
 
+  const abortController = new AbortController();
   const state = {
     host,
     viewport,
@@ -462,7 +495,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     kind,
     fitMode: host.getAttribute('data-fit') || 'actual',
     zoom: 1,
-    baseWidth: null
+    baseWidth: null,
+    abortController
   };
   inlineDiagramStates.set(host, state);
 
@@ -544,73 +578,77 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
 
   applyFitMode(state.fitMode);
 
-  toolbar.addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-action]');
-    if (!btn) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const action = btn.getAttribute('data-action');
-    if (action === 'zoom-in') applyZoom(state.zoom * ZOOM_STEP);
-    else if (action === 'zoom-out') applyZoom(state.zoom / ZOOM_STEP);
-    else if (action === 'reset') applyZoom(1);
-    else if (action === 'fit') applyFitMode('fit');
-    else if (action === 'actual') applyFitMode('actual');
-    else if (action === 'copy') {
-      try {
-        await navigator.clipboard.writeText(source);
-        showToast('Copied diagram source', 'success');
-      } catch {
+  toolbar.addEventListener(
+    'click',
+    async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const action = btn.getAttribute('data-action');
+      if (action === 'zoom-in') applyZoom(state.zoom * ZOOM_STEP);
+      else if (action === 'zoom-out') applyZoom(state.zoom / ZOOM_STEP);
+      else if (action === 'reset') applyZoom(1);
+      else if (action === 'fit') applyFitMode('fit');
+      else if (action === 'actual') applyFitMode('actual');
+      else if (action === 'copy') {
         try {
-          const area = document.createElement('textarea');
-          area.value = source;
-          area.style.position = 'fixed';
-          area.style.left = '-9999px';
-          document.body.appendChild(area);
-          area.select();
-          const ok = document.execCommand('copy');
-          area.remove();
-          showToast(ok ? 'Copied diagram source' : 'Copy failed', ok ? 'success' : 'error');
+          await navigator.clipboard.writeText(source);
+          showToast('Copied diagram source', 'success');
         } catch {
-          showToast('Copy failed', 'error');
-        }
-      }
-    } else if (action === 'export') {
-      try {
-        const clone = svg.cloneNode(true);
-        clone.removeAttribute('style');
-        const viewBox = svg.getAttribute('viewBox');
-        let width = 800;
-        let height = 600;
-        if (viewBox) {
-          const parts = viewBox.split(/[\s,]+/).map(Number);
-          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
-            width = parts[2];
-            height = parts[3];
+          try {
+            const area = document.createElement('textarea');
+            area.value = source;
+            area.style.position = 'fixed';
+            area.style.left = '-9999px';
+            document.body.appendChild(area);
+            area.select();
+            const ok = document.execCommand('copy');
+            area.remove();
+            showToast(ok ? 'Copied diagram source' : 'Copy failed', ok ? 'success' : 'error');
+          } catch {
+            showToast('Copy failed', 'error');
           }
         }
-        if (!clone.getAttribute('viewBox')) {
-          clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      } else if (action === 'export') {
+        try {
+          const clone = svg.cloneNode(true);
+          clone.removeAttribute('style');
+          const viewBox = svg.getAttribute('viewBox');
+          let width = 800;
+          let height = 600;
+          if (viewBox) {
+            const parts = viewBox.split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+              width = parts[2];
+              height = parts[3];
+            }
+          }
+          if (!clone.getAttribute('viewBox')) {
+            clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+          }
+          clone.setAttribute('width', String(Math.round(width)));
+          clone.setAttribute('height', String(Math.round(height)));
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+          const svgString = new XMLSerializer().serializeToString(clone);
+          const [{ saveFilePlatform }, { projectManager }] = await Promise.all([
+            import('../services/platform'),
+            import('../services/project-manager')
+          ]);
+          const activePath = projectManager.activeFile$.value?.path || '';
+          const base = (activePath.split('/').pop() || kind)
+            .replace(/\.[^/.]+$/, '')
+            .replace(/[^a-z0-9_-]+/gi, '_') || kind;
+          await saveFilePlatform(`${base}-${kind}.svg`, svgString, MIME_SVG);
+          showToast('Exported SVG', 'success');
+        } catch (err) {
+          console.error('Failed to export inline diagram SVG:', err);
+          showToast('Failed to export SVG', 'error');
         }
-        clone.setAttribute('width', String(Math.round(width)));
-        clone.setAttribute('height', String(Math.round(height)));
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        const svgString = new XMLSerializer().serializeToString(clone);
-        const [{ saveFilePlatform }, { projectManager }] = await Promise.all([
-          import('../services/platform'),
-          import('../services/project-manager')
-        ]);
-        const activePath = projectManager.activeFile$.value?.path || '';
-        const base = (activePath.split('/').pop() || kind)
-          .replace(/\.[^/.]+$/, '')
-          .replace(/[^a-z0-9_-]+/gi, '_') || kind;
-        await saveFilePlatform(`${base}-${kind}.svg`, svgString, MIME_SVG);
-        showToast('Exported SVG', 'success');
-      } catch (err) {
-        console.error('Failed to export inline diagram SVG:', err);
-        showToast('Failed to export SVG', 'error');
       }
-    }
-  });
+    },
+    { signal: abortController.signal }
+  );
 
   viewport.addEventListener(
     'wheel',
@@ -621,42 +659,56 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       const direction = e.deltaY < 0 ? 1 : -1;
       applyZoom(state.zoom * (direction > 0 ? factor : 1 / factor));
     },
-    { passive: false }
+    { passive: false, signal: abortController.signal }
   );
 
-  host.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.inline-diagram-toolbar')) return;
-    applyFitMode('fit');
-  });
+  host.addEventListener(
+    'dblclick',
+    (e) => {
+      if (e.target.closest('.inline-diagram-toolbar')) return;
+      applyFitMode('fit');
+    },
+    { signal: abortController.signal }
+  );
 
   let panning = false;
   let panPointerId = null;
   let panX = 0;
   let panY = 0;
 
-  viewport.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || state.zoom <= 1.001) return;
-    if (e.target.closest('.inline-diagram-toolbar')) return;
-    panning = true;
-    panPointerId = e.pointerId;
-    panX = e.clientX;
-    panY = e.clientY;
-    try {
-      viewport.setPointerCapture(e.pointerId);
-    } catch {
-      // ignore pointer capture failures
-    }
-    host.classList.add('is-dragging');
-    e.preventDefault();
-  });
+  const listenerOptions = { signal: abortController.signal };
 
-  viewport.addEventListener('pointermove', (e) => {
-    if (!panning || e.pointerId !== panPointerId) return;
-    viewport.scrollLeft -= e.clientX - panX;
-    viewport.scrollTop -= e.clientY - panY;
-    panX = e.clientX;
-    panY = e.clientY;
-  });
+  viewport.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.button !== 0 || state.zoom <= 1.001) return;
+      if (e.target.closest('.inline-diagram-toolbar')) return;
+      panning = true;
+      panPointerId = e.pointerId;
+      panX = e.clientX;
+      panY = e.clientY;
+      try {
+        viewport.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore pointer capture failures
+      }
+      host.classList.add('is-dragging');
+      e.preventDefault();
+    },
+    listenerOptions
+  );
+
+  viewport.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!panning || e.pointerId !== panPointerId) return;
+      viewport.scrollLeft -= e.clientX - panX;
+      viewport.scrollTop -= e.clientY - panY;
+      panX = e.clientX;
+      panY = e.clientY;
+    },
+    listenerOptions
+  );
 
   const endPan = (e) => {
     if (!panning || e.pointerId !== panPointerId) return;
@@ -669,8 +721,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       // ignore
     }
   };
-  viewport.addEventListener('pointerup', endPan);
-  viewport.addEventListener('pointercancel', endPan);
+  viewport.addEventListener('pointerup', endPan, listenerOptions);
+  viewport.addEventListener('pointercancel', endPan, listenerOptions);
 }
 
 /**
@@ -719,6 +771,7 @@ function showDiagramError(element, kind, message) {
 
 function applyDiagramResult(host, result, source, kind, fitMode, enableZoom, extraAttrs = {}) {
   host.removeAttribute('data-diagram-rendering');
+  teardownInlineDiagramControls(host);
   if (result.error) {
     showDiagramError(host, kind, result.error);
     for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
@@ -816,6 +869,7 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
     container.querySelectorAll('.mermaid[data-diagram-kind="mermaid"]')
   ).filter((host) => {
     if (host.classList.contains('has-diagram-error')) return false;
+    if (host.getAttribute('data-diagram-rendering') === 'true') return false;
     return !(
       host.getAttribute('data-diagram-rendered') === 'true' &&
       host.getAttribute('data-diagram-theme-key') === themeKey
@@ -826,6 +880,7 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
     container.querySelectorAll('.plantuml-svg-container[data-diagram-kind="plantuml"]')
   ).filter((host) => {
     if (host.classList.contains('has-diagram-error')) return false;
+    if (host.getAttribute('data-diagram-rendering') === 'true') return false;
     const themeKeyAttr = isDarkMode ? '1' : '0';
     return !(
       host.getAttribute('data-diagram-rendered') === 'true' &&
