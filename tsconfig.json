@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "useDefineForClassFields": false
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }

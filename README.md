@@ -121,7 +121,10 @@ Spectre parses DBML locally using [`@dbml/core`](https://dbml.dbdiagram.io/) (`^
 ```text
 Spectre/
 ├── .github/workflows/
-│   └── deploy.yml                         # Automated GitHub Pages CI/CD pipeline
+│   ├── ci.yml                             # Typecheck, tests, web build & Tauri cargo check
+│   ├── deploy.yml                         # Automated GitHub Pages CI/CD pipeline
+│   └── release.yml                        # Versioned web + Tauri native GitHub Releases
+├── tests/                                 # Vitest unit tests (spec resolver, DBML converter, exports)
 ├── .vscode/                               # Legacy extension launch/task definitions
 ├── docs/                                  # DBML integration notes, architecture plan & sample schemas
 ├── icon/                                  # Master icon.svg & Sharp-based public/icon.png generator
@@ -178,7 +181,7 @@ Spectre/
 ## 🛠️ Quick Start & Local Development
 
 ### Prerequisites
-* **Node.js** (GitHub Actions CI uses **Node.js 20**; v18+ recommended) and **npm**
+* **Node.js** (GitHub Actions CI uses **Node.js 22 LTS**; **v22.12+** required) and **npm**
 * **Rust & Cargo** (`rust-version = "1.92"` in [`src-tauri/Cargo.toml`](./src-tauri/Cargo.toml)) + platform Tauri prerequisites — *only required for native desktop builds*
 
 ### Web App & Tauri Desktop
@@ -195,8 +198,14 @@ npm run build
 # Preview the production bundle locally
 npm run preview
 
-# Run TypeScript typechecking (requires typescript devDependency installed)
+# Run TypeScript typechecking
 npm run typecheck
+
+# Run unit tests (Vitest)
+npm test
+
+# Run typecheck + tests + production build
+npm run check
 
 # Launch the native Tauri v2 desktop app (starts Vite dev server automatically)
 npm run tauri dev
@@ -239,16 +248,20 @@ node convert-svg-to-png.js
 | **Diagram Engines** | [Mermaid](https://mermaid.js.org/), [PlantUML](https://plantuml.com/), [d3-zoom](https://d3js.org/d3-zoom) | `^11.15.0` / vendored / `^3.0.0` | Offline vector diagram rendering & interactive canvas pan/zoom (`d3-zoom` imported in `diagram-viewer.js`) |
 | **Archive I/O** | [JSZip](https://stuk.github.io/jszip/) | `^3.10.1` | Browser project ZIP import and export |
 | **Desktop Shell** | [Tauri v2](https://v2.tauri.app/) (`fs`, `dialog`, `trash`) | `^2.13.0` (Rust `2.13.0`) | Native disk access, recursive file watching & OS Trash deletion |
-| **Build & Types** | [Vite](https://vite.dev/) & [TypeScript](https://www.typescriptlang.org/) | `^5.4.21` / `^7.0.2` | Fast HMR dev server, static bundling & `tsc --noEmit` checking |
+| **Build & Types** | [Vite](https://vite.dev/) & [TypeScript](https://www.typescriptlang.org/) | `^8.4.4` / `^7.0.2` | Fast HMR dev server, static bundling & `tsc --noEmit` checking |
+| **Testing** | [Vitest](https://vitest.dev/) | `^5.1.2` | Unit tests for the spec resolver, DBML converter & export helpers |
 
 ---
 
 ## 🚀 Automated CI/CD & Deployment
 
-This repository includes a GitHub Actions workflow ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)) that automatically:
-1. Checks out the repository and sets up **Node.js 20** with `package-lock.json` npm caching on pushes to `main` or `master` (or manual `workflow_dispatch`).
-2. Installs dependencies via `npm ci` and runs `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`.
-3. Uploads `./dist` and deploys directly to **GitHub Pages**.
+This repository uses three GitHub Actions workflows:
+
+- **[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)** — runs on pushes and pull requests: `npm ci`, `npm run typecheck`, `npm test`, and `npm run build` across Ubuntu, Windows, and macOS, plus a `cargo check` job for the Tauri Rust crate on Ubuntu.
+- **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `./dist`.
+- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
+
+To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v1.0.0` or run the **Release** workflow manually.
 
 ---
 

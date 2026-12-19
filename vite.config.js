@@ -17,5 +17,9 @@ export default defineConfig({
         '/vendor/plantuml/plantuml.js'
       ]
     }
+  },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.{js,ts}']
   }
 });

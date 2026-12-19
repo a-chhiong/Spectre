@@ -14,19 +14,33 @@ function downloadFile(blob, filename) {
 }
 
 /**
+ * Helper: Normalize a filename segment to lowercase alphanumerics, underscores and dashes.
+ * @param {string} value Raw filename segment
+ * @returns {string}
+ */
+function sanitizeFilenameSegment(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+/**
  * Helper: Get filename safe for saving, prefixed by the project name
  * @param {string} projectName Name of the active project
- * @param {Object} activeFile Active file object
+ * @param {Object|null} activeFile Active file object
  * @param {string} suffix Suffix to append (e.g. "-diagram.svg")
+ * @param {string|null} [scope] Optional override for the base name (e.g. a DBML table path)
+ * @returns {string}
  */
 export function getExportFilename(projectName, activeFile, suffix, scope = null) {
-  const cleanProjName = (projectName || 'project').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  const cleanProjName = sanitizeFilenameSegment(projectName) || 'project';
   
   let baseName = '';
   if (scope) {
-    baseName = scope.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    baseName = sanitizeFilenameSegment(scope);
   } else if (activeFile && activeFile.path) {
-    baseName = activeFile.path.split('/').pop().replace(/\.[^/.]+$/, '').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    baseName = sanitizeFilenameSegment(activeFile.path.split('/').pop().replace(/\.[^/.]+$/, ''));
   }
     
   if (baseName) {

@@ -81,7 +81,8 @@ function renderHtmlTable(headers, rows) {
 
  * @param {Object} database The parsed Database object
  * @param {string} entrypointName Filename of the compiled entrypoint (e.g. "index.dbml")
- * @param {string} activeAbsPath Optional path to filter tables by
+ * @param {string|null} [activeNodePath] Optional path to filter tables by
+ * @param {Object} [options] Rendering options
  * @returns {string} Compiled markdown string
  */
 export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, options = {}) {
@@ -636,6 +637,8 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
 /**
  * Compiles a database AST to a Mermaid ER diagram code string representing the entire schema.
  * @param {Object} database The parsed Database object
+ * @param {string|null} [activeNodePath] Optional node path to filter the diagram by
+ * @param {string} [groupingMode] Grouping mode (e.g. "schema" or "tableGroup")
  * @returns {string} Mermaid ER diagram code
  */
 export function compileDbmlToMermaid(database, activeNodePath = null, groupingMode = 'schema') {

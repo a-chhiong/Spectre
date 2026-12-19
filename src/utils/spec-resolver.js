@@ -153,8 +153,8 @@ export const resolverService = {
   /**
    * Bundle a multi-file OpenAPI definition starting from the root entrypoint
    * @param {Array<Object>} files List of virtual files
-   * @param {string} entrypoint e.g. "openapi/openapi.yaml"
-   * @returns {Object} { spec: Object, errors: Array<string>, resolvedFiles: Set<string> }
+   * @param {string} [entrypoint] e.g. "openapi/openapi.yaml"
+   * @returns {{ spec: Record<string, any>|null, errors: Array<string>, resolvedFiles: Set<string> }}
    */
   resolve(files, entrypoint = 'openapi/openapi.yaml') {
     const errors = [];

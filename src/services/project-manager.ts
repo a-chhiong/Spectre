@@ -306,7 +306,14 @@ paths: {}
    * Switch active project cleanly (flushing pending writes first).
    */
   async switchProject(key: string, targetFilePath: string | null = null): Promise<void> {
-    await this.flushPendingWrites();
+    try {
+      await this.flushPendingWrites();
+    } catch (err) {
+      // Abort the switch so unsaved edits remain in memory instead of being discarded.
+      console.error('Failed to flush pending writes before switching projects:', err);
+      this.fsStatus$.next('dirty');
+      return;
+    }
     this.stopWatcher();
     this.dirtyPaths.clear();
     this.emitDirtyPaths();
@@ -460,7 +467,13 @@ paths: {}
    * Close a local folder in Tauri mode (removes workspace entry only — NEVER deletes disk files).
    */
   async closeFolder(key: string): Promise<void> {
-    await this.flushPendingWrites(key);
+    try {
+      await this.flushPendingWrites(key);
+    } catch (err) {
+      console.error('Failed to flush pending writes before closing folder:', err);
+      this.fsStatus$.next('dirty');
+      return;
+    }
     if (this.currentProjectKey$.value === key) {
       this.stopWatcher();
     }
@@ -537,7 +550,9 @@ paths: {}
     }
 
     const timer = setTimeout(() => {
-      void this.commitPendingWrite(pendingKey);
+      void this.commitPendingWrite(pendingKey).catch((err) => {
+        console.error(`Autosave failed for "${file.path}":`, err);
+      });
     }, 500);
 
     this.pendingWrites.set(pendingKey, {
@@ -592,6 +607,8 @@ paths: {}
         this.fsStatus$.next('conflict');
         return;
       }
+      // Keep the file marked dirty so the user can retry with Ctrl/Cmd+S.
+      this.fsStatus$.next('dirty');
       throw err;
     }
   }
@@ -643,7 +660,8 @@ paths: {}
           });
           this.fsStatus$.next('conflict');
         } else {
-          throw err;
+          console.error(`Failed to save "${active.path}":`, err);
+          this.fsStatus$.next('dirty');
         }
       }
     }
@@ -1017,7 +1035,9 @@ paths: {}
   }
 
   setActiveFile(path: string): void {
-    void this.flushPendingWrites();
+    void this.flushPendingWrites().catch((err) => {
+      console.error('Failed to flush pending writes while switching files:', err);
+    });
     const file = this.files$.value.find((f) => f.path === path);
     if (file) {
       this.activeFile$.next(file);
