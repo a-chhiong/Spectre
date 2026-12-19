@@ -1,5 +1,73 @@
+import { settingsService } from '../services/settings';
+import { showToast } from '../utils/toast';
+
 // Cache dynamically loaded Mermaid engine
 let cachedMermaid = null;
+
+function cssVar(name, fallback) {
+  if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function getSpectreMermaidThemeVariables(isDarkMode) {
+  const bgPrimary = cssVar('--bg-primary', isDarkMode ? '#161a22' : '#f5f6f8');
+  const bgSecondary = cssVar('--bg-secondary', isDarkMode ? '#1d212b' : '#ffffff');
+  const bgTertiary = cssVar('--bg-tertiary', isDarkMode ? '#252a36' : '#e9ebef');
+  const textPrimary = cssVar('--text-primary', isDarkMode ? '#e3e6ec' : '#1c2430');
+  const textSecondary = cssVar('--text-secondary', isDarkMode ? '#9aa3b2' : '#667085');
+  const accent = cssVar('--accent-color', '#14b8a6');
+  const border = cssVar('--border-color', isDarkMode ? '#2a303c' : '#d9dde4');
+  return {
+    darkMode: isDarkMode,
+    background: bgPrimary,
+    mainBkg: bgSecondary,
+    primaryColor: isDarkMode ? '#173c3b' : '#ccfbf1',
+    primaryTextColor: textPrimary,
+    primaryBorderColor: accent,
+    secondaryColor: bgTertiary,
+    secondaryTextColor: textPrimary,
+    secondaryBorderColor: border,
+    tertiaryColor: bgSecondary,
+    tertiaryTextColor: textPrimary,
+    tertiaryBorderColor: border,
+    lineColor: textSecondary,
+    textColor: textPrimary,
+    nodeTextColor: textPrimary,
+    nodeBorder: accent,
+    clusterBkg: bgSecondary,
+    clusterBorder: border,
+    titleColor: textPrimary,
+    edgeLabelBackground: bgSecondary,
+    actorBkg: bgSecondary,
+    actorBorder: accent,
+    actorTextColor: textPrimary,
+    actorLineColor: textSecondary,
+    signalColor: textSecondary,
+    signalTextColor: textPrimary,
+    labelBoxBkgColor: bgTertiary,
+    labelBoxBorderColor: border,
+    labelTextColor: textPrimary,
+    loopTextColor: textPrimary,
+    noteBkgColor: isDarkMode ? '#2c2a1e' : '#fef9c3',
+    noteBorderColor: isDarkMode ? '#6b5c1e' : '#eab308',
+    noteTextColor: textPrimary,
+    fontFamily: 'Inter, Outfit, system-ui, -apple-system, sans-serif'
+  };
+}
+
+function getMermaidThemeConfig(isDarkMode) {
+  const choice = isDarkMode
+    ? settingsService.mermaidDarkTheme$.value
+    : settingsService.mermaidLightTheme$.value;
+  if (choice === 'spectre') {
+    return {
+      theme: 'base',
+      themeVariables: getSpectreMermaidThemeVariables(isDarkMode)
+    };
+  }
+  return { theme: choice || (isDarkMode ? 'dark' : 'neutral') };
+}
 async function getMermaid() {
   if (!cachedMermaid) {
     const mod = await import('mermaid');
@@ -69,36 +137,44 @@ function loadPlantUMLFiles() {
 /**
  * Load the plantuml.js core module after viz-global.js
  */
+function loadClassicScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.body.appendChild(script);
+  });
+}
+
 function loadPlantUMLCore(resolve, reject) {
   // Bypass Vite's static import analyzer by constructing import dynamically
   const dynamicImport = new Function('m', 'return import(m)');
-  
-  if (window.__ASSETS__ && window.__ASSETS__.vendorBase) {
-    const base = window.__ASSETS__.vendorBase.endsWith('/')
-      ? window.__ASSETS__.vendorBase
-      : window.__ASSETS__.vendorBase + '/';
-    dynamicImport(`${base}plantuml.js`)
-      .then((module) => {
-        pumlModule = module;
-        resolve(pumlModule);
-      })
-      .catch((err) => {
-        pumlLoadingPromise = null;
-        reject(new Error('Failed to load plantuml.js module: ' + err.message));
-      });
-  } else {
-    const baseUrl = import.meta.env.BASE_URL || '/';
-    const cleanBase = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
-    dynamicImport(`${cleanBase}vendor/plantuml/plantuml.js`)
-      .then((module) => {
-        pumlModule = module;
-        resolve(pumlModule);
-      })
-      .catch((err) => {
-        pumlLoadingPromise = null;
-        reject(new Error('Failed to load plantuml.js module: ' + err.message));
-      });
-  }
+  const base = window.__ASSETS__ && window.__ASSETS__.vendorBase
+    ? (window.__ASSETS__.vendorBase.endsWith('/') ? window.__ASSETS__.vendorBase : window.__ASSETS__.vendorBase + '/')
+    : (() => {
+        const baseUrl = import.meta.env.BASE_URL || '/';
+        return baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+      })();
+  const vendorBase = window.__ASSETS__ && window.__ASSETS__.vendorBase
+    ? base
+    : `${base}vendor/plantuml/`;
+
+  Promise.all([
+    loadClassicScript(`${vendorBase}themes.js`),
+    loadClassicScript(`${vendorBase}openiconic.js`),
+    loadClassicScript(`${vendorBase}emoji.js`)
+  ])
+    .then(() => dynamicImport(`${vendorBase}plantuml.js`))
+    .then((module) => {
+      pumlModule = module;
+      resolve(pumlModule);
+    })
+    .catch((err) => {
+      pumlLoadingPromise = null;
+      reject(new Error('Failed to load plantuml.js module: ' + err.message));
+    });
 }
 
 /**
@@ -127,118 +203,255 @@ function renderPumlToString(lines, isDarkMode) {
 }
 
 /**
- * Enable interactive Ctrl+wheel zoom, drag-to-pan, and double-click fit on a rendered
- * Mermaid SVG container embedded in the document view.
- * Mirrors the diagram-viewer UX: Ctrl+wheel zooms toward cursor, plain wheel scrolls normally.
- * @param {HTMLElement} container The .mermaid div containing the SVG
+ * Markdown Preview Kit-style inline diagram chrome: hover toolbar with zoom out / % /
+ * zoom in / Fit / 1:1 / Copy source / Export SVG, plus drag-to-pan, Ctrl+wheel
+ * cursor-anchored zoom, and double-click fit. Works for Mermaid and PlantUML SVGs.
+ * @param {HTMLElement} container The diagram block element containing the SVG
+ * @param {string} source Original diagram source text
+ * @param {string} kind 'mermaid' | 'plantuml'
  */
-function enableMermaidInteractiveZoom(container) {
+function attachInlineDiagramControls(container, source, kind = 'diagram') {
   const svg = container.querySelector('svg');
   if (!svg || container.getAttribute('data-zoom-enabled')) return;
-
   container.setAttribute('data-zoom-enabled', 'true');
-  container.style.overflow = 'hidden';
-  container.style.position = 'relative';
-  container.style.cursor = 'grab';
-  container.title = 'Ctrl+Scroll to zoom · Drag to pan · Double-click to fit';
+  container.classList.add('inline-diagram-interactive');
+
+  const PADDING = 12;
+  const MIN_SCALE = 0.1;
+  const MAX_SCALE = 8;
+  const ZOOM_STEP = 1.2;
+
+  let naturalWidth = 800;
+  let naturalHeight = 600;
+  try {
+    const vbAttr = svg.getAttribute('viewBox');
+    if (vbAttr) {
+      const parts = vbAttr.split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+        naturalWidth = parts[2];
+        naturalHeight = parts[3];
+      }
+    }
+    if (!vbAttr || !naturalWidth || !naturalHeight) {
+      const box = svg.getBBox?.();
+      if (box && box.width > 0 && box.height > 0) {
+        naturalWidth = box.width;
+        naturalHeight = box.height;
+      }
+    }
+  } catch {
+    // fall back to defaults
+  }
+  if (!naturalWidth || !naturalHeight) {
+    const rect = svg.getBoundingClientRect();
+    naturalWidth = rect.width || 800;
+    naturalHeight = rect.height || 600;
+  }
+
+  svg.style.maxWidth = 'none';
+  svg.style.width = `${naturalWidth}px`;
+  svg.style.height = `${naturalHeight}px`;
+  svg.style.display = 'block';
+  svg.style.transformOrigin = '0 0';
+  svg.style.flexShrink = '0';
 
   let scale = 1;
-  let panX = 0;
-  let panY = 0;
-  let isDragging = false;
+  let tx = PADDING;
+  let ty = PADDING;
+  let dragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
-  let startPanX = 0;
-  let startPanY = 0;
+  let startTx = 0;
+  let startTy = 0;
+
+  const maxHeight = () => Math.max(260, Math.round(window.innerHeight * 0.78));
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'inline-diagram-toolbar';
+  toolbar.setAttribute('role', 'group');
+  toolbar.setAttribute('aria-label', `${kind} diagram controls`);
+  toolbar.innerHTML = `
+    <button type="button" data-action="zoom-out" data-tooltip="Zoom out" aria-label="Zoom out">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="21" y2="21"></line><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"></line></svg>
+    </button>
+    <button type="button" class="inline-zoom-label" data-action="reset" data-tooltip="Reset zoom (100%)" aria-label="Reset zoom to 100%">100%</button>
+    <button type="button" data-action="zoom-in" data-tooltip="Zoom in" aria-label="Zoom in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="21" y2="21"></line><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"></line><line x1="10.5" y1="7.5" x2="10.5" y2="13.5"></line></svg>
+    </button>
+    <span class="inline-toolbar-sep"></span>
+    <button type="button" data-action="fit" data-tooltip="Fit to width" aria-label="Fit to width">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+    </button>
+    <button type="button" class="inline-actual-btn" data-action="actual" data-tooltip="Actual size (1:1)" aria-label="Actual size">1:1</button>
+    <span class="inline-toolbar-sep"></span>
+    <button type="button" data-action="copy" data-tooltip="Copy diagram source" aria-label="Copy diagram source">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="11" height="11" rx="2" ry="2"></rect><path d="M5 7V5a2 2 0 0 1 2-2h2"></path><rect x="3" y="9" width="11" height="11" rx="2" ry="2"></rect></svg>
+    </button>
+    <button type="button" data-action="export" data-tooltip="Export SVG" aria-label="Export SVG">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M4 20h16"></path></svg>
+    </button>
+  `;
+  container.appendChild(toolbar);
+  const zoomLabel = toolbar.querySelector('.inline-zoom-label');
 
   const applyTransform = () => {
-    svg.style.transformOrigin = '0 0';
-    svg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  };
+
+  const clampScale = (value) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
+  const availableWidth = () => Math.max(120, container.clientWidth - PADDING * 2);
+
+  const resizeViewportForScale = (nextScale) => {
+    const naturalBoxHeight = naturalHeight * nextScale + PADDING * 2;
+    container.style.height = `${Math.min(Math.round(naturalBoxHeight), maxHeight())}px`;
   };
 
   const fitToWidth = () => {
-    const containerW = container.clientWidth;
-    const svgW = svg.getBBox ? svg.getBBox().width : (svg.viewBox?.baseVal?.width || svg.clientWidth || 800);
-    scale = svgW > 0 ? Math.min(containerW / svgW, 1.5) : 1;
-    panX = 0;
-    panY = 0;
+    const avail = availableWidth();
+    const stretch = container.getAttribute('data-fit') === 'stretch';
+    const nextScale = clampScale(stretch ? avail / naturalWidth : Math.min(avail / naturalWidth, 1.5));
+    scale = nextScale;
+    resizeViewportForScale(scale);
+    tx = PADDING + (avail - naturalWidth * scale) / 2;
+    ty = PADDING;
     applyTransform();
   };
 
-  // Ctrl+wheel to zoom (centered on cursor position)
-  container.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return; // plain wheel → page scroll (default)
-    e.preventDefault();
+  const actualSize = () => {
+    scale = 1;
+    resizeViewportForScale(scale);
+    const boxHeight = container.clientHeight;
+    tx = PADDING + Math.max(0, (availableWidth() - naturalWidth) / 2);
+    ty = boxHeight > naturalHeight + PADDING * 2 ? (boxHeight - naturalHeight) / 2 : PADDING;
+    applyTransform();
+  };
 
+  const zoomAtPoint = (nextScale, px, py) => {
+    const clamped = clampScale(nextScale);
+    if (clamped === scale) return;
+    tx = px - (px - tx) * (clamped / scale);
+    ty = py - (py - ty) * (clamped / scale);
+    scale = clamped;
+    applyTransform();
+  };
+
+  const zoomBy = (factor) => {
+    zoomAtPoint(scale * factor, container.clientWidth / 2, container.clientHeight / 2);
+  };
+
+  const initialFit = container.getAttribute('data-fit');
+  if (initialFit === 'actual') actualSize();
+  else fitToWidth();
+
+  toolbar.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const action = btn.getAttribute('data-action');
+    if (action === 'zoom-in') zoomBy(ZOOM_STEP);
+    else if (action === 'zoom-out') zoomBy(1 / ZOOM_STEP);
+    else if (action === 'reset' || action === 'actual') actualSize();
+    else if (action === 'fit') fitToWidth();
+    else if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(source);
+        showToast('Copied diagram source', 'success');
+      } catch {
+        try {
+          const area = document.createElement('textarea');
+          area.value = source;
+          area.style.position = 'fixed';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          showToast(ok ? 'Copied diagram source' : 'Copy failed', ok ? 'success' : 'error');
+        } catch {
+          showToast('Copy failed', 'error');
+        }
+      }
+    } else if (action === 'export') {
+      try {
+        const clone = svg.cloneNode(true);
+        clone.removeAttribute('style');
+        if (!clone.getAttribute('viewBox')) {
+          clone.setAttribute('viewBox', `0 0 ${naturalWidth} ${naturalHeight}`);
+        }
+        clone.setAttribute('width', String(Math.round(naturalWidth)));
+        clone.setAttribute('height', String(Math.round(naturalHeight)));
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        const svgString = new XMLSerializer().serializeToString(clone);
+        const [{ saveFilePlatform }, { projectManager }] = await Promise.all([
+          import('../services/platform'),
+          import('../services/project-manager')
+        ]);
+        const activePath = projectManager.activeFile$.value?.path || '';
+        const base = (activePath.split('/').pop() || kind).replace(/\.[^/.]+$/, '').replace(/[^a-z0-9_-]+/gi, '_') || kind;
+        await saveFilePlatform(`${base}-${kind}.svg`, svgString, 'image/svg+xml');
+        showToast('Exported SVG', 'success');
+      } catch (err) {
+        console.error('Failed to export inline diagram SVG:', err);
+        showToast('Failed to export SVG', 'error');
+      }
+    }
+  });
+
+  container.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
     const rect = container.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
     const mouseY = e.clientY - rect.top;
-
     let factor = 1.1;
-    if (Math.abs(e.deltaY) < 10) factor = 1 + Math.abs(e.deltaY) * 0.04; // smooth trackpad
+    if (Math.abs(e.deltaY) < 10) factor = 1 + Math.abs(e.deltaY) * 0.04;
     const direction = e.deltaY < 0 ? 1 : -1;
-    const newScale = Math.min(Math.max(scale * (direction > 0 ? factor : 1 / factor), 0.1), 8);
-
-    panX = mouseX - (mouseX - panX) * (newScale / scale);
-    panY = mouseY - (mouseY - panY) * (newScale / scale);
-    scale = newScale;
-    applyTransform();
+    zoomAtPoint(scale * (direction > 0 ? factor : 1 / factor), mouseX, mouseY);
   }, { passive: false });
 
-  // Double-click to fit
-  container.addEventListener('dblclick', () => {
+  container.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.inline-diagram-toolbar')) return;
     fitToWidth();
   });
 
-  // Drag to pan (pointer capture keeps tracking outside bounds)
   container.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.mermaid-zoom-reset-btn')) return; // let reset button handle its own click
-    isDragging = true;
+    if (e.target.closest('.inline-diagram-toolbar')) return;
+    dragging = true;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
-    startPanX = panX;
-    startPanY = panY;
-    container.style.cursor = 'grabbing';
-    container.setPointerCapture(e.pointerId);
+    startTx = tx;
+    startTy = ty;
+    container.classList.add('is-dragging');
+    try {
+      container.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failures
+    }
     e.preventDefault();
   }, { passive: false });
 
   container.addEventListener('pointermove', (e) => {
-    if (!isDragging) return;
-    panX = startPanX + (e.clientX - dragStartX);
-    panY = startPanY + (e.clientY - dragStartY);
+    if (!dragging) return;
+    tx = startTx + (e.clientX - dragStartX);
+    ty = startTy + (e.clientY - dragStartY);
     applyTransform();
   });
 
-  container.addEventListener('pointerup', (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    container.style.cursor = 'grab';
-    container.releasePointerCapture(e.pointerId);
-  });
-
-  container.addEventListener('pointercancel', (e) => {
-    isDragging = false;
-    container.style.cursor = 'grab';
-  });
-
-  // Inject a persistent Reset button — fades in on hover, restores original render state
-  const resetBtn = document.createElement('button');
-  resetBtn.className = 'mermaid-zoom-reset-btn';
-  resetBtn.setAttribute('title', 'Reset to original · Double-click to fit to width');
-  resetBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11" height="11"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset`;
-  resetBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    // Fully clear the CSS transform to restore the exact original rendered state
-    scale = 1;
-    panX = 0;
-    panY = 0;
-    svg.style.transform = '';
-    svg.style.transformOrigin = '';
-    container.style.cursor = 'grab';
-  });
-  container.appendChild(resetBtn);
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    container.classList.remove('is-dragging');
+    try {
+      container.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+  container.addEventListener('pointerup', endDrag);
+  container.addEventListener('pointercancel', endDrag);
 }
 
 /** Track the last mermaid theme to avoid unnecessary re-initialization */
@@ -277,15 +490,17 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
     if (blocksToRender.length > 0) {
       try {
         const mermaid = await getMermaid();
-        const desiredTheme = isDarkMode ? 'dark' : 'neutral';
+        const themeConfig = getMermaidThemeConfig(isDarkMode);
+        const themeKey = JSON.stringify({ themeConfig, isDarkMode });
+        const fitMode = settingsService.mermaidFit$.value;
 
-        // Re-initialize mermaid if the theme has changed since the last render
-        if (_lastMermaidTheme !== desiredTheme) {
+        // Re-initialize mermaid if the theme/config has changed since the last render
+        if (_lastMermaidTheme !== themeKey) {
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'loose',
-            theme: desiredTheme,
             fontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
+            ...themeConfig,
             sequence: {
               fontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
               actorFontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
@@ -293,7 +508,7 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
               messageFontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
             },
           });
-          _lastMermaidTheme = desiredTheme;
+          _lastMermaidTheme = themeKey;
         }
 
         for (const block of blocksToRender) {
@@ -302,8 +517,9 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
             const { svg } = await mermaid.render(id, block.code);
             block.element.innerHTML = svg;
             block.element.setAttribute('data-processed', 'true');
+            block.element.setAttribute('data-fit', fitMode);
             if (options.enableZoom) {
-              enableMermaidInteractiveZoom(block.element);
+              attachInlineDiagramControls(block.element, block.code, 'mermaid');
             }
           } catch (renderErr) {
             // Remove the temp div created by mermaid on failure
@@ -377,6 +593,9 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
               const svg = await renderPumlToString(block.lines, isDarkMode);
               block.element.innerHTML = svg;
               block.element.setAttribute('data-processed', 'true');
+              if (options.enableZoom) {
+                attachInlineDiagramControls(block.element, block.lines.join('\n'), 'plantuml');
+              }
             } catch (renderError) {
               block.element.innerHTML = `
                 <div class="puml-error" style="color: var(--color-error, #f87171); padding: 1rem; border: 1px solid var(--border-color); border-radius: 4px;">

@@ -1,6 +1,8 @@
 import { LitElement, html, css } from 'lit';
 import { projectManager } from '../services/project-manager';
 import type { DialogOptions } from './app-dialog';
+import { PROJECT_TEMPLATES, type ProjectTemplateId } from '../utils/project-templates';
+import { commandService } from '../services/commands';
 
 export class MenuDropdown extends LitElement {
   static properties = {
@@ -171,17 +173,20 @@ export class MenuDropdown extends LitElement {
       return;
     }
 
-    // 2. Decision Tree
-    const choice = await this._requestDialog<'yes' | 'no' | null>({
-      title: 'Project Structure Initializer',
-      message: 'Would you like a clean start (blank project with a single openapi.yaml)?\n\nSelect "Yes" for blank, "No" to initialize with sample templates, or "Cancel" to abort.',
-      type: 'yes-no-cancel'
+    // 2. Template picker
+    const template = await this._requestDialog<ProjectTemplateId | null>({
+      title: 'Project Template',
+      message: 'Choose a starting point for your project:',
+      type: 'select',
+      choices: PROJECT_TEMPLATES.map((t) => ({
+        value: t.id,
+        label: t.label,
+        description: t.description
+      }))
     });
 
-    if (choice === 'yes') {
-      void projectManager.createNewProject(name, true);
-    } else if (choice === 'no') {
-      void projectManager.createNewProject(name, false);
+    if (template) {
+      void projectManager.createNewProject(name, template === 'blank', template);
     }
 
     this.dispatchEvent(new CustomEvent('close-menu', { bubbles: true, composed: true }));
@@ -227,9 +232,19 @@ export class MenuDropdown extends LitElement {
     this.dispatchEvent(new CustomEvent('close-menu', { bubbles: true, composed: true }));
   }
 
+  handleFocusMode(): void {
+    this.dispatchEvent(new CustomEvent('close-menu', { bubbles: true, composed: true }));
+    void commandService.execute('view.toggleFocus');
+  }
+
   async handleOpenFolder(): Promise<void> {
     this.dispatchEvent(new CustomEvent('close-menu', { bubbles: true, composed: true }));
     await projectManager.openLocalFolder();
+  }
+
+  async handleOpenSampleProject(): Promise<void> {
+    this.dispatchEvent(new CustomEvent('close-menu', { bubbles: true, composed: true }));
+    await projectManager.createSampleProjectInTauri();
   }
 
   async handleSaveNow(): Promise<void> {
@@ -255,6 +270,11 @@ export class MenuDropdown extends LitElement {
           <span class="shortcut">⌘O</span>
         </button>
 
+        <button class="dropdown-item" @click=${this.handleOpenSampleProject}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          <span>Open Sample Project</span>
+        </button>
+
         <button class="dropdown-item" @click=${this.handleNewProject}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
           <span>New Project...</span>
@@ -268,10 +288,27 @@ export class MenuDropdown extends LitElement {
 
         <div class="dropdown-divider"></div>
 
+        <button class="dropdown-item" @click=${this.handleFocusMode}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+          <span>Focus Mode</span>
+          <span class="shortcut">⌘⇧M</span>
+        </button>
+
+        <button class="dropdown-item" ?disabled=${!hasFolder} @click=${this.handleExportZip}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          <span>Export ZIP</span>
+        </button>
+
+        <button class="dropdown-item" @click=${this.triggerZipUpload}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Import ZIP</span>
+        </button>
+
         <button class="dropdown-item" ?disabled=${!hasFolder} @click=${this.handleCloseFolder}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           <span>Close Folder</span>
         </button>
+        <input id="zip-input" type="file" class="hidden-input" accept=".zip" @change=${this.handleZipUpload} />
       `;
     }
 
@@ -296,6 +333,12 @@ export class MenuDropdown extends LitElement {
       <button class="dropdown-item" @click=${this.handleNewProject}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>New Project</span>
+      </button>
+
+      <button class="dropdown-item" @click=${this.handleFocusMode}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+        <span>Focus Mode</span>
+        <span class="shortcut">⌘⇧M</span>
       </button>
 
       <button class="dropdown-item" style="color: var(--color-error);" @click=${this.handleDeleteProject}>

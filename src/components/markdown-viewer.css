@@ -157,45 +157,92 @@ markdown-viewer {
   font-style: italic;
 }
 
-/* Clickable Table of Contents styling */
-.markdown-preview .toc-container {
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-md);
-  padding: 1.25rem 1.5rem;
-  margin-bottom: 2rem;
+.markdown-preview blockquote > :first-child {
+  margin-top: 0;
 }
 
-.markdown-preview .toc-title {
-  font-size: 0.85rem;
+.markdown-preview blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Clickable Markdown Table of Contents (hierarchical, scoped separate from DBML TOC) */
+.markdown-preview .md-toc {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  padding: 0.95rem 1.15rem 1rem;
+  margin: 1.4rem 0 2rem;
+}
+
+.markdown-preview .md-toc-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  margin-bottom: 0.75rem;
+  letter-spacing: 0.09em;
+  margin-bottom: 0.55rem;
   color: var(--text-secondary);
 }
 
-.markdown-preview .toc-list {
+.markdown-preview .md-toc-title::before {
+  content: '';
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-color);
+  flex-shrink: 0;
+}
+
+.markdown-preview .md-toc-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 0.6rem;
 }
 
-.markdown-preview .toc-item {
-  margin: 0;
+.markdown-preview .md-toc-list .md-toc-list {
+  margin: 2px 0 2px 7px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-color);
 }
 
-.markdown-preview .toc-item a {
-  font-size: 0.88rem;
+.markdown-preview .md-toc-item {
+  margin: 1px 0;
+  padding: 0;
+}
+
+.markdown-preview .md-toc-item a {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 2px 7px;
+  margin-left: -7px;
+  border-radius: 4px;
+  font-size: 0.86rem;
   font-weight: 500;
+  line-height: 1.45;
   color: var(--text-primary);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.markdown-preview .toc-item a:hover {
+.markdown-preview .md-toc-level-1 > a,
+.markdown-preview .md-toc-level-2 > a {
+  font-weight: 600;
+}
+
+.markdown-preview .md-toc-level-3 > a,
+.markdown-preview .md-toc-level-4 > a,
+.markdown-preview .md-toc-level-5 > a,
+.markdown-preview .md-toc-level-6 > a {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.markdown-preview .md-toc-item a:hover {
   color: var(--accent-color);
+  background: var(--bg-tertiary);
   text-decoration: none;
 }
 
@@ -414,3 +461,415 @@ markdown-viewer {
 .hljs-section, .hljs-title, .hljs-title.function_ { color: var(--syntax-heading); font-weight: 600; }
 .hljs-doctag { color: var(--syntax-meta); }
 .hljs-params { color: var(--text-primary); }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Markdown Preview Kit parity: typography scale, task lists, footnotes, tables
+───────────────────────────────────────────────────────────────────────────── */
+.markdown-preview {
+  font-size: calc(0.96rem * var(--preview-font-scale, 1));
+}
+
+.markdown-preview [id] {
+  scroll-margin-top: 1.5rem;
+}
+
+/* GitHub Task Lists */
+.markdown-preview li.task-list-item {
+  list-style-type: none;
+  margin-left: -1.35em;
+}
+.markdown-preview input.task-list-item-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #57606a;
+  border-radius: 3px;
+  background: #ffffff;
+  vertical-align: -2px;
+  cursor: default;
+  opacity: 1;
+  margin: 0 0.45em 0.15em 0;
+  transition: background-color 80ms ease, border-color 80ms ease;
+}
+.markdown-preview input.task-list-item-checkbox:disabled {
+  opacity: 1;
+}
+.markdown-preview input.task-list-item-checkbox:checked {
+  border-color: #0969da;
+  background-color: #0969da;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 13px 13px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox {
+  border-color: #8b949e;
+  background-color: #0d1117;
+}
+html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked {
+  border-color: #1f6feb;
+  background-color: #1f6feb;
+}
+
+/* Footnotes */
+.markdown-preview .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.markdown-preview section.footnotes {
+  font-size: 0.9em;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-color);
+  margin-top: 2rem;
+  padding-top: 0.9rem;
+}
+.markdown-preview section.footnotes ol {
+  margin-left: 1.4rem;
+}
+.markdown-preview sup a[data-footnote-ref] {
+  text-decoration: none;
+  font-weight: 600;
+}
+.markdown-preview a[data-footnote-backref] {
+  text-decoration: none;
+  margin-left: 0.25em;
+}
+
+/* Responsive Markdown tables + style presets */
+.markdown-preview .md-table-frame {
+  --md-table-border: var(--border-color);
+  --md-table-cell-padding: 6px 11px;
+  --md-table-cell-border: 0;
+  --md-table-cell-bg: transparent;
+  --md-table-cell-overlay: transparent;
+  --md-table-header-border-bottom: 1px solid var(--md-table-border);
+  --md-table-header-weight: 600;
+  --md-table-header-bg: transparent;
+  --md-table-header-overlay: transparent;
+  --md-table-row-border-top: 1px solid var(--md-table-border);
+  --md-table-min-width: 100%;
+  --md-table-sticky-bg: var(--bg-secondary);
+  position: relative;
+  max-width: 100%;
+  margin: 0 0 1.1rem;
+}
+.markdown-preview .md-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Chromium/WebKit: custom scrollbar that stays collapsed until hover, focus, or scroll */
+.markdown-preview .md-table-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+  background: transparent;
+}
+.markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar {
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+.markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.markdown-preview .md-table-overflowing:hover .md-table-scroll::-webkit-scrollbar-thumb,
+.markdown-preview .md-table-overflowing:focus-within .md-table-scroll::-webkit-scrollbar-thumb,
+.markdown-preview .md-table-scroll.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-secondary) 60%, transparent);
+  background-clip: padding-box;
+}
+/* Override the preview pane's blanket scrollbar hiding for overflowing tables only */
+#previewer-target .markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+/* Firefox: native thin scrollbar with the same auto-collapsed behavior */
+@supports not selector(::-webkit-scrollbar) {
+  .markdown-preview .md-table-scroll {
+    scrollbar-width: none;
+    scrollbar-color: transparent transparent;
+  }
+  .markdown-preview .md-table-overflowing .md-table-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .markdown-preview .md-table-overflowing:hover .md-table-scroll,
+  .markdown-preview .md-table-overflowing:focus-within .md-table-scroll,
+  .markdown-preview .md-table-scroll.is-scrolling {
+    scrollbar-color: color-mix(in srgb, var(--text-secondary) 60%, transparent) transparent;
+  }
+}
+
+.markdown-preview .md-table-scroll:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+.markdown-preview .md-table-scroll > table {
+  display: table;
+  width: max-content;
+  min-width: var(--md-table-min-width, 100%);
+  max-width: none;
+  margin: 0;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.markdown-preview .md-table-scroll > table tr,
+.markdown-preview .md-table-scroll > table > tbody > tr:nth-child(n) {
+  border: 0;
+  background-color: transparent;
+}
+.markdown-preview .md-table-scroll > table th,
+.markdown-preview .md-table-scroll > table td {
+  padding: var(--md-table-cell-padding, 6px 11px);
+  border: var(--md-table-cell-border, 0);
+  background-color: var(--md-table-cell-bg);
+  background-image: linear-gradient(var(--md-table-cell-overlay), var(--md-table-cell-overlay));
+  vertical-align: top;
+  text-align: left;
+}
+.markdown-preview .md-table-scroll > table th {
+  font-weight: var(--md-table-header-weight, 600);
+  background-color: var(--md-table-header-bg);
+  background-image: linear-gradient(var(--md-table-header-overlay), var(--md-table-header-overlay));
+  border-bottom: var(--md-table-header-border-bottom, 1px solid var(--md-table-border));
+  color: var(--text-secondary);
+}
+.markdown-preview .md-table-scroll > table > tbody > tr + tr > td {
+  border-top: var(--md-table-row-border-top, 1px solid var(--md-table-border));
+}
+.markdown-preview .md-table-style-github {
+  --md-table-cell-padding: 6px 13px;
+  --md-table-cell-border: 1px solid var(--md-table-border);
+  --md-table-cell-bg: var(--bg-secondary);
+  --md-table-header-bg: var(--bg-secondary);
+  --md-table-min-width: 0;
+}
+.markdown-preview .md-table-style-github .md-table-scroll > table > tbody > tr:nth-child(2n) {
+  --md-table-cell-overlay: rgba(128, 128, 128, 0.08);
+}
+.markdown-preview .md-table-style-striped {
+  --md-table-cell-padding: 6px 12px;
+  --md-table-cell-border: 0;
+  --md-table-header-overlay: rgba(128, 128, 128, 0.12);
+  --md-table-row-border-top: 0;
+}
+.markdown-preview .md-table-style-striped .md-table-scroll > table > tbody > tr:nth-child(2n) {
+  --md-table-cell-overlay: rgba(128, 128, 128, 0.07);
+}
+.markdown-preview .md-table-style-bordered {
+  --md-table-cell-padding: 6px 12px;
+  --md-table-cell-border: 1px solid var(--md-table-border);
+  --md-table-header-overlay: rgba(128, 128, 128, 0.12);
+}
+.markdown-preview .md-table-style-minimal {
+  --md-table-cell-padding: 4px 10px;
+  --md-table-cell-border: 0;
+  --md-table-row-border-top: 0;
+  --md-table-header-border-bottom: 2px solid var(--md-table-border);
+}
+.markdown-preview .md-table-wide .md-table-scroll > table > thead > tr > th:first-child,
+.markdown-preview .md-table-wide .md-table-scroll > table > tbody > tr > td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--md-table-sticky-bg);
+  box-shadow: 1px 0 0 var(--md-table-border);
+}
+
+/* Inline interactive diagram viewer chrome (Mermaid + PlantUML, Markdown Preview Kit parity) */
+.inline-diagram-interactive {
+  position: relative;
+  display: block !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: var(--diagram-surface);
+  border: 1px solid var(--diagram-border);
+  border-radius: var(--border-radius-md);
+}
+.inline-diagram-interactive:active,
+.inline-diagram-interactive.is-dragging {
+  cursor: grabbing;
+}
+.inline-diagram-interactive > svg {
+  display: block;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.inline-diagram-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border, var(--border-color));
+  background: var(--glass-bg, var(--bg-secondary));
+  box-shadow: var(--glass-shadow, 0 4px 16px rgba(0, 0, 0, 0.16));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.inline-diagram-interactive:hover .inline-diagram-toolbar,
+.inline-diagram-interactive:focus-within .inline-diagram-toolbar {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (hover: none) {
+  .inline-diagram-toolbar {
+    opacity: 0.94;
+    transform: none;
+  }
+}
+.inline-diagram-toolbar button {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.inline-diagram-toolbar button:hover,
+.inline-diagram-toolbar button:focus-visible {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  outline: none;
+}
+.inline-diagram-toolbar button svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.inline-diagram-toolbar .inline-zoom-label {
+  width: auto;
+  min-width: 44px;
+  padding: 0 5px;
+  color: var(--text-secondary);
+}
+.inline-diagram-toolbar .inline-actual-btn {
+  width: auto;
+  padding: 0 5px;
+  font-weight: 500;
+}
+.inline-toolbar-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--border-color);
+}
+.inline-diagram-toolbar button[data-tooltip]:hover::after,
+.inline-diagram-toolbar button[data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 100;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  box-shadow: var(--glass-shadow, 0 6px 18px rgba(0, 0, 0, 0.18));
+  pointer-events: none;
+  animation: inline-tooltip-fade 3s ease forwards;
+}
+@keyframes inline-tooltip-fade {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+/* Mermaid embedded fit modes (Markdown Preview Kit parity) */
+.markdown-preview .mermaid[data-fit="actual"] {
+  justify-content: flex-start;
+  overflow-x: auto;
+}
+.markdown-preview .mermaid[data-fit="actual"] svg {
+  max-width: none;
+  width: auto;
+  height: auto;
+}
+.markdown-preview .mermaid[data-fit="stretch"] {
+  overflow-x: auto;
+}
+.markdown-preview .mermaid[data-fit="stretch"] svg {
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+
+@media print {
+  .markdown-preview .md-table-frame,
+  .markdown-preview .md-table-scroll {
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  .markdown-preview .md-table-scroll > table {
+    width: 100%;
+    min-width: 0;
+  }
+  .markdown-preview .md-table-wide .md-table-scroll > table > thead > tr > th:first-child,
+  .markdown-preview .md-table-wide .md-table-scroll > table > tbody > tr > td:first-child {
+    position: static;
+    box-shadow: none;
+  }
+}

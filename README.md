@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.0.1](https://img.shields.io/badge/version-v0.0.1-emerald.svg)](./package.json)
+[![Version: v0.0.2](https://img.shields.io/badge/version-v0.0.2-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -16,13 +16,15 @@
   * **Web Sandbox (`virtual`)**: Powered by `IndexedDBStorageProvider` (`spec_studio_db`), bootstrapping a starter project (`openapi/`, `mermaid/`, `plantuml/`, `markdown/`, `dbml/`) from [`public/syntax_example.js`](./public/syntax_example.js) with full ZIP import/export (`JSZip`) and browser folder upload (`webkitdirectory`).
   * **Tauri v2 Desktop (`physical`)**: Powered by `TauriFSStorageProvider` with native folder selection (`@tauri-apps/plugin-dialog`), direct UTF-8 file I/O (`@tauri-apps/plugin-fs`, 3 MB text guardrail), `500ms` debounced autosave, recursive filesystem watching (`250ms` delay, `1500ms` self-write suppression), mtime conflict resolution (`Reload` / `Overwrite`), unsaved close guards, missing-folder relocation, and OS Trash deletion (`move_to_trash`).
 * 🔌 **Six Integrated Live Preview Engines**:
-  * **Markdown** (`<markdown-viewer>`): Renders sanitized GitHub-flavored Markdown (`marked` + `DOMPurify`), syntax-highlighted code blocks (`highlight.js/lib/core`, 21 languages), recursive `@import` and Obsidian-style `![[path]]` transclusions, inline Mermaid/PlantUML blocks, and clickable workspace cross-links.
+  * **Markdown** (`<markdown-viewer>`): Renders sanitized standard GitHub-flavored Markdown (`marked` + `DOMPurify`) with **Markdown Preview Kit parity**: GitHub Alerts, task lists, footnotes, emoji shortcodes, heading anchors + `[TOC]`/`[[toc]]`, 5 responsive table style presets, highlighted code blocks (`highlight.js/lib/core`, 21 languages), standard fenced Mermaid/PlantUML blocks (with native PlantUML `!include*` / `!theme ... from` resolution), and clickable relative workspace links. No proprietary transclusion syntax is required.
   * **OpenAPI / Swagger** (`<swagger-viewer>`): Recursively resolves multi-file `$ref` links (`js-yaml`, JSON Pointers with `~0`/`~1` escaping, and raw `.md` `$ref` embeds) via `resolverService` and renders interactive **Swagger UI** (`swagger-ui-dist`) with spec sanitization, warning banners, and child-fragment navigation back to root specs.
   * **DBML Data Dictionary & ERDs** (`<dbml-viewer>` + `<dbml-menu>`): Compiles single-file and multi-file (`use` / `reuse`, optionally anchored by `index.dbml`) DBML via `@dbml/core` (`^8.3.0`). Provides **Doc** and **ERD** toolbar modes, a floating searchable outline (**Schemas** / **Groups** toggle), breadcrumb navigation, schema-qualified (`schema.table`) Mermaid ERDs with `headercolor` styling and `Ctrl`+wheel zoom/pan, cross-referenced FK links, index tables, copy-name actions, and modal `<dialog>` column notes.
-  * **Mermaid & PlantUML Diagrams** (`<diagram-viewer>`): Renders standalone `.mmd`/`.mermaid` files via `mermaid` (`^11.15.0`) and `.puml`/`.plantuml`/`.pu` files via vendored offline **PlantUML** (`viz-global.js` + `plantuml.js` serialized through `enqueuePuml`), complete with drag-to-pan, cursor-anchored `Ctrl`+wheel / trackpad pinch zoom (`10%`–`1000%`), `1:1` reset, and double-click `Fit to Screen`.
+  * **Mermaid & PlantUML Diagrams** (`<diagram-viewer>`): Renders standalone `.mmd`/`.mermaid` files via `mermaid` (`^11.15.0`) and `.puml`/`.plantuml`/`.pu` files via vendored offline **PlantUML** (`viz-global.js` + `plantuml.js` serialized through `enqueuePuml`), complete with drag-to-pan, cursor-anchored `Ctrl`+wheel / trackpad pinch zoom (`10%`–`1000%`), `1:1` reset, and double-click `Fit to Screen`. PlantUML supports workspace-local `!include`, `!include_once`, `!include_many`, `!includesub file!part`, and `!theme name from dir` with cycle detection, size/depth guards, diagnostics, and auto-refresh when included files change.
+  * **YAML & JSON** (`<yaml-json-viewer>`): Conventional `.yaml`/`.yml`/`.json` files render in a dedicated structured-data viewer (collapsible tree view, key/value filter, expand/collapse all, copy formatted, structured offline HTML export; viewing controls live in the main preview toolbar). OpenAPI roots and `$ref`-referenced fragments are automatically routed to `<swagger-viewer>` instead, preserving Swagger UI and child-fragment navigation.
   * **Sandboxed Static HTML** (`<html-viewer>`): Previews `.html`/`.htm` inside a script-disabled `<iframe sandbox="" referrerpolicy="no-referrer">` (`srcdoc`) in both Web and Tauri builds.
-* ✏️ **CodeMirror 6 IDE & Aligned Syntax Palette**: Supports `.yaml`/`.yml`, `.json`, `.xml`/`.svg`/`.xsd`/`.wsdl`, `.html`/`.htm`, `.md`/`.markdown` (including nested fenced code blocks), plus custom `StreamLanguage` tokenizers for **PlantUML**, **Mermaid**, and **DBML** (`src/utils/highlight-handler.js`). Features toggleable line numbers and fold gutters, bracket matching, autocompletion, multi-cursor shortcuts, read-only project locking (`locked$`), and underlined clickable reference links (`$ref:`, `@import`, `use * from`) opened with `Ctrl`/`Cmd`+Click.
-* 📐 **Resizable Three-Column Workspace & Multi-Format Exports**: Switch seamlessly between a 3-column desktop CSS Grid (`folder-tree`, `tab-bar` + `code-editor`, `code-viewer`) and a responsive `< 1024px` mobile stacked layout with a slide-over file drawer. Export previews directly from `<tool-bar>` as **SVG**, **PNG**, standalone **HTML**, or print-ready **PDF** (`window.print()`).
+* ✏️ **TypeScript-first CodeMirror 6 Writing IDE**: Supports `.yaml`/`.yml`, `.json`, `.xml`/`.svg`/`.xsd`/`.wsdl`, `.html`/`.htm`, `.md`/`.markdown` (including nested fenced code blocks), plus custom `StreamLanguage` tokenizers for **PlantUML**, **Mermaid**, and **DBML**. Includes formatting toolbar + shortcuts, **hybrid rich Markdown editing** (`Rich` toggle), table insert/add/delete row & column operations, image upload/paste/drop (embedded as data URLs), HTML→Markdown paste, inline diagnostics (YAML/JSON/OpenAPI `$ref`, Markdown imports, DBML checks), document formatting, `::` snippets, and `F12` / `Shift+F12` / `F2` definition/reference/rename navigation.
+* 🧭 **Writing Workflow & Navigation**: **Quick Open** (`Ctrl/Cmd+P`), **Command Palette** (`Ctrl/Cmd+Shift+P`), **Workspace Search & Replace All** (`Ctrl/Cmd+Shift+F`), in-file find/replace, **Explorer / Outline sidebar** (Markdown headings, OpenAPI paths & schemas, DBML tables/enums/groups), **Focus Mode** (`Ctrl/Cmd+Shift+M`), document statistics, font-size controls, spellcheck toggle, and synchronized editor ↔ preview scrolling.
+* 📐 **Resizable Three-Column Workspace & Multi-Format Exports**: Switch seamlessly between a 3-column desktop CSS Grid (`workspace-sidebar`, `tab-bar` + `format-toolbar` + `code-editor`, `code-viewer`) and a responsive `< 1024px` mobile stacked layout with a slide-over file drawer. Export previews as **SVG**, **PNG**, **self-contained offline HTML** (inline CSS/SVG, inlined Swagger UI assets), or **print-ready PDF** with A4 page rules and optional cover page. Copy preview as rich text; native save dialogs in Tauri, browser downloads in Web. Project templates are available from **New Project** (Sample, API Specification, Database Documentation, ADR/RFC, Blank).
 
 ---
 
@@ -68,7 +70,18 @@ flowchart TB
     PM --> Router
     PM -->|"Web Mode"| IDB
     PM -->|"Tauri v2 Mode"| TauriFS
+
+    classDef shell fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+    classDef viewers fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef core fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef provider fill:#fae8ff,stroke:#c026d3,stroke-width:1.5px,color:#701a75
+    class App,Header,Layout,Tree,Editor,Overlays shell
+    class CodeViewer,Engines,Utils viewers
+    class PM,Router core
+    class IDB,TauriFS provider
 ```
+
+New shell components — `<workspace-sidebar>` (Files / Outline), `<outline-panel>`, `<format-toolbar>`, `<command-palette>`, and `<workspace-search-panel>` — are all shared web components mounted in [`src/app.js`](./src/app.js), so every writing feature ships to both the browser and Tauri targets.
 
 ---
 
@@ -80,7 +93,17 @@ flowchart TB
 | :--- | :--- | :--- |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> | Global / Footer | Immediately saves active file and checks disk `mtime` conflicts in Tauri mode |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>O</kbd> | Global (Tauri) | Opens the native local folder picker (`openLocalFolder`) |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + **Click** | CodeMirror Editor | Jumps to `$ref:`, `@import`, or `use * from` target (prompts to create boilerplate if missing) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>P</kbd> | Global | Quick Open palette (fuzzy file search by name/path) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> | Global | Command Palette (formatting, navigation, view, settings, insert snippets) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Global | Workspace Search & Replace All (case/word/regex toggles) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>F</kbd> | CodeMirror Editor | In-file search & replace panel (`@codemirror/search`) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>K</kbd> | CodeMirror Editor (Markdown) | Bold, italic, and link formatting |
+| <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> | CodeMirror Editor | Format Document (JSON, YAML preserving comments, Markdown, DBML) |
+| <kbd>F12</kbd> / <kbd>Shift</kbd>+<kbd>F12</kbd> / <kbd>F2</kbd> | CodeMirror Editor | Go to Definition (incl. JSON pointers), Find References, Rename Symbol across workspace |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> / <kbd>Esc</kbd> | Global | Toggle / exit Focus Mode |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + **Click** | CodeMirror Editor | Jumps to `$ref:`, `use * from`, or relative Markdown links (prompts to create boilerplate if missing) and resolves JSON pointers to the target line |
+| `::` + snippet name | CodeMirror Editor | Snippet completion (`::table`, `::callout`, `::mermaid`, `::path-get`, `::schema`, `::ref`, ...) |
+| **Paste / Drop image** | CodeMirror Editor (Markdown) | Inserts image as data URL; pasting rich HTML from Word/Google Docs converts to Markdown |
 | <kbd>Alt</kbd>+<kbd>Cmd</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd> / <kbd>Shift</kbd>+<kbd>Alt</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> | CodeMirror Editor | Adds cursor above or below for multi-cursor editing |
 | **Drag** (Left-Click) | Diagram Viewer / DBML ERD | Smooth pointer-captured canvas panning |
 | **Mouse Wheel / Trackpad Scroll** | Diagram Viewer | Translates the diagram canvas vertically and horizontally (`deltaX` / `deltaY`) |
@@ -96,8 +119,24 @@ flowchart TB
 | **Project Lock (`locked$`)** | Projects open in read-only safety mode (`locked: true`) by default. Toggle the lock icon in `<folder-header>` to enable editing and file/folder CRUD. |
 | **Layout & Breakpoint** | Desktop (`>= 1024px`) clamps Tree (`160px`–`450px`) and Editor/Preview split (`10%`–`90%`). Mobile (`< 1024px`) stacks Preview above Editor (`15%`–`85%`) with a slide-over Tree drawer. |
 | **Local Persistence & URLs** | Stores `spec_studio_theme` (`light` / `dark`), `spec_studio_linenumbers`, `spec_studio_current_project`, and syncs active state into `#/<projectKey>/<filePath>` via `history.replaceState`. |
-| **Supported Preview Formats** | `.md` / `.markdown`, `.yaml` / `.yml` / `.json` (OpenAPI/Swagger), `.dbml`, `.mmd` / `.mermaid`, `.puml` / `.plantuml` / `.pu`, and `.html` / `.htm` (plus editor highlighting for `.xml` / `.svg` / `.xsd` / `.wsdl`). |
-| **Export Pipeline** | **Diagrams & DBML ERD**: `Export SVG`, `Export PNG`, `Export PDF`. **Markdown, DBML Doc, Swagger & HTML**: `Export HTML` (standalone self-contained bundle) and `Export PDF` (`window.print()` with print-focused CSS). |
+| **Supported Preview Formats** | `.md` / `.markdown`, `.yaml` / `.yml` / `.json` (OpenAPI/Swagger specs + fragments → Swagger UI; conventional YAML/JSON → structured tree viewer), `.dbml`, `.mmd` / `.mermaid`, `.puml` / `.plantuml` / `.pu`, and `.html` / `.htm` (plus editor highlighting for `.xml` / `.svg` / `.xsd` / `.wsdl`). |
+| **Export Pipeline** | **Diagrams & DBML ERD**: `Export SVG`, `Export PNG`, `Export PDF`. **Markdown, DBML Doc, Swagger & HTML**: self-contained offline `Export HTML` (inline CSS/SVG, inlined Swagger UI assets), `Export PDF`, and `Export PDF (cover page)` with A4 `@page` rules and break-avoidance for tables/code/diagrams. Tauri uses native Save dialogs; web uses downloads. Also **Copy preview as rich text** (`text/html` + `text/plain`) and **Export / Import ZIP** in both Web and Tauri modes. |
+| **Writing Preferences** | Persisted in localStorage: `spectre_spellcheck` (default on), `spectre_hybrid_markdown` (hybrid rich Markdown mode), `spectre_scroll_sync` (default on), `spectre_font_size` (`11–22px`, default `14`), `spectre_table_style` (`unified` / `github` / `striped` / `bordered` / `minimal`), `spectre_mermaid_light_theme` / `spectre_mermaid_dark_theme` (`spectre` / `neutral` / `default` / `base` / `forest` / `dark`), `spectre_mermaid_fit` (`fit` / `actual` / `stretch`), and `spectre_sidebar_tab` (`files` / `outline`). Preview Style controls live in the preview toolbar’s style popover and the Command Palette. Footer displays `v<package.json version>` alongside document word/char/line stats, A−/A+ font controls, and spellcheck toggle. |
+
+---
+
+## 🖋️ Markdown Writing Features (Markdown Preview Kit parity)
+
+Spectre ports the Markdown writing experience achieved in **Markdown Preview Kit** into a shared Lit/TypeScript implementation:
+
+| Feature | Details |
+| :--- | :--- |
+| **GitHub Extras** | Alerts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), styled task list checkboxes (`- [ ]` / `- [x]`), footnotes (`[^1]` + definitions with back-reference navigation), and emoji shortcodes (`:rocket:`), while leaving ASCII emoticons and code blocks untouched. |
+| **Heading Anchors & TOC** | VS Code-compatible slugified heading IDs (duplicate-safe) and `[TOC]` / `[[toc]]` markers that expand into a clickable table of contents (`<div class="toc-container">`). Toolbar and Command Palette can insert the marker at the cursor. |
+| **Responsive Table Presets** | Tables are wrapped in accessible local-scroll frames with 5 styles: `unified` (default), `github`, `striped`, `bordered`, `minimal`; switch via Command Palette (`Markdown Table Style: ...`) or settings persistence. Wide tables keep a sticky first column and print at full width. |
+| **Hybrid Rich Editing** | Toggle **Rich** in the formatting toolbar (or Command Palette) to hide Markdown syntax markers on inactive lines and render headings, bold/italic, inline code, links, blockquotes, and fenced code blocks with live preview styling inside CodeMirror. Cursor/selection lines reveal raw syntax for editing. |
+| **Formatting Toolbar & Shortcuts** | Heading selector, bold/italic/strikethrough/inline code/link, bullet/numbered/task lists, quote, code block, callout, horizontal rule, table insert/row/column actions, image picker, snippet insert menu, TOC, Rich toggle, and Format Document. |
+| **Self-Contained Exports** | Markdown/DBML/Swagger HTML exports inline all CSS and rendered diagrams (Mermaid/PlantUML SVG) with no CDN dependencies; Swagger UI CSS/JS is inlined from bundled `swagger-ui-dist`. PDF export uses shared A4 print CSS with optional cover page. |
 
 ---
 
@@ -136,27 +175,35 @@ Spectre/
 │   └── vendor/plantuml/                   # Offline TeaVM PlantUML + Viz.js runtime (plantuml.js, viz-global.js)
 ├── src/
 │   ├── main.ts                            # App bootstrap & global stylesheet imports
-│   ├── app.js                             # <app-root> shell, ContextProvider, shortcuts & Tauri close guard
+│   ├── app.js                             # <app-root> shell, focus mode, commands, shortcuts & Tauri close guard
 │   ├── assets/                            # Static brand images & framework SVGs
-│   ├── components/                        # Shared Lit viewers & UI chrome (tool-bar, menu-dropdown, panel-toggles,
-│   │                                      # app-footer, app-dialog, markdown-viewer, swagger-viewer,
-│   │                                      # dbml-viewer, dbml-menu, diagram-viewer, html-viewer)
+│   ├── components/                        # Shared Lit viewers & UI chrome (TypeScript-first):
+│   │                                      # workspace-sidebar, outline-panel, format-toolbar, command-palette,
+│   │                                      # workspace-search-panel, markdown-viewer, swagger-viewer,
+│   │                                      # yaml-json-viewer, tool-bar (format chip + Document/ERD switch),
+│   │                                      # app-footer (version/stats), app-dialog, panel-toggles, menu-dropdown, ...
 │   ├── context/workspace-context.ts       # @lit/context token for ProjectManager
 │   ├── features/
-│   │   ├── editor/                        # <code-editor>, EditorController, <tab-bar>
+│   │   ├── editor/                        # <code-editor>, EditorController, editor-tools.ts, <tab-bar>
 │   │   ├── folder/                        # <folder-tree>, <folder-header>
 │   │   ├── header/                        # <app-header>
-│   │   ├── layout/                        # <workspace-layout> split grid & responsive drawer
-│   │   └── viewer/                        # <code-viewer> & ViewerController
+│   │   ├── layout/                        # <workspace-layout> split grid, focus mode & responsive drawer
+│   │   └── viewer/                        # <code-viewer> & ViewerController (scroll sync, rich copy, exports)
 │   ├── infra/router.ts                    # URL hash router (#/<projectKey>/<filePath>)
 │   ├── services/
+│   │   ├── commands.ts                    # Command registry for Command Palette & menus
+│   │   ├── settings.ts                    # Persisted writing preferences (spellcheck, fonts, hybrid, tables)
+│   │   ├── platform.ts                    # Native Tauri save dialogs ↔ browser download fallback
 │   │   ├── db.ts                          # IndexedDB wrapper (spec_studio_db v2)
-│   │   ├── project-manager.ts             # Central RxJS workspace & persistence orchestrator
+│   │   ├── project-manager.ts             # Central RxJS workspace, templates, workspace edits & persistence
 │   │   └── storage/                       # StorageProvider, runtime detection, IndexedDB & Tauri FS providers
 │   ├── styles/                            # main.css, variables.css (Light/Dark HSL), syntax-tokens.css (GitHub Primer)
 │   ├── types/                             # TypeScript domain interfaces & ambient module types
-│   └── utils/                             # dbml-converter, diagram-processor, spec-resolver,
-│                                          # file-exporter, file-icons, highlight-handler, hljs-core
+│   └── utils/                             # TS writing toolkit: markdown-render, markdown-format, markdown-toc,
+│                                          # live-preview, outline, workspace-search, diagnostics, format-document,
+│                                          # snippets, project-templates, symbol-refs, structured-document,
+│                                          # plantuml-includes, clipboard, dialogs, toast, plus legacy
+│                                          # dbml-converter, diagram-processor, spec-resolver, file-exporter, ...
 ├── src-tauri/
 │   ├── Cargo.toml & build.rs              # Tauri v2 Rust crate (tauri 2.13, fs, dialog, log, trash 5)
 │   ├── tauri.conf.json                    # Window config (1280x820), bundle & devUrl (localhost:3000)
@@ -242,7 +289,8 @@ node convert-svg-to-png.js
 | **UI Framework** | [Lit](https://lit.dev/) & `@lit/context` | `^3.1.2` / `^1.1.0` | Web Components & workspace context injection |
 | **State & Routing** | [RxJS](https://rxjs.dev/) | `^7.8.1` | Reactive `BehaviorSubject` workspace streams & debounced saves |
 | **Code Editor** | [CodeMirror 6](https://codemirror.net/) | `^6.0.1` | Multi-language editing, compartments, folding & clickable links |
-| **Markdown & Highlight** | [marked](https://marked.js.org/), [DOMPurify](https://github.com/cure53/DOMPurify), [highlight.js](https://highlightjs.org/) | `^12.0.1` / `^3.5.1` / `^11.11.1` | Sanitized Markdown rendering, transclusions & fenced code coloring |
+| **Markdown & Highlight** | [marked](https://marked.js.org/), `marked-footnote`, `markdown-it-emoji`, [DOMPurify](https://github.com/cure53/DOMPurify), [highlight.js](https://highlightjs.org/), `turndown` + GFM | `^12.0.1` / `^1.4.0` / `^3.1.0` / `^3.5.1` / `^11.11.1` / `^7.x` | Sanitized Markdown rendering, GitHub extras, table presets, HTML→Markdown paste & fenced code coloring |
+| **Formatting & Validation** | `@codemirror/search`, `@codemirror/lint`, `yaml` | `^6.x` / `^6.x` / `^2.x` | In-file search/replace, diagnostics, comment-preserving YAML formatting |
 | **OpenAPI / Swagger** | [swagger-ui-dist](https://swagger.io/tools/swagger-ui/) & [js-yaml](https://github.com/nodeca/js-yaml) | `^5.36.0` / `^4.1.0` | Multi-file `$ref` resolution & interactive API docs |
 | **DBML Engine** | [`@dbml/core`](https://dbml.dbdiagram.io/) | `^8.3.0` | Multi-file DBML AST parsing for Docs & ERDs |
 | **Diagram Engines** | [Mermaid](https://mermaid.js.org/), [PlantUML](https://plantuml.com/), [d3-zoom](https://d3js.org/d3-zoom) | `^11.15.0` / vendored / `^3.0.0` | Offline vector diagram rendering & interactive canvas pan/zoom (`d3-zoom` imported in `diagram-viewer.js`) |
@@ -261,7 +309,27 @@ This repository uses three GitHub Actions workflows:
 - **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `./dist`.
 - **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
 
-To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v0.0.1` or run the **Release** workflow manually.
+To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v0.0.2` or run the **Release** workflow manually.
+
+```mermaid
+flowchart LR
+    A["Push to main / master"] --> B["CI checks<br/>typecheck • tests • build"]
+    B --> C["Deploy workflow<br/>GitHub Pages (web app)"]
+
+    D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml"]
+    E --> F["Verify & package web<br/>spectre-web.zip + SHA-256"]
+    E --> G["Matrix Tauri builds<br/>Windows • Linux • macOS Intel • Apple Silicon"]
+    F --> H["Draft GitHub Release"]
+    G --> H
+    H --> I["Publish release<br/>web bundle + native installers"]
+
+    classDef ci fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+    classDef release fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef output fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    class A,B,D,E,F,G ci
+    class H release
+    class C,I output
+```
 
 ---
 

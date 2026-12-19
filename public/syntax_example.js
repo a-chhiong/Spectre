@@ -42,299 +42,254 @@ properties:
 
 export const DEFAULT_MD = `# Spectre Project Documentation
 
-Welcome to your **Spectre** project. This Markdown file serves as supporting documentation.
+Welcome to your **Spectre** project :rocket: — a local-first workspace for writing and previewing specifications. This document is a **full Markdown feature showcase** so you can verify editor formatting, diagnostics, outline, preview styles, and exports in one place. :sparkles:[^1]
 
-## Diagram Example (Mermaid)
+[TOC]
 
-Here is a sequence diagram imported from a standalone Mermaid file:
+## Writing Checklist
 
-@import "../mermaid/template.mmd"
+- [x] Open a file from the **Files** tab and switch to **Outline** for document structure
+- [x] Press \`Ctrl/Cmd+Shift+P\` for the Command Palette
+- [ ] Toggle **Rich** in the formatting toolbar for hybrid Markdown editing
+- [ ] Try the **Preview Style** button in the preview toolbar for table and Mermaid presets
+- [ ] Export with **Export HTML (self-contained)** or **Export PDF (cover page)**
+
+## GitHub Alerts
+
+> [!NOTE]
+> Standard notes use blue styling and support **Markdown** inside the callout.
+
+> [!TIP]
+> Use \`Ctrl/Cmd+P\` for Quick Open and \`Ctrl/Cmd+Shift+F\` to search/replace across the workspace.
+
+> [!IMPORTANT]
+> Projects open in **read-only** mode by default. Unlock with the lock button in the Files header.
+
+> [!WARNING]
+> Native PlantUML \`!include\` directives are resolved inside the workspace with cycle detection.
+
+> [!CAUTION]
+> Export PDF uses native print-to-PDF; choose “Save as PDF” in the print dialog.
+
+## Inline Formatting & Links
+
+This paragraph tests **bold**, *italic*, ~~strikethrough~~, \`inline code\`, and a relative workspace link to [the OpenAPI spec](../openapi/openapi.yaml). Emoji shortcodes work too: :white_check_mark: :rocket: :sparkles: — and ASCII emoticons like :) stay untouched.
+
+You can also use a footnote reference[^2] and a standard external link to [CommonMark](https://commonmark.org/).
+
+> Blockquotes work too — this one wraps across lines
+> with **formatting** and \`code\`.
+
+---
+
+## Task Lists & Details
+
+- [x] Install dependencies
+- [x] Enable Markdown extras (alerts, footnotes, emoji, task lists)
+- [ ] Add your own specification
+  - [ ] Nested item one
+  - [ ] Nested item two
+
+<details>
+<summary>Click to expand a collapsible section</summary>
+
+Inside \`<details>\` you can place **any Markdown**, tables, or code blocks — it also prints when expanded.
+
+</details>
+
+## Tables & Style Presets
+
+Change the table preset from the **Preview Style** popover in the preview toolbar (or the Command Palette: \`Markdown Table Style: ...\`). Presets: \`unified\`, \`github\`, \`striped\`, \`bordered\`, \`minimal\`.
+
+| File | Purpose | Try this |
+| --- | --- | --- |
+| \`openapi/openapi.yaml\` | Multi-file OpenAPI specification | Open Swagger preview and Ctrl+click \`$ref\` links |
+| \`dbml/ecommerce.dbml\` | Database schema documentation | Switch **Document / ERD** in the preview toolbar |
+| \`mermaid/template.mmd\` | Standalone Mermaid diagram | Edit it and watch the live preview update |
+| \`plantuml/template.puml\` | Standalone PlantUML diagram | Includes \`shared.puml\` via native \`!include\` |
+| \`data/settings.yaml\` | Plain YAML configuration | Opens in the YAML Tree/Raw viewer (not Swagger) |
+| \`data/sample.json\` | Plain JSON data | Opens in the JSON Tree/Raw viewer with filtering |
+| \`markdown/description.md\` | This showcase | Add \`[TOC]\`, callouts, tables, or images |
+
+### Wide Table (Sticky First Column + Horizontal Scroll)
+
+| Endpoint | Method | Auth | Rate Limit | Cache | Owner |
+| --- | --- | --- | --- | --- | --- |
+| \`/users\` | GET | Bearer | 120/min | 60s | Identity |
+| \`/users/{id}\` | GET | Bearer | 120/min | 30s | Identity |
+| \`/orders\` | POST | OAuth2 | 60/min | none | Commerce |
+| \`/orders/{id}\` | GET | OAuth2 | 120/min | 15s | Commerce |
+| \`/catalog/search\` | GET | API Key | 300/min | 5m | Catalog |
+| \`/reports/summary\` | GET | OAuth2 | 10/min | 10m | Analytics |
+
+## Embedded Diagrams
+
+### Mermaid (inline style config)
+
+\`\`\`mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ccfbf1"
+    primaryTextColor: "#134e4a"
+    primaryBorderColor: "#0d9488"
+    lineColor: "#64748b"
+    fontFamily: "Inter, system-ui, sans-serif"
+  flowchart:
+    curve: basis
+---
+flowchart LR
+  Draft["Draft"] --> Preview["Live Preview"]
+  Preview --> Export["Export HTML / PDF"]
+  Preview --> Validate["Diagnostics & Outline"]
+
+  classDef accent fill:#ccfbf1,stroke:#0d9488,stroke-width:1.5px,color:#134e4a
+  classDef surface fill:#f8fafc,stroke:#94a3b8,stroke-width:1px,color:#334155
+  class Draft,Preview accent
+  class Export,Validate surface
+\`\`\`
+
+### Mermaid (follows Preview Style settings)
+
+This diagram has no per-diagram config, so it follows the preview toolbar’s **Preview Style** popover — Mermaid light / dark / fit (theme presets include \`Spectre\`, \`Neutral\`, \`Base\`, \`Forest\`, \`Dark\`; fit modes: \`Fit\`, \`Actual\`, \`Stretch\`).
 
 \`\`\`mermaid
 sequenceDiagram
-  participant User
-  participant Editor
-  participant Previewer
-  User->>Editor: Type YAML/Markdown
-  Editor->>Previewer: Update State
-  Previewer->>User: Display live docs & diagrams
+  autonumber
+  participant U as User
+  participant E as Editor
+  participant P as Preview
+  U->>E: Type YAML / Markdown
+  E->>P: Debounced state update
+  P-->>U: Live docs & diagrams
+  Note over E,P: Shared UI for Web & Tauri
 \`\`\`
 
-## Diagram Example (PlantUML)
+### PlantUML with Native \`!include\`
 
-Here is a component diagram imported from a standalone PlantUML file:
-
-@import "../plantuml/template.puml"
+The block below uses official PlantUML syntax. \`!include "../plantuml/shared.puml"\` resolves relative to this Markdown file, and editing \`shared.puml\` refreshes the preview.
 
 \`\`\`plantuml
 @startuml
+!include "../plantuml/shared.puml"
 actor User
 boundary "Spectre" as Studio
 control "Project State" as State
-
 User -> Studio : Edit Files
 Studio -> State : Debounce Autosave
 State -> Studio : Update Live Preview
 @enduml
 \`\`\`
 
----
-__Advertisement :)__
+## Syntax Samples
 
-- __[pica](https://nodeca.github.io/pica/demo/)__ - high quality and fast image
-  resize in browser.
-- __[babelfish](https://github.com/nodeca/babelfish/)__ - developer friendly
-  i18n with plurals support and easy syntax.
-
-You will like those projects!
-
----
-
-# h1 Heading 8-)
-## h2 Heading
-### h3 Heading
-#### h4 Heading
-##### h5 Heading
-###### h6 Heading
-
-
-## Horizontal Rules
-
-___
-
----
-
-***
-
-
-## Typographic replacements
-
-Enable typographer option to see result.
-
-(c) (C) (r) (R) (tm) (TM) (p) (P) +-
-
-test.. test... test..... test?..... test!....
-
-!!!!!! ???? ,,  -- ---
-
-"Smartypants, double quotes" and 'single quotes'
-
-
-## Emphasis
-
-**This is bold text**
-
-__This is bold text__
-
-*This is italic text*
-
-_This is italic text_
-
-~~Strikethrough~~
-
-
-## Blockquotes
-
-
-> Blockquotes can also be nested...
->> ...by using additional greater-than signs right next to each other...
-> > > ...or with spaces between arrows.
-
-
-## Lists
-
-Unordered
-
-+ Create a list by starting a line with \`+\`, \`-\`, or \`*\`
-+ Sub-lists are made by indenting 2 spaces:
-  - Marker character change forces new list start:
-    * Ac tristique libero volutpat at
-    + Facilisis in pretium nisl aliquet
-    - Nulla volutpat aliquam velit
-+ Very easy!
-
-Ordered
-
-1. Lorem ipsum dolor sit amet
-2. Consectetur adipiscing elit
-3. Integer molestie lorem at massa
-
-
-1. You can use sequential numbers...
-1. ...or keep all the numbers as \`1.\`
-
-Start numbering with offset:
-
-57. foo
-1. bar
-
-
-## Code
-
-Inline \`code\`
-
-Indented code
-
-    // Some comments
-    line 1 of code
-    line 2 of code
-    line 3 of code
-
-
-Block code "fences"
-
-\`\`\`
-Sample text here...
+\`\`\`yaml
+openapi: 3.0.3
+info:
+  title: Spectre API
+  version: 1.0.0
+paths:
+  /users:
+    $ref: "./paths/users.yaml"
 \`\`\`
 
-Syntax highlighting
-
-\`\`\` js
-var foo = function (bar) {
-  return bar++;
-};
-
-console.log(foo(5));
+\`\`\`json
+{
+  "name": "spectre-workspace",
+  "version": "0.0.1",
+  "features": ["markdown", "openapi", "dbml", "diagrams"],
+  "checks": { "lint": true, "search": true }
+}
 \`\`\`
 
-## Tables
+\`\`\`dbml
+Table users {
+  id integer [pk, increment]
+  email varchar [not null, unique]
+  created_at timestamp
+}
+\`\`\`
 
-| Option | Description |
-| ------ | ----------- |
-| data   | path to data files to supply the data that will be passed into templates. |
-| engine | engine to be used for processing templates. Handlebars is the default. |
-| ext    | extension to be used for dest files. |
+## Footnotes
 
-Right aligned columns
+Footnotes support inline formatting, multiple references, and back-reference navigation.
 
-| Option | Description |
-| ------:| -----------:|
-| data   | path to data files to supply the data that will be passed into templates. |
-| engine | engine to be used for processing templates. Handlebars is the default. |
-| ext    | extension to be used for dest files. |
+[^1]: Footnotes are rendered with a backlink to the reference.
+[^2]: This second footnote verifies multiple definitions and numbering.`;
 
+export const DEFAULT_MERMAID = `---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#e0f2fe"
+    primaryTextColor: "#0c4a6e"
+    primaryBorderColor: "#0284c7"
+    lineColor: "#64748b"
+    actorBkg: "#f0f9ff"
+    actorBorder: "#0284c7"
+    actorTextColor: "#0c4a6e"
+    actorLineColor: "#94a3b8"
+---
+sequenceDiagram
+  autonumber
+  participant U as User
+  participant E as Editor
+  participant P as Preview
+  U->>E: Type YAML / Markdown
+  E->>P: Debounced state update
+  P-->>U: Live docs & diagrams
+  Note over E,P: Shared UI for Web & Tauri`;
 
-## Links
+export const DEFAULT_PLANTUML_SHARED = `' Shared PlantUML styling (included via native !include)
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam backgroundColor transparent
+skinparam actorStyle awesome`;
 
-[link text](http://dev.nodeca.com)
-
-[link with title](http://nodeca.github.io/pica/demo/ "title text!")
-
-Autoconverted link https://github.com/nodeca/pica (enable linkify to see)
-
-
-## Images
-
-![Minion](https://octodex.github.com/images/minion.png)
-![Stormtroopocat](https://octodex.github.com/images/stormtroopocat.jpg "The Stormtroopocat")
-
-Like links, Images also have a footnote style syntax
-
-![Alt text][id]
-
-With a reference later in the document defining the URL location:
-
-[id]: https://octodex.github.com/images/dojocat.jpg  "The Dojocat"
-
-
-## Plugins
-
-The killer feature of \`markdown-it\` is very effective support of
-[syntax plugins](https://www.npmjs.org/browse/keyword/markdown-it-plugin).
-
-
-### [Emojies](https://github.com/markdown-it/markdown-it-emoji)
-
-> Classic markup: :wink: :cry: :laughing: :yum:
->
-> Shortcuts (emoticons): :-) :-( 8-) ;)
-
-see [how to change output](https://github.com/markdown-it/markdown-it-emoji#change-output) with twemoji.
-
-
-### [Subscript](https://github.com/markdown-it/markdown-it-sub) / [Superscript](https://github.com/markdown-it/markdown-it-sup)
-
-- 19^th^
-- H~2~O
-
-
-### [<ins>](https://github.com/markdown-it/markdown-it-ins)
-
-++Inserted text++
-
-
-### [<mark>](https://github.com/markdown-it/markdown-it-mark)
-
-==Marked text==
-
-
-### [Footnotes](https://github.com/markdown-it/markdown-it-footnote)
-
-Footnote 1 link[^first].
-
-Footnote 2 link[^second].
-
-Inline footnote^[Text of inline footnote] definition.
-
-Duplicated footnote reference[^second].
-
-[^first]: Footnote **can have markup**
-
-    and multiple paragraphs.
-
-[^second]: Footnote text.
-
-
-### [Definition lists](https://github.com/markdown-it/markdown-it-deflist)
-
-Term 1
-
-:   Definition 1
-with lazy continuation.
-
-Term 2 with *inline markup*
-
-:   Definition 2
-
-        { some code, part of Definition 2 }
-
-    Third paragraph of definition 2.
-
-_Compact style:_
-
-Term 1
-  ~ Definition 1
-
-Term 2
-  ~ Definition 2a
-  ~ Definition 2b
-
-
-### [Abbreviations](https://github.com/markdown-it/markdown-it-abbr)
-
-This is HTML abbreviation example.
-
-It converts "HTML", but keep intact partial entries like "xxxHTMLyyy" and so on.
-
-*[HTML]: Hyper Text Markup Language
-
-### [Custom containers](https://github.com/markdown-it/markdown-it-container)
-
-::: warning
-*here be dragons*
-:::
+export const DEFAULT_PLAIN_YAML = `# Plain YAML configuration (not OpenAPI) - opens in the YAML tree viewer
+service:
+  name: spectre-workspace
+  version: 0.0.1
+  port: 8080
+  features:
+    - markdown
+    - openapi
+    - dbml
+    - diagrams
+  limits:
+    maxUploadMb: 10
+    timeoutSeconds: 30
+  environment:
+    theme: system
+    telemetry: false
+    owner: null
 `;
 
-export const DEFAULT_MERMAID = `sequenceDiagram
-  participant User
-  participant Editor
-  participant Previewer
-  User->>Editor: Type YAML/Markdown
-  Editor->>Previewer: Update State
-  Previewer->>User: Display live docs & diagrams
+export const DEFAULT_PLAIN_JSON = `{
+  "name": "spectre-demo",
+  "version": "0.0.1",
+  "enabled": true,
+  "tags": [
+    "yaml",
+    "json",
+    "viewer"
+  ],
+  "thresholds": {
+    "warning": 70,
+    "critical": 90,
+    "note": null
+  },
+  "counts": [
+    1,
+    2,
+    3
+  ]
+}
 `;
 
 export const DEFAULT_PLANTUML = `@startuml
+!include "./shared.puml"
 actor User
 boundary "Spectre" as Studio
 control "Project State" as State
@@ -342,8 +297,7 @@ control "Project State" as State
 User -> Studio : Edit Files
 Studio -> State : Debounce Autosave
 State -> Studio : Update Live Preview
-@enduml
-`;
+@enduml`;
 
 export const DEFAULT_DBML_ECOMMERCE = `// ===========================================================================
 // PROJECT DEFINITION & DOCUMENTATION
@@ -692,7 +646,10 @@ export function getInitialProjectFiles(key) {
     { projectKey: key, path: 'openapi/paths/users.yaml', content: USER_PATH_YAML, type: 'file' },
     { projectKey: key, path: 'openapi/components/schemas/user.yaml', content: USER_SCHEMA_YAML, type: 'file' },
     { projectKey: key, path: 'mermaid/template.mmd', content: DEFAULT_MERMAID, type: 'file' },
+    { projectKey: key, path: 'plantuml/shared.puml', content: DEFAULT_PLANTUML_SHARED, type: 'file' },
     { projectKey: key, path: 'plantuml/template.puml', content: DEFAULT_PLANTUML, type: 'file' },
+    { projectKey: key, path: 'data/settings.yaml', content: DEFAULT_PLAIN_YAML, type: 'file' },
+    { projectKey: key, path: 'data/sample.json', content: DEFAULT_PLAIN_JSON, type: 'file' },
     { projectKey: key, path: 'markdown/description.md', content: DEFAULT_MD, type: 'file' },
     { projectKey: key, path: 'dbml/ecommerce.dbml', content: DEFAULT_DBML_ECOMMERCE, type: 'file' }
   ];

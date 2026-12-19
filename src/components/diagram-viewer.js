@@ -1,5 +1,7 @@
 import { LitElement, html } from 'lit';
 import { zoom } from 'd3-zoom';
+import { skip } from 'rxjs/operators';
+import { settingsService } from '../services/settings';
 import './diagram-viewer.css';
 
 export class DiagramViewer extends LitElement {
@@ -7,8 +9,12 @@ export class DiagramViewer extends LitElement {
     code: { type: String },
     type: { type: String }, // 'plantuml' or 'mermaid'
     theme: { type: String }, // 'light' or 'dark'
+    files: { type: Array },
+    activeFilePath: { type: String },
+    hideFloatingControls: { type: Boolean },
     loading: { type: Boolean, state: true },
     errorMessage: { type: String, state: true },
+    infoMessage: { type: String, state: true },
     scale: { type: Number, state: true },
     translateX: { type: Number, state: true },
     translateY: { type: Number, state: true }
@@ -23,8 +29,12 @@ export class DiagramViewer extends LitElement {
     this.code = '';
     this.type = 'plantuml';
     this.theme = 'light';
-    this.loading = false;
+    this.files = [];
+    this.activeFilePath = '';
+    this.hideFloatingControls = false;
+    this.loading = true;
     this.errorMessage = '';
+    this.infoMessage = '';
     this.scale = 1.0;
     this.translateX = 0;
     this.translateY = 0;
@@ -39,25 +49,124 @@ export class DiagramViewer extends LitElement {
     // d3-zoom behavior
     this.zoomBehavior = null;
     this._zoomKnobScale = 1.0; // Separate knob scale for mouse wheel
+    this._settingsSubs = [];
+    this._rendering = false;
+    this._renderRequested = false;
+    this._renderToken = 0;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    const onStyleChange = () => {
+      if (this.type === 'mermaid') this.renderDiagram();
+    };
+    this._settingsSubs.push(
+      settingsService.mermaidLightTheme$.pipe(skip(1)).subscribe(onStyleChange),
+      settingsService.mermaidDarkTheme$.pipe(skip(1)).subscribe(onStyleChange),
+      settingsService.mermaidFit$.pipe(skip(1)).subscribe(onStyleChange)
+    );
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._settingsSubs.forEach((s) => s.unsubscribe());
+    this._settingsSubs = [];
   }
 
   updated(changedProperties) {
-    if (
+    const codeChanged =
       changedProperties.has('code') ||
       changedProperties.has('type') ||
-      changedProperties.has('theme')
-    ) {
+      changedProperties.has('theme');
+    const filesChanged =
+      (changedProperties.has('files') || changedProperties.has('activeFilePath')) &&
+      this.type === 'plantuml' &&
+      typeof this.code === 'string' &&
+      /!(?:include|theme)/i.test(this.code);
+    if (changedProperties.has('scale')) {
+      this.dispatchEvent(new CustomEvent('zoom-change', {
+        detail: { percent: Math.round(this.scale * 100) },
+        bubbles: true,
+        composed: true
+      }));
+    }
+    if (codeChanged || filesChanged) {
       this.renderDiagram();
     }
   }
 
-  async renderDiagram() {
+  _isIncludeOnlyFragment() {
+    if (this.type !== 'plantuml') return false;
+    const code = String(this.code || '');
+    const withoutCompatComments = code
+      .replace(/\/'[\s\S]*?'\//g, '')
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:'|\/\/).*$/, ''))
+      .filter((line) => line.trim().length > 0);
+    if (withoutCompatComments.length === 0) return true;
+    const joined = withoutCompatComments.join('\n');
+    if (/@start\w+/i.test(joined)) return false;
+    return withoutCompatComments.every((line) =>
+      /^(skinparam|skin|!include|!theme|!define|!procedure|!function|!startsub|!endsub|hide|show|scale|title|header|footer)\b/i.test(line.trim())
+    );
+  }
+
+  async resolvePumlCode() {
+    if (this.type !== 'plantuml' || !this.activeFilePath || !Array.isArray(this.files)) {
+      return this.code;
+    }
+    try {
+      const { resolvePlantUmlIncludes } = await import('../utils/plantuml-includes');
+      const result = resolvePlantUmlIncludes(this.code, this.activeFilePath, this.files);
+      if (result.errors.length > 0) {
+        console.warn('PlantUML include warnings:', result.errors);
+      }
+      return result.source;
+    } catch (err) {
+      console.error('Failed to resolve PlantUML includes:', err);
+      return this.code;
+    }
+  }
+
+  renderDiagram() {
+    // Invalidate any in-flight render immediately so stale output (including a
+    // previous file's diagram or error) can never be painted when inputs change.
+    this._renderToken += 1;
+    this._renderRequested = true;
+    if (this._rendering) return;
+    void this._drainRenderQueue();
+  }
+
+  async _drainRenderQueue() {
+    this._rendering = true;
+    try {
+      while (this._renderRequested) {
+        this._renderRequested = false;
+        await this._renderOnce();
+      }
+    } finally {
+      this._rendering = false;
+    }
+  }
+
+  async _renderOnce() {
     if (!this.code) {
       this.errorMessage = 'No diagram source code provided.';
       this.loading = false;
       return;
     }
 
+    if (this._isIncludeOnlyFragment()) {
+      this.infoMessage = 'This PlantUML file has no @startuml diagram and is meant to be shared via !include / !theme directives from another diagram.';
+      this.errorMessage = '';
+      this.loading = false;
+      const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
+      if (canvas) canvas.innerHTML = '';
+      return;
+    }
+    this.infoMessage = '';
+
+    const token = this._renderToken;
     this.loading = true;
     this.errorMessage = '';
     
@@ -68,10 +177,17 @@ export class DiagramViewer extends LitElement {
     this._nativeWidth = null;
     this._nativeHeight = null;
 
+    const resolvedCode = await this.resolvePumlCode();
+    if (token !== this._renderToken) return;
+    const escapedCode = String(resolvedCode)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
     const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
     if (canvas) {
       // Wrap diagram code inside a dedicated paper background element
-      canvas.innerHTML = `<div class="diagram-viewer-paper"><pre><code class="language-${this.type}">${this.code}</code></pre></div>`;
+      canvas.innerHTML = `<div class="diagram-viewer-paper"><pre><code class="language-${this.type}">${escapedCode}</code></pre></div>`;
       canvas.style.transform = '';
       canvas.style.width = '';
       canvas.style.height = '';
@@ -80,13 +196,16 @@ export class DiagramViewer extends LitElement {
     try {
       // Import the dynamic diagram processor
       const { renderDiagrams } = await import('../utils/diagram-processor.js');
+      if (token !== this._renderToken) return;
       const paper = canvas ? canvas.querySelector('.diagram-viewer-paper') : null;
       await renderDiagrams(paper, this.theme === 'dark');
+      if (token !== this._renderToken) return;
 
       const svg = paper ? paper.querySelector('svg') : null;
       if (svg) {
         // Wait a frame for the SVG rendering to settle and layout dimensions to be valid
         requestAnimationFrame(() => {
+          if (token !== this._renderToken) return;
           this.fitToScreen();
           this.loading = false;
         });
@@ -100,6 +219,7 @@ export class DiagramViewer extends LitElement {
         this.loading = false;
       }
     } catch (err) {
+      if (token !== this._renderToken) return;
       this.errorMessage = err.message || 'Error rendering diagram.';
       this.loading = false;
     }
@@ -392,7 +512,14 @@ export class DiagramViewer extends LitElement {
           </div>
         ` : ''}
 
-        ${!this.loading && !this.errorMessage ? html`
+        ${this.infoMessage ? html`
+          <div class="diagram-viewer-info">
+            <div class="diagram-viewer-info-title">PlantUML Include Fragment</div>
+            <p>${this.infoMessage}</p>
+          </div>
+        ` : ''}
+
+        ${!this.loading && !this.errorMessage && !this.infoMessage && !this.hideFloatingControls ? html`
           <div class="diagram-viewer-controls">
             <button @click=${this.zoomOut} title="Zoom Out">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -370,8 +370,21 @@ export class DbmlViewer extends LitElement {
           highlightCodeBlock(block);
         }
       });
-      
-      return tempDiv.innerHTML;
+
+      // Render Mermaid diagrams to inline SVG so the exported HTML is self-contained/offline.
+      tempDiv.style.position = 'fixed';
+      tempDiv.style.left = '-99999px';
+      tempDiv.style.top = '0';
+      tempDiv.style.width = '1000px';
+      document.body.appendChild(tempDiv);
+      let html = '';
+      try {
+        await renderDiagrams(tempDiv, this.theme === 'dark', { enableZoom: false });
+        html = tempDiv.innerHTML;
+      } finally {
+        tempDiv.remove();
+      }
+      return html;
     }
   }
 

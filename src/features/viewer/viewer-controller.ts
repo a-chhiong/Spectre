@@ -3,6 +3,9 @@ import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
 import { resolverService } from '../../utils/spec-resolver.js';
 import { exporterService } from '../../utils/file-exporter.js';
+import { copyRichHtml } from '../../utils/clipboard';
+import { showToast } from '../../utils/toast';
+import { classifyStructuredDocument } from '../../utils/structured-document';
 import type { WorkspaceFile } from '../../types/workspace';
 
 export interface ViewerHost extends ReactiveControllerHost, HTMLElement {
@@ -42,8 +45,11 @@ export class ViewerController implements ReactiveController {
     }));
 
     this.subs.push(projectManager.activeFile$.subscribe(af => {
+      // Classify synchronously so the render that follows never pairs the new file
+      // with the previous file's viewer/content type (which caused diagram flashes).
+      this.host.currentContentType = this.resolveContentType(af);
       this.host.activeFile = af;
-      this.triggerPreviewUpdate();
+      this.host.requestUpdate();
     }));
 
     this.subs.push(projectManager.theme$.subscribe(t => {
@@ -97,17 +103,13 @@ export class ViewerController implements ReactiveController {
   }
 
   /**
-   * Determines the content type from the active file extension
-   * and sets host.currentContentType for declarative rendering.
+   * Resolves the viewer content type for a file (extension first, then
+   * OpenAPI vs generic YAML/JSON classification).
    */
-  updatePreview(): void {
-    if (!this.host.activeFile) {
-      this.host.currentContentType = '';
-      this.host.requestUpdate();
-      return;
-    }
+  private resolveContentType(file: WorkspaceFile | null): string {
+    if (!file) return '';
 
-    const path = this.host.activeFile.path.toLowerCase();
+    const path = file.path.toLowerCase();
     const isMarkdown = path.endsWith('.md') || path.endsWith('.markdown');
     const isPuml = path.endsWith('.puml') || path.endsWith('.plantuml') || path.endsWith('.pu');
     const isMermaid = path.endsWith('.mermaid') || path.endsWith('.mmd');
@@ -115,22 +117,21 @@ export class ViewerController implements ReactiveController {
     const isHtml = path.endsWith('.html') || path.endsWith('.htm');
     const isDbml = path.endsWith('.dbml');
 
-    if (isMarkdown) {
-      this.host.currentContentType = 'markdown';
-    } else if (isPuml) {
-      this.host.currentContentType = 'plantuml';
-    } else if (isMermaid) {
-      this.host.currentContentType = 'mermaid';
-    } else if (isYamlOrJson) {
-      this.host.currentContentType = 'swagger';
-    } else if (isHtml) {
-      this.host.currentContentType = 'html';
-    } else if (isDbml) {
-      this.host.currentContentType = 'dbml';
-    } else {
-      this.host.currentContentType = '';
-    }
+    if (isMarkdown) return 'markdown';
+    if (isPuml) return 'plantuml';
+    if (isMermaid) return 'mermaid';
+    if (isYamlOrJson) return classifyStructuredDocument(this.host.files, file);
+    if (isHtml) return 'html';
+    if (isDbml) return 'dbml';
+    return '';
+  }
 
+  /**
+   * Determines the content type from the active file extension
+   * and sets host.currentContentType for declarative rendering.
+   */
+  updatePreview(): void {
+    this.host.currentContentType = this.resolveContentType(this.host.activeFile);
     this.host.requestUpdate();
   }
 
@@ -189,11 +190,13 @@ export class ViewerController implements ReactiveController {
     }
 
     if (isMarkdown || isDbml) {
-      exporterService.exportMarkdownHTML(projectName, this.host.activeFile, renderedHtml, scope as null);
+      await exporterService.exportMarkdownHTML(projectName, this.host.activeFile, renderedHtml, scope as null);
     } else if (isPuml || isMermaid) {
-      exporterService.exportDiagramHTML(projectName, this.host.activeFile, renderedHtml);
+      await exporterService.exportDiagramHTML(projectName, this.host.activeFile, renderedHtml);
     } else if (isHtml) {
-      exporterService.exportRawHTML(projectName, this.host.activeFile);
+      await exporterService.exportRawHTML(projectName, this.host.activeFile);
+    } else if (this.host.currentContentType === 'yaml' || this.host.currentContentType === 'json') {
+      await exporterService.exportStructuredHTML(projectName, this.host.activeFile);
     } else {
       // Swagger spec export
       let entrypoint = this.host.activeFile.path;
@@ -210,11 +213,11 @@ export class ViewerController implements ReactiveController {
         alert('Could not resolve spec to export.');
         return;
       }
-      exporterService.exportSwaggerHTML(projectName, this.host.activeFile, spec);
+      await exporterService.exportSwaggerHTML(projectName, this.host.activeFile, spec);
     }
   }
 
-  handleExportPDF(): void {
+  async handleExportPDF(cover = false): Promise<void> {
     if (!this.host.activeFile) return;
 
     if (this.host.currentContentType === 'swagger') {
@@ -233,7 +236,7 @@ export class ViewerController implements ReactiveController {
         alert('Could not resolve spec to export.');
         return;
       }
-      exporterService.exportSwaggerPDF(projectName, this.host.activeFile, spec);
+      await exporterService.exportSwaggerPDF(projectName, this.host.activeFile, spec);
     } else {
       let scope: string | null | undefined = null;
       const path = this.host.activeFile.path.toLowerCase();
@@ -244,27 +247,51 @@ export class ViewerController implements ReactiveController {
         } | null;
         if (dbmlViewer) scope = dbmlViewer.activeEntityPath;
       }
-      exporterService.exportDocumentPDF(this.getProjectName(), this.host.activeFile, scope as null);
+      await exporterService.exportDocumentPDF(this.getProjectName(), this.host.activeFile, scope as null, { cover });
     }
   }
 
-  handleExportSVG(): void {
+  async handleExportSVG(): Promise<void> {
     const container = this.host.querySelector('#previewer-target');
     const viewer = container?.querySelector('diagram-viewer') as (HTMLElement & {
       getSVGElement?: () => Element | null;
     }) | null;
     const svg = viewer?.getSVGElement ? viewer.getSVGElement() : container?.querySelector('svg');
     const projectName = this.getProjectName();
-    exporterService.exportDiagramSVG(projectName, this.host.activeFile, svg);
+    await exporterService.exportDiagramSVG(projectName, this.host.activeFile, svg);
   }
 
-  handleExportPNG(): void {
+  async handleExportPNG(): Promise<void> {
     const container = this.host.querySelector('#previewer-target');
     const viewer = container?.querySelector('diagram-viewer') as (HTMLElement & {
       getSVGElement?: () => Element | null;
     }) | null;
     const svg = viewer?.getSVGElement ? viewer.getSVGElement() : container?.querySelector('svg');
     const projectName = this.getProjectName();
-    exporterService.exportDiagramPNG(projectName, this.host.activeFile, svg);
+    await exporterService.exportDiagramPNG(projectName, this.host.activeFile, svg);
+  }
+
+  async handleCopyRichText(): Promise<void> {
+    if (!this.host.activeFile) return;
+    const container = this.host.querySelector('#previewer-target');
+    if (!container) return;
+    const target =
+      (container.querySelector('.markdown-preview') as HTMLElement | null) ||
+      (container.querySelector('.dbml-main-content') as HTMLElement | null) ||
+      (container.querySelector('.swagger-ui') as HTMLElement | null) ||
+      (container.querySelector('.yaml-json-content') as HTMLElement | null) ||
+      (container.querySelector('.yjv-viewer') as HTMLElement | null) ||
+      (container.querySelector('.diagram-viewer-canvas') as HTMLElement | null) ||
+      (container as HTMLElement);
+    const clone = target.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('.render-loader-overlay, .mermaid-zoom-reset-btn, .copy-btn').forEach((el) => el.remove());
+    const html = clone.innerHTML;
+    const plain = target.innerText || target.textContent || '';
+    const ok = await copyRichHtml(html, plain);
+    if (ok) {
+      showToast('Copied rendered content as rich text', 'success');
+    } else {
+      showToast('Could not copy rich text (clipboard unavailable)', 'error');
+    }
   }
 }

@@ -732,7 +732,7 @@ export { highlightStyle };
  *   (e.g. { "$ref": "file.yaml" }) so it works in JSON specs too.
  */
 const refLinkDecorator = new MatchDecorator({
-  regexp: /(?:\$ref\s*:\s*|@import\s+|use\s+\*\s+from\s+)['"]?([^'"\s]+)['"]?/g,
+  regexp: /(?:\$ref\s*:\s*|use\s+\*\s+from\s+)['"]?([^'"\s]+)['"]?/g,
   decoration: (match) => {
     return Decoration.mark({
       class: "cm-ref-link",

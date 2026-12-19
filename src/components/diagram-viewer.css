@@ -198,6 +198,40 @@ diagram-viewer .plantuml-svg-container,
   white-space: pre-wrap;
 }
 
+.diagram-viewer-info {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100% - 48px));
+  box-sizing: border-box;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--accent-color);
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: var(--glass-shadow, 0 10px 28px rgba(0, 0, 0, 0.12));
+  font-family: var(--font-sans);
+  z-index: 4;
+}
+
+.diagram-viewer-info-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-color);
+  margin-bottom: 6px;
+}
+
+.diagram-viewer-info p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 /* 1:1 button span */
 .diagram-viewer-actual-size-label {
   font-size: 10px;

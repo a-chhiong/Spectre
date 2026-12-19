@@ -1,7 +1,15 @@
 import { LitElement, html, css } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
+import { settingsService } from '../services/settings';
 import type { FsStatus, ProjectRecord, StorageMode } from '../types/workspace';
+import packageJson from '../../package.json';
+
+interface DocumentStats {
+  words: number;
+  chars: number;
+  lines: number;
+}
 
 export class AppFooter extends LitElement {
   static properties = {
@@ -9,7 +17,10 @@ export class AppFooter extends LitElement {
     currentKey: { type: String },
     mode: { type: String },
     fsStatus: { type: String },
-    locked: { type: Boolean }
+    locked: { type: Boolean },
+    stats: { type: Object },
+    spellcheck: { type: Boolean },
+    fontSize: { type: Number }
   };
 
   static styles = css`
@@ -37,6 +48,7 @@ export class AppFooter extends LitElement {
       font-family: var(--font-sans);
       color: var(--text-secondary);
       user-select: none;
+      gap: 10px;
     }
 
     .footer-left,
@@ -45,6 +57,10 @@ export class AppFooter extends LitElement {
       align-items: center;
       gap: 6px;
       min-width: 0;
+    }
+
+    .footer-right {
+      flex-shrink: 0;
     }
 
     .status-dot {
@@ -87,6 +103,14 @@ export class AppFooter extends LitElement {
       font-weight: 500;
     }
 
+    .stats-label {
+      white-space: nowrap;
+      color: var(--text-secondary);
+      opacity: 0.9;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .status-text {
       white-space: nowrap;
     }
@@ -108,15 +132,20 @@ export class AppFooter extends LitElement {
       background: var(--bg-tertiary);
       color: var(--text-primary);
       border-radius: 3px;
-      padding: 1px 6px;
-      font-size: 0.65rem;
+      padding: 1px 5px;
+      font-size: 0.62rem;
       font-weight: 600;
       font-family: var(--font-sans);
       cursor: pointer;
-      line-height: 1.3;
+      line-height: 1.25;
     }
 
     .footer-pill:hover {
+      border-color: var(--accent-color);
+      color: var(--accent-color);
+    }
+
+    .footer-pill.active {
       border-color: var(--accent-color);
       color: var(--accent-color);
     }
@@ -125,6 +154,22 @@ export class AppFooter extends LitElement {
       background: rgba(239, 68, 68, 0.12);
       border-color: rgba(239, 68, 68, 0.4);
       color: var(--color-error, #ef4444);
+    }
+
+    .version-label {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--text-secondary);
+      border-left: 1px solid var(--border-color);
+      padding-left: 6px;
+      margin-left: 2px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 900px) {
+      .stats-label {
+        display: none;
+      }
     }
 
     @media (max-width: 767px) {
@@ -139,21 +184,52 @@ export class AppFooter extends LitElement {
   mode: StorageMode = 'virtual';
   fsStatus: FsStatus = 'ready';
   locked = true;
+  stats: DocumentStats | null = null;
+  spellcheck = true;
+  fontSize = 14;
   private subs: Subscription[] = [];
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.subs.push(projectManager.projects$.subscribe((p) => (this.projects = p)));
-    this.subs.push(projectManager.currentProjectKey$.subscribe((k) => (this.currentKey = k)));
-    this.subs.push(projectManager.projectMode$.subscribe((m) => (this.mode = m)));
-    this.subs.push(projectManager.fsStatus$.subscribe((s) => (this.fsStatus = s)));
-    this.subs.push(projectManager.locked$.subscribe((l) => (this.locked = l)));
+    this.subs.push(
+      projectManager.projects$.subscribe((p) => (this.projects = p)),
+      projectManager.currentProjectKey$.subscribe((k) => (this.currentKey = k)),
+      projectManager.projectMode$.subscribe((m) => (this.mode = m)),
+      projectManager.fsStatus$.subscribe((s) => (this.fsStatus = s)),
+      projectManager.locked$.subscribe((l) => (this.locked = l)),
+      projectManager.activeFile$.subscribe((file) => this.updateStats(file)),
+      projectManager.files$.subscribe((files) => {
+        const active = projectManager.activeFile$.value;
+        if (active) {
+          const updated = files.find((f) => f.path === active.path && f.type === 'file');
+          if (updated && updated.content !== active.content) {
+            this.updateStats(updated);
+          }
+        }
+      }),
+      settingsService.spellcheck$.subscribe((v) => (this.spellcheck = v)),
+      settingsService.fontSize$.subscribe((v) => (this.fontSize = v))
+    );
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
+  }
+
+  private updateStats(file: { type?: string; content?: string } | null): void {
+    if (!file || file.type !== 'file' || typeof file.content !== 'string') {
+      this.stats = null;
+      return;
+    }
+    const content = file.content;
+    const trimmed = content.trim();
+    this.stats = {
+      words: trimmed ? trimmed.split(/\s+/).length : 0,
+      chars: content.length,
+      lines: content.length === 0 ? 0 : content.split('\n').length
+    };
   }
 
   private handleSaveClick(): void {
@@ -239,9 +315,28 @@ export class AppFooter extends LitElement {
         <div class="footer-left">
           <span class="status-dot ${dotClass}"></span>
           ${leftContent}
+          ${this.stats
+            ? html`<span class="stats-label" title="Document statistics">· ${this.stats.words} words · ${this.stats.chars} chars · ${this.stats.lines} lines</span>`
+            : ''}
         </div>
         <div class="footer-right">
+          <button
+            class="footer-pill"
+            title="Decrease font size"
+            @click=${() => settingsService.decreaseFontSize()}
+          >A−</button>
+          <button
+            class="footer-pill"
+            title="Increase font size"
+            @click=${() => settingsService.increaseFontSize()}
+          >A+</button>
+          <button
+            class="footer-pill ${this.spellcheck ? 'active' : ''}"
+            title="Toggle spellcheck"
+            @click=${() => settingsService.toggleSpellcheck()}
+          >ABC</button>
           ${rightContent}
+          <span class="version-label" title="Spectre version">v${packageJson.version}</span>
         </div>
       </footer>
     `;

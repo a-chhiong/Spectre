@@ -3,8 +3,16 @@ import { debounceTime } from 'rxjs/operators';
 import JSZip from 'jszip';
 import { dbService } from './db';
 import { routerService } from '../infra/router';
-import { getInitialProjectFiles } from '../../public/syntax_example.js';
+import {
+  getInitialProjectFiles,
+  DEFAULT_MD,
+  DEFAULT_PLANTUML_SHARED,
+  DEFAULT_PLAIN_YAML,
+  DEFAULT_PLAIN_JSON
+} from '../../public/syntax_example.js';
+import { buildTemplateFiles, type ProjectTemplateId } from '../utils/project-templates';
 import { isTauri } from './storage/runtime';
+import { saveFilePlatform } from './platform';
 import { IndexedDBStorageProvider } from './storage/indexeddb-provider';
 import { ConflictError, TauriFSStorageProvider } from './storage/tauri-fs-provider';
 import type { StorageProvider, UnwatchFn } from './storage/storage-provider';
@@ -130,13 +138,71 @@ export class ProjectManager {
       // Web Sandbox mode boots with a sample Default Project
       await this.createNewProject('Default Project');
     } else {
-      // Tauri Physical mode stays clean until user opens or creates a folder
-      this.currentProjectKey$.next('');
-      this.files$.next([]);
-      this.openTabs$.next([]);
-      this.activeFile$.next(null);
-      this.fsStatus$.next('ready');
+      // Tauri Physical mode provisions the same starter workspace in the app data folder.
+      try {
+        await this.createSampleProjectInTauri();
+      } catch (err) {
+        console.error('Failed to provision the Tauri sample project:', err);
+        this.currentProjectKey$.next('');
+        this.files$.next([]);
+        this.openTabs$.next([]);
+        this.activeFile$.next(null);
+        this.fsStatus$.next('ready');
+      }
     }
+  }
+
+  /**
+   * Provision/register the bundled starter workspace inside Tauri's app data folder.
+   * Reuses the folder if it already exists, so user edits are never overwritten.
+   */
+  async createSampleProjectInTauri(): Promise<boolean> {
+    if (!this.isTauri) return false;
+    const { invoke } = await import('@tauri-apps/api/core');
+    const rootPath = await invoke<string>('ensure_sample_project_dir');
+    const existing = this.projects$.value.find((p) => p.rootPath === rootPath);
+    if (existing) {
+      this.collapseTreeNextSwitch = true;
+      await this.switchProject(existing.key, 'openapi/openapi.yaml');
+      return true;
+    }
+
+    const key = makeProjectKey();
+    const project: ProjectRecord = {
+      key,
+      name: 'Default Project',
+      mode: 'physical',
+      rootPath,
+      locked: true,
+      activeFile: '',
+      openTabs: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+
+    let existingFiles: WorkspaceFile[] = [];
+    try {
+      existingFiles = await this.storage.listFiles(project);
+    } catch {
+      existingFiles = [];
+    }
+
+    if (existingFiles.length === 0) {
+      const initialFiles = getInitialProjectFiles(key) as WorkspaceFile[];
+      for (const entry of initialFiles) {
+        if (entry.type === 'dir') {
+          await this.storage.createDir(project, entry.path);
+        } else {
+          await this.storage.writeFile(project, entry.path, entry.content);
+        }
+      }
+    }
+
+    await dbService.saveProject(project);
+    await this.refreshProjectList();
+    this.collapseTreeNextSwitch = true;
+    await this.switchProject(key, existingFiles.some((f) => f.path === 'openapi/openapi.yaml') || existingFiles.length === 0 ? 'openapi/openapi.yaml' : null);
+    return true;
   }
 
   async refreshProjectList(): Promise<void> {
@@ -225,7 +291,7 @@ export class ProjectManager {
   /**
    * Create a new project (on disk in Tauri mode; in IndexedDB in Web mode).
    */
-  async createNewProject(name: string, cleanStart = false): Promise<boolean> {
+  async createNewProject(name: string, cleanStart = false, template?: ProjectTemplateId): Promise<boolean> {
     const key = makeProjectKey();
     const minimalYaml = `openapi: 3.0.3
 info:
@@ -233,6 +299,22 @@ info:
   version: 1.0.0
 paths: {}
 `;
+
+    const buildFiles = (): WorkspaceFile[] => {
+      if (template) return buildTemplateFiles(key, template, name);
+      if (cleanStart) {
+        return [{ projectKey: key, path: 'openapi.yaml', content: minimalYaml, type: 'file' }];
+      }
+      return getInitialProjectFiles(key) as WorkspaceFile[];
+    };
+
+    const resolveDefaultOpen = (): string => {
+      if (template === 'blank') return 'openapi.yaml';
+      if (template === 'database-docs') return 'dbml/index.dbml';
+      if (template === 'adr') return 'docs/adr-0001-template.md';
+      if (template === 'api-spec' || template === 'sample') return 'openapi/openapi.yaml';
+      return cleanStart ? 'openapi.yaml' : 'openapi/openapi.yaml';
+    };
 
     if (this.isTauri) {
       if (!this.storage.pickFolder) return false;
@@ -251,10 +333,7 @@ paths: {}
         updatedAt: Date.now()
       };
 
-      const initialFiles: WorkspaceFile[] = cleanStart
-        ? [{ projectKey: key, path: 'openapi.yaml', content: minimalYaml, type: 'file' }]
-        : (getInitialProjectFiles(key) as WorkspaceFile[]);
-
+      const initialFiles = buildFiles();
       for (const entry of initialFiles) {
         if (entry.type === 'dir') {
           await this.storage.createDir(project, entry.path);
@@ -265,8 +344,7 @@ paths: {}
 
       await dbService.saveProject(project);
       await this.refreshProjectList();
-      const defaultOpen = cleanStart ? 'openapi.yaml' : 'openapi/openapi.yaml';
-      await this.switchProject(key, defaultOpen);
+      await this.switchProject(key, resolveDefaultOpen());
       return true;
     }
 
@@ -284,14 +362,10 @@ paths: {}
 
     await dbService.saveProject(project);
 
-    const initialFiles: WorkspaceFile[] = cleanStart
-      ? [{ projectKey: key, path: 'openapi.yaml', content: minimalYaml, type: 'file' }]
-      : (getInitialProjectFiles(key) as WorkspaceFile[]);
-
+    const initialFiles = buildFiles();
     await dbService.saveFilesBulk(initialFiles);
     await this.refreshProjectList();
-    const defaultOpen = cleanStart ? 'openapi.yaml' : 'openapi/openapi.yaml';
-    await this.switchProject(key, defaultOpen);
+    await this.switchProject(key, resolveDefaultOpen());
     return true;
   }
 
@@ -348,6 +422,52 @@ paths: {}
       if (rolePermsFile && !rolePermsFile.content.includes("use * from './auth'")) {
         rolePermsFile.content = "use * from './auth'\n\n" + rolePermsFile.content;
         await dbService.saveFile(rolePermsFile);
+      }
+      // Replace legacy starter documents (markdown-it demo or removed @import syntax)
+      // with the current Spectre showcase and ensure its PlantUML include target exists.
+      const descFile = files.find((f) => f.path === 'markdown/description.md' && f.type === 'file');
+      const isLegacyStarter =
+        !!descFile &&
+        (/__Advertisement/i.test(descFile.content) ||
+          descFile.content.includes('nodeca.github.io/pica') ||
+          descFile.content.includes('You will like those projects!') ||
+          descFile.content.includes('@import "../mermaid/template.mmd"') ||
+          descFile.content.includes('@import "../plantuml/template.puml"') ||
+          descFile.content.includes('More Actions → Preview Style'));
+      if (descFile && isLegacyStarter) {
+        descFile.content = DEFAULT_MD as string;
+        await dbService.saveFile(descFile);
+      }
+      // Ensure starter showcase companions exist (PlantUML include + plain YAML/JSON samples),
+      // including projects migrated before those samples were introduced.
+      const isShowcaseStarter =
+        !!descFile && (isLegacyStarter || descFile.content.includes('Spectre Project Documentation'));
+      if (isShowcaseStarter) {
+        const starterExtras: Array<{ path: string; content: string }> = [
+          { path: 'plantuml/shared.puml', content: DEFAULT_PLANTUML_SHARED as string },
+          { path: 'data/settings.yaml', content: DEFAULT_PLAIN_YAML as string },
+          { path: 'data/sample.json', content: DEFAULT_PLAIN_JSON as string }
+        ];
+        for (const extra of starterExtras) {
+          if (files.some((f) => f.path === extra.path)) continue;
+          const extraFile: WorkspaceFile = {
+            projectKey: project.key,
+            path: extra.path,
+            content: extra.content,
+            type: 'file',
+            updatedAt: Date.now()
+          };
+          files.push(extraFile);
+          await dbService.saveFile(extraFile);
+        }
+        const settingsSample = files.find((f) => f.path === 'data/settings.yaml' && f.type === 'file');
+        if (settingsSample && settingsSample.content.includes('(not OpenAPI) ? opens')) {
+          settingsSample.content = settingsSample.content.replace(
+            '(not OpenAPI) ? opens',
+            '(not OpenAPI) - opens'
+          );
+          await dbService.saveFile(settingsSample);
+        }
       }
     }
 
@@ -1045,6 +1165,57 @@ paths: {}
     }
   }
 
+  /**
+   * Immediately persist multiple text file updates (used by workspace replace and symbol rename).
+   */
+  async applyWorkspaceEdits(updates: Array<{ path: string; content: string }>): Promise<void> {
+    const project = this.getCurrentProject();
+    if (!project) return;
+    if (this.locked$.value) throw new Error('Project is locked. Unlock it to edit files.');
+    if (updates.length === 0) return;
+
+    this.fsStatus$.next('saving');
+    try {
+      const nextFiles = [...this.files$.value];
+      for (const update of updates) {
+        const result = await this.storage.writeFile(project, update.path, update.content);
+        const idx = nextFiles.findIndex((f) => f.path === update.path && f.type === 'file');
+        if (idx !== -1) {
+          nextFiles[idx] = {
+            ...nextFiles[idx],
+            content: update.content,
+            updatedAt: Date.now(),
+            diskMtimeMs: result.diskMtimeMs ?? nextFiles[idx].diskMtimeMs
+          };
+        }
+        const pendingKey = `${project.key}::${update.path}`;
+        const pending = this.pendingWrites.get(pendingKey);
+        if (pending) {
+          clearTimeout(pending.timer);
+          this.pendingWrites.delete(pendingKey);
+        }
+        this.dirtyPaths.delete(update.path);
+      }
+      this.files$.next(nextFiles);
+      const active = this.activeFile$.value;
+      if (active) {
+        const updatedActive = nextFiles.find((f) => f.path === active.path && f.type === 'file');
+        if (updatedActive && updatedActive.content !== active.content) {
+          this.activeFile$.next(updatedActive);
+        }
+      }
+      this.emitDirtyPaths();
+      this.metadataSave$.next();
+      if (this.dirtyPaths.size === 0 && !this.conflictInfo$.value) {
+        this.fsStatus$.next('ready');
+      }
+    } catch (err) {
+      console.error('Failed to apply workspace edits:', err);
+      this.fsStatus$.next('dirty');
+      throw err;
+    }
+  }
+
   async exportProjectZip(): Promise<void> {
     const zip = new JSZip();
     const files = this.files$.value;
@@ -1061,10 +1232,7 @@ paths: {}
     const filename = `${project ? project.name : 'spectre-project'}.zip`;
 
     const blob = await zip.generateAsync({ type: 'blob' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
+    await saveFilePlatform(filename, blob, 'application/zip');
   }
 
   async importProjectZip(zipFile: File): Promise<void> {
@@ -1108,6 +1276,39 @@ paths: {}
 
     if (filesToSave.length === 0) {
       throw new Error('ZIP file is empty.');
+    }
+
+    if (this.isTauri) {
+      if (!this.storage.pickFolder) throw new Error('Folder picker unavailable.');
+      const selectedPath = await this.storage.pickFolder();
+      if (!selectedPath) return;
+      const project: ProjectRecord = {
+        key: projectKey,
+        name: projName,
+        mode: 'physical',
+        rootPath: selectedPath,
+        locked: true,
+        activeFile: '',
+        openTabs: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      for (const entry of filesToSave) {
+        const targetPath = entry.path.startsWith(projName + '/')
+          ? entry.path.slice(projName.length + 1)
+          : entry.path;
+        if (!targetPath) continue;
+        if (entry.type === 'dir') {
+          await this.storage.createDir(project, targetPath);
+        } else {
+          await this.storage.writeFile(project, targetPath, entry.content);
+        }
+      }
+      await dbService.saveProject(project);
+      await this.refreshProjectList();
+      this.collapseTreeNextSwitch = true;
+      await this.switchProject(projectKey);
+      return;
     }
 
     const project: ProjectRecord = {

@@ -2,12 +2,22 @@ import { LitElement, html, css } from 'lit';
 import { ContextProvider } from '@lit/context';
 import { WorkspaceContext } from './context/workspace-context';
 import { projectManager } from './services/project-manager';
+import { commandService } from './services/commands';
+import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from './services/settings';
+import { findPointerLine } from './utils/symbol-refs';
+import { gotoLineWhenReady } from './features/editor/editor-tools';
+import './components/workspace-sidebar';
+import './components/outline-panel';
+import './components/format-toolbar';
+import './components/command-palette';
+import './components/workspace-search-panel';
 
 export class AppRoot extends LitElement {
   static properties = {
     treeVisible: { type: Boolean },
     editorVisible: { type: Boolean },
     previewVisible: { type: Boolean },
+    focusMode: { type: Boolean },
     activeFile: { type: Object },
     files: { type: Array }
   };
@@ -23,10 +33,13 @@ export class AppRoot extends LitElement {
     this.treeVisible = initialWidth >= 1200;
     this.editorVisible = true;
     this.previewVisible = true;
+    this.focusMode = false;
     this.activeFile = null;
     this.files = [];
+    this._focusRestore = null;
 
     this.subs = [];
+    this._commandDisposers = [];
 
     // Initialize the context provider to feed global state down to shared core components
     new ContextProvider(this, { context: WorkspaceContext, initialValue: projectManager });
@@ -45,13 +58,27 @@ export class AppRoot extends LitElement {
     
     // Handle relative file jumps in editor or markdown previewer
     this.addEventListener('open-ref-file', this.handleOpenRefFile);
+    this._windowOpenRefHandler = (e) => this.handleOpenRefFile(e);
+    window.addEventListener('spectre-open-ref', this._windowOpenRefHandler);
 
     // Catch global dialog requests from anywhere in your app tree
     this.addEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.addEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
 
+    this.registerGlobalCommands();
+
     // Global keyboard shortcuts (Cmd/Ctrl+S save, Cmd/Ctrl+O open folder in Tauri)
     this._keydownHandler = (e) => {
+      if (e.key === 'Escape' && this.focusMode) {
+        e.preventDefault();
+        this.setFocusMode(false);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        this.setFocusMode(!this.focusMode);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
         const key = e.key.toLowerCase();
         if (key === 's') {
@@ -139,6 +166,11 @@ export class AppRoot extends LitElement {
     this.removeEventListener('open-ref-file', this.handleOpenRefFile);
     this.removeEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.removeEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
+    if (this._windowOpenRefHandler) {
+      window.removeEventListener('spectre-open-ref', this._windowOpenRefHandler);
+    }
+    this._commandDisposers.forEach((d) => d());
+    this._commandDisposers = [];
     if (this._keydownHandler) {
       window.removeEventListener('keydown', this._keydownHandler);
     }
@@ -203,8 +235,148 @@ export class AppRoot extends LitElement {
     }
   }
 
+  setFocusMode(enabled) {
+    if (enabled === this.focusMode) return;
+    if (enabled) {
+      this._focusRestore = {
+        treeVisible: this.treeVisible,
+        editorVisible: this.editorVisible,
+        previewVisible: this.previewVisible
+      };
+      this.focusMode = true;
+      this.treeVisible = false;
+      this.editorVisible = true;
+      this.previewVisible = false;
+    } else {
+      this.focusMode = false;
+      if (this._focusRestore) {
+        this.treeVisible = this._focusRestore.treeVisible;
+        this.editorVisible = this._focusRestore.editorVisible;
+        this.previewVisible = this._focusRestore.previewVisible;
+      } else {
+        this.treeVisible = true;
+        this.editorVisible = true;
+        this.previewVisible = true;
+      }
+      this._focusRestore = null;
+    }
+    this.classList.toggle('focus-mode', this.focusMode);
+    requestAnimationFrame(() => window.dispatchEvent(new Event('workspace-resize')));
+  }
+
+  registerGlobalCommands() {
+    const disposers = [
+      commandService.register({
+        id: 'view.toggleFocus',
+        title: 'Toggle Focus Mode',
+        category: 'View',
+        shortcut: 'Ctrl+Shift+M',
+        keywords: 'zen distraction free writing',
+        run: () => this.setFocusMode(!this.focusMode)
+      }),
+      commandService.register({
+        id: 'view.toggleTree',
+        title: 'Toggle File Explorer',
+        category: 'View',
+        run: () => this.handleTogglePanel({ detail: { panel: 'tree' } })
+      }),
+      commandService.register({
+        id: 'view.toggleEditor',
+        title: 'Toggle Editor Panel',
+        category: 'View',
+        run: () => this.handleTogglePanel({ detail: { panel: 'editor' } })
+      }),
+      commandService.register({
+        id: 'view.togglePreview',
+        title: 'Toggle Preview Panel',
+        category: 'View',
+        run: () => this.handleTogglePanel({ detail: { panel: 'preview' } })
+      }),
+      commandService.register({
+        id: 'view.toggleTheme',
+        title: 'Toggle Light / Dark Theme',
+        category: 'View',
+        run: () => projectManager.setTheme(projectManager.theme$.value === 'dark' ? 'light' : 'dark')
+      }),
+      commandService.register({
+        id: 'settings.toggleSpellcheck',
+        title: 'Toggle Spellcheck',
+        category: 'Settings',
+        keywords: 'spelling dictionary',
+        run: () => settingsService.toggleSpellcheck()
+      }),
+      commandService.register({
+        id: 'settings.toggleScrollSync',
+        title: 'Toggle Editor–Preview Scroll Sync',
+        category: 'Settings',
+        keywords: 'scroll synchronize preview',
+        run: () => settingsService.toggleScrollSync()
+      }),
+      commandService.register({
+        id: 'settings.increaseFontSize',
+        title: 'Increase Font Size',
+        category: 'Settings',
+        run: () => settingsService.increaseFontSize()
+      }),
+      commandService.register({
+        id: 'settings.decreaseFontSize',
+        title: 'Decrease Font Size',
+        category: 'Settings',
+        run: () => settingsService.decreaseFontSize()
+      }),
+      commandService.register({
+        id: 'settings.resetFontSize',
+        title: 'Reset Font Size',
+        category: 'Settings',
+        run: () => settingsService.resetFontSize()
+      })
+    ];
+    const styles = ['unified', 'github', 'striped', 'bordered', 'minimal'];
+    for (const style of styles) {
+      disposers.push(
+        commandService.register({
+          id: `settings.tableStyle.${style}`,
+          title: `Markdown Table Style: ${style}`,
+          category: 'Settings',
+          keywords: 'table preset appearance',
+          run: () => settingsService.setTableStyle(style)
+        })
+      );
+    }
+    for (const theme of MERMAID_THEME_CHOICES) {
+      disposers.push(
+        commandService.register({
+          id: `settings.mermaidLightTheme.${theme}`,
+          title: `Mermaid Theme (Light): ${theme}`,
+          category: 'Settings',
+          keywords: 'mermaid diagram style light',
+          run: () => settingsService.setMermaidLightTheme(theme)
+        }),
+        commandService.register({
+          id: `settings.mermaidDarkTheme.${theme}`,
+          title: `Mermaid Theme (Dark): ${theme}`,
+          category: 'Settings',
+          keywords: 'mermaid diagram style dark',
+          run: () => settingsService.setMermaidDarkTheme(theme)
+        })
+      );
+    }
+    for (const fit of MERMAID_FIT_MODES) {
+      disposers.push(
+        commandService.register({
+          id: `settings.mermaidFit.${fit}`,
+          title: `Mermaid Fit: ${fit}`,
+          category: 'Settings',
+          keywords: 'mermaid diagram fit stretch width',
+          run: () => settingsService.setMermaidFit(fit)
+        })
+      );
+    }
+    this._commandDisposers.push(...disposers);
+  }
+
   handleOpenRefFile(e) {
-    const { refPath } = e.detail;
+    const { refPath, pointer } = e.detail;
     const active = this.activeFile;
     if (!active) return;
 
@@ -235,6 +407,10 @@ export class AppRoot extends LitElement {
     
     if (fileExists) {
       projectManager.openTab(fileExists.path);
+      if (pointer) {
+        const line = findPointerLine(fileExists.path, fileExists.content, pointer);
+        if (line) gotoLineWhenReady(fileExists.path, line);
+      }
     } else {
       // If file doesn't exist, prompt to create it! (Super user-friendly!)
       if (confirm(`Referenced file "${resolved}" does not exist. Would you like to create it?`)) {
@@ -274,11 +450,7 @@ export class AppRoot extends LitElement {
 
 
   render() {
-    const isDbmlActive = this.activeFile && this.activeFile.path.toLowerCase().endsWith('.dbml');
-
     return html`
-      <style>
-      </style>
       <!-- App Header Bar -->
       <app-header 
         .treeVisible=${this.treeVisible}
@@ -288,16 +460,21 @@ export class AppRoot extends LitElement {
 
       <!-- Drag columns layout -->
       <workspace-layout
+        class=${this.focusMode ? 'focus-mode' : ''}
         .treeVisible=${this.treeVisible}
         .editorVisible=${this.editorVisible}
         .previewVisible=${this.previewVisible}
       >
         <!-- Column 1 slot -->
-        <folder-tree slot="tree"></folder-tree>
+        <workspace-sidebar slot="tree">
+          <folder-tree slot="files"></folder-tree>
+          <outline-panel slot="outline"></outline-panel>
+        </workspace-sidebar>
 
         <!-- Column 2 slot -->
         <div slot="editor" style="display: flex; flex-direction: column; height: 100%;">
           <tab-bar></tab-bar>
+          <format-toolbar></format-toolbar>
           <code-editor style="flex: 1; overflow: hidden;"></code-editor>
         </div>
 
@@ -307,6 +484,12 @@ export class AppRoot extends LitElement {
 
       <app-footer class="no-print"></app-footer>
 
+      ${this.focusMode
+        ? html`<button class="focus-exit-btn no-print" @click=${() => this.setFocusMode(false)} title="Exit Focus Mode (Esc)">Exit Focus (Esc)</button>`
+        : ''}
+
+      <command-palette></command-palette>
+      <workspace-search-panel></workspace-search-panel>
       <app-dialog id="global-dialog"></app-dialog>
     `;
   }

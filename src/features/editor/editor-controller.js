@@ -1,4 +1,5 @@
 import { projectManager } from '../../services/project-manager';
+import { settingsService } from '../../services/settings';
 import { EditorView, keymap, drawSelection, highlightActiveLine, dropCursor, lineNumbers, highlightActiveLineGutter, rectangularSelection, crosshairCursor } from "@codemirror/view";
 import { EditorState, Compartment } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab, addCursorAbove, addCursorBelow } from "@codemirror/commands";
@@ -9,6 +10,8 @@ import { html as htmlLang } from "@codemirror/lang-html";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, bracketMatching, foldGutter, indentUnit } from "@codemirror/language";
 import { autocompletion } from "@codemirror/autocomplete";
+import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { linter, lintGutter } from "@codemirror/lint";
 
 import {
   plantumlSupport,
@@ -19,6 +22,10 @@ import {
   highlightStyle,
   refLinkPlugin
 } from '../../utils/highlight-handler.js';
+import { createSnippetCompletionSource, createDiagnosticsSource } from './editor-tools';
+import { hybridMarkdown } from '../../utils/live-preview';
+import { htmlToMarkdown, readFileAsDataUrl } from '../../utils/clipboard';
+import { isMarkdownPath } from '../../utils/path-utils';
 
 export class EditorController {
   constructor(host) {
@@ -32,7 +39,10 @@ export class EditorController {
     this.lineNumbersCompartment = new Compartment();
     this.langCompartment = new Compartment();
     this.readOnlyCompartment = new Compartment();
+    this.spellcheckCompartment = new Compartment();
+    this.hybridCompartment = new Compartment();
     this._suppressDocChange = false;
+    this._scrollHandler = null;
   }
 
   hostConnected() {
@@ -45,6 +55,7 @@ export class EditorController {
         if (prevPath !== af.path) {
           const state = this.createEditorState(af.content, af.path);
           this.editorView.setState(state);
+          this._emitCursorLine();
         } else {
           const currentDoc = this.editorView.state.doc.toString();
           if (currentDoc !== af.content) {
@@ -79,6 +90,9 @@ export class EditorController {
       this.updateEditorReadOnly();
     }));
 
+    this.subs.push(settingsService.spellcheck$.subscribe(() => this.updateSpellcheck()));
+    this.subs.push(settingsService.hybridMarkdown$.subscribe(() => this.updateHybrid()));
+
     this._resizeHandler = () => {
       if (this.editorView) {
         this.editorView.requestMeasure();
@@ -93,7 +107,15 @@ export class EditorController {
     this.subs = [];
     window.removeEventListener('workspace-resize', this._resizeHandler);
     window.removeEventListener('resize', this._resizeHandler);
+    this._destroyView();
+  }
+
+  _destroyView() {
     if (this.editorView) {
+      if (this._scrollHandler) {
+        this.editorView.scrollDOM.removeEventListener('scroll', this._scrollHandler);
+        this._scrollHandler = null;
+      }
       this.editorView.destroy();
       this.editorView = null;
     }
@@ -107,14 +129,59 @@ export class EditorController {
 
     const state = this.createEditorState(content, path);
 
-    if (this.editorView) {
-      this.editorView.destroy();
-    }
+    this._destroyView();
 
     this.editorView = new EditorView({
       state,
       parent: container
     });
+
+    // Proportional editor -> preview scroll synchronization signal.
+    this._scrollHandler = () => {
+      if (!this.editorView) return;
+      const scroller = this.editorView.scrollDOM;
+      if (!scroller) return;
+      const max = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
+      const ratio = Math.max(0, Math.min(1, scroller.scrollTop / max));
+      window.dispatchEvent(new CustomEvent('spectre-editor-scroll', {
+        detail: { ratio, path: this.host.activeFile ? this.host.activeFile.path : '' }
+      }));
+    };
+    this.editorView.scrollDOM.addEventListener('scroll', this._scrollHandler, { passive: true });
+    this._emitCursorLine();
+  }
+
+  _emitCursorLine() {
+    if (!this.editorView) return;
+    const sel = this.editorView.state.selection.main;
+    const line = this.editorView.state.doc.lineAt(sel.head).number;
+    window.dispatchEvent(new CustomEvent('spectre-editor-cursor-line', {
+      detail: { line, path: this.host.activeFile ? this.host.activeFile.path : '' }
+    }));
+  }
+
+  async _insertImageFiles(files, pos) {
+    if (!this.editorView || !files || files.length === 0) return;
+    const markdownParts = [];
+    for (const file of files) {
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        const alt = (file.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
+        markdownParts.push(`![${alt}](${dataUrl})`);
+      } catch (err) {
+        console.error('Failed to read pasted image:', err);
+      }
+    }
+    if (markdownParts.length === 0 || !this.editorView) return;
+    const insert = markdownParts.join('\n');
+    const view = this.editorView;
+    const from = Math.max(0, Math.min(pos, view.state.doc.length));
+    view.dispatch({
+      changes: { from, insert },
+      selection: { anchor: from + insert.length },
+      effects: EditorView.scrollIntoView(from + insert.length, { y: 'center' })
+    });
+    view.focus();
   }
 
   createEditorState(content, path) {
@@ -132,6 +199,16 @@ export class EditorController {
     const isMermaid = lowerPath.endsWith('.mermaid') || lowerPath.endsWith('.mmd');
     const isDbml = lowerPath.endsWith('.dbml');
 
+    let languageExtension = [];
+    if (isYaml) languageExtension = yaml();
+    else if (isJson) languageExtension = json();
+    else if (isXml) languageExtension = xml();
+    else if (isHtml) languageExtension = htmlLang();
+    else if (isMd) languageExtension = markdown({ base: markdownLanguage, codeLanguages });
+    else if (isPuml) languageExtension = plantumlSupport;
+    else if (isMermaid) languageExtension = mermaidSupport;
+    else if (isDbml) languageExtension = dbmlSupport;
+
     const extensions = [
       history(),
       drawSelection(),
@@ -141,17 +218,94 @@ export class EditorController {
       crosshairCursor(),
       highlightActiveLine(),
       bracketMatching(),
-      autocompletion(),
+      search({ top: true }),
+      highlightSelectionMatches(),
+      linter(
+        createDiagnosticsSource(
+          () => (this.host.activeFile ? this.host.activeFile.path : ''),
+          () => projectManager.files$.value
+        ),
+        { delay: 500 }
+      ),
+      lintGutter(),
+      autocompletion({
+        override: [
+          createSnippetCompletionSource(() => (this.host.activeFile ? this.host.activeFile.path : ''))
+        ]
+      }),
       indentUnit.of("    "),
 
       editorTheme,
       syntaxHighlighting(highlightStyle),
 
       refLinkPlugin,
+
+      this.spellcheckCompartment.of(
+        EditorView.contentAttributes.of({
+          spellcheck: settingsService.spellcheck$.value ? 'true' : 'false'
+        })
+      ),
+
+      this.hybridCompartment.of(
+        isMd && settingsService.hybridMarkdown$.value ? hybridMarkdown() : []
+      ),
       
       keymap.of([
+        ...searchKeymap,
         ...defaultKeymap,
         ...historyKeymap,
+        {
+          key: "Mod-b",
+          run: () => {
+            if (!isMd) return false;
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'bold' } }));
+            return true;
+          }
+        },
+        {
+          key: "Mod-i",
+          run: () => {
+            if (!isMd) return false;
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'italic' } }));
+            return true;
+          }
+        },
+        {
+          key: "Mod-k",
+          run: () => {
+            if (!isMd) return false;
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'link' } }));
+            return true;
+          }
+        },
+        {
+          key: "Shift-Alt-f",
+          run: () => {
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'format-document' } }));
+            return true;
+          }
+        },
+        {
+          key: "F12",
+          run: () => {
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'go-to-definition' } }));
+            return true;
+          }
+        },
+        {
+          key: "Shift-F12",
+          run: () => {
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'find-references' } }));
+            return true;
+          }
+        },
+        {
+          key: "F2",
+          run: () => {
+            window.dispatchEvent(new CustomEvent('spectre-editor-command', { detail: { command: 'rename-symbol' } }));
+            return true;
+          }
+        },
         { key: "Alt-Cmd-ArrowUp", run: addCursorAbove },
         { key: "Alt-Cmd-ArrowDown", run: addCursorBelow },
         { key: "Ctrl-Alt-ArrowUp", run: addCursorAbove },
@@ -167,24 +321,15 @@ export class EditorController {
 
       this.readOnlyCompartment.of(EditorView.editable.of(!this.host.locked)),
 
-      this.langCompartment.of(
-        isYaml ? yaml() :
-        (isJson ? json() :
-        (isXml ? xml() :
-        (isHtml ? htmlLang() :
-        (isMd ? markdown({ 
-          base: markdownLanguage,
-          codeLanguages 
-        }) :
-        (isPuml ? plantumlSupport :
-        (isMermaid ? mermaidSupport :
-        (isDbml ? dbmlSupport : [])))))))
-      ),
+      this.langCompartment.of(languageExtension),
 
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !this._suppressDocChange) {
           const nextContent = update.state.doc.toString();
           projectManager.updateActiveFileContent(nextContent);
+        }
+        if (update.selectionSet || update.docChanged) {
+          this._emitCursorLine();
         }
       }),
 
@@ -192,40 +337,80 @@ export class EditorController {
         click: (event, view) => {
           // Links are only clickable when holding Ctrl (or Cmd on macOS)
           if (!event.ctrlKey && !event.metaKey) return;
-          
+
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
           if (pos == null) return;
           const line = view.state.doc.lineAt(pos);
-          
-          let refPath = null;
-          
-          // 1. Check OpenAPI $ref
-          const refMatch = line.text.match(/\$ref\s*:\s*['"]?([^'"]+)['"]?/);
-          if (refMatch) {
-            refPath = refMatch[1];
-          } else {
-            // 2. Check Markdown @import
-            const importMatch = line.text.match(/@import\s+['"]?([^'"]+)['"]?/);
-            if (importMatch) {
-              refPath = importMatch[1];
-            } else {
-              // 3. Check DBML use * from
-              const dbmlMatch = line.text.match(/use\s+\*\s+from\s+['"]?([^'"]+)['"]?/);
-              if (dbmlMatch) {
-                refPath = dbmlMatch[1];
-              }
+          const text = line.text;
+
+          let refValue = null;
+          const refPatterns = [
+            /\$ref["']?\s*:\s*["']([^"']+)["']/,
+            /use\s+[^'"\n]*from\s+['"]([^'"]+)['"]/,
+            /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/
+          ];
+          for (const pattern of refPatterns) {
+            const match = text.match(pattern);
+            if (match) {
+              refValue = match[1].trim();
+              break;
             }
           }
- 
-          if (refPath) {
-            const [cleanRefPath] = refPath.split('#');
- 
+
+          if (refValue && !/^(https?:|mailto:|#)/i.test(refValue)) {
+            const [cleanRefPath, pointerPart] = refValue.split('#');
+            if (!cleanRefPath && pointerPart) {
+              window.dispatchEvent(new CustomEvent('spectre-editor-command', {
+                detail: { command: 'goto-symbol', pointer: '#' + pointerPart }
+              }));
+              return;
+            }
             this.host.dispatchEvent(new CustomEvent('open-ref-file', {
-              detail: { refPath: cleanRefPath },
+              detail: {
+                refPath: cleanRefPath,
+                pointer: pointerPart ? '#' + pointerPart : ''
+              },
               bubbles: true,
               composed: true
             }));
           }
+        },
+        paste: (event, view) => {
+          const path = this.host.activeFile ? this.host.activeFile.path : '';
+          if (!isMarkdownPath(path)) return false;
+          const files = event.clipboardData ? Array.from(event.clipboardData.files || []) : [];
+          const images = files.filter(f => f && f.type && f.type.startsWith('image/'));
+          if (images.length > 0) {
+            event.preventDefault();
+            void this._insertImageFiles(images, view.state.selection.main.from);
+            return true;
+          }
+          const html = event.clipboardData ? event.clipboardData.getData('text/html') : '';
+          if (html) {
+            const md = htmlToMarkdown(html);
+            if (md) {
+              event.preventDefault();
+              const sel = view.state.selection.main;
+              view.dispatch({
+                changes: { from: sel.from, to: sel.to, insert: md },
+                selection: { anchor: sel.from + md.length }
+              });
+              return true;
+            }
+          }
+          return false;
+        },
+        drop: (event, view) => {
+          const path = this.host.activeFile ? this.host.activeFile.path : '';
+          if (!isMarkdownPath(path)) return false;
+          const files = event.dataTransfer ? Array.from(event.dataTransfer.files || []) : [];
+          const images = files.filter(f => f && f.type && f.type.startsWith('image/'));
+          if (images.length === 0) return false;
+          event.preventDefault();
+          const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+            ?? view.state.selection.main.from;
+          void this._insertImageFiles(images, pos);
+          return true;
         }
       })
     ];
@@ -254,6 +439,27 @@ export class EditorController {
     if (!this.editorView) return;
     this.editorView.dispatch({
       effects: this.readOnlyCompartment.reconfigure(EditorView.editable.of(!this.host.locked))
+    });
+  }
+
+  updateSpellcheck() {
+    if (!this.editorView) return;
+    this.editorView.dispatch({
+      effects: this.spellcheckCompartment.reconfigure(
+        EditorView.contentAttributes.of({
+          spellcheck: settingsService.spellcheck$.value ? 'true' : 'false'
+        })
+      )
+    });
+  }
+
+  updateHybrid() {
+    if (!this.editorView) return;
+    const isMd = isMarkdownPath(this.host.activeFile ? this.host.activeFile.path : '');
+    this.editorView.dispatch({
+      effects: this.hybridCompartment.reconfigure(
+        isMd && settingsService.hybridMarkdown$.value ? hybridMarkdown() : []
+      )
     });
   }
 }

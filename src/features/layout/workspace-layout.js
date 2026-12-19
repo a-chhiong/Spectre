@@ -25,6 +25,27 @@ export class WorkspaceLayout extends LitElement {
       flex-direction: column-reverse;
     }
 
+    :host(.focus-mode) {
+      display: block !important;
+      height: 100dvh !important;
+      background: var(--bg-primary);
+    }
+
+    :host(.focus-mode) .editor-col {
+      grid-column: 1 / -1 !important;
+      width: 100%;
+      max-width: 900px;
+      margin: 0 auto;
+      border: none !important;
+      background: var(--bg-primary);
+    }
+
+    :host(.focus-mode) .splitter,
+    :host(.focus-mode) .previewer-col,
+    :host(.focus-mode) .folder-tree-col {
+      display: none !important;
+    }
+
     /* Column declarations */
     .column {
       height: 100%;
