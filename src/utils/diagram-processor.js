@@ -4,10 +4,73 @@ import { showToast } from '../utils/toast';
 // Cache dynamically loaded Mermaid engine
 let cachedMermaid = null;
 
+// Rendered diagram LRU caches so unchanged diagrams are re-hydrated
+// instantly instead of re-running the Mermaid/PlantUML engines on every edit.
+const MERMAID_CACHE_LIMIT = 120;
+const PUML_CACHE_LIMIT = 80;
+const mermaidSvgCache = new Map();
+const pumlSvgCache = new Map();
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4;
+const ZOOM_STEP = 1.25;
+const MIME_SVG = 'image/svg+xml';
+
+function cacheGet(cache, key) {
+  if (!cache.has(key)) return undefined;
+  const value = cache.get(key);
+  cache.delete(key);
+  cache.set(key, value);
+  return value;
+}
+
+function cacheSet(cache, key, value, limit) {
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+
+/** Fast deterministic dual-FNV hash used for cache and DOM reconciliation keys. */
+function hashKey(material) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < material.length; i += 1) {
+    const code = material.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}-${material.length.toString(16)}`;
+}
+
 function cssVar(name, fallback) {
   if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return fallback;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
+  try {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function firstCssVar(candidates, fallback) {
+  for (const name of candidates) {
+    const value = cssVar(name, '');
+    if (value) return value;
+  }
+  return fallback;
+}
+
+function getViewerFontFamily() {
+  return firstCssVar(
+    ['--vscode-font-family', '--viewer-font-sans'],
+    "-apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif"
+  );
 }
 
 function getSpectreMermaidThemeVariables(isDarkMode) {
@@ -52,14 +115,131 @@ function getSpectreMermaidThemeVariables(isDarkMode) {
     noteBkgColor: isDarkMode ? '#2c2a1e' : '#fef9c3',
     noteBorderColor: isDarkMode ? '#6b5c1e' : '#eab308',
     noteTextColor: textPrimary,
-    fontFamily: 'Inter, Outfit, system-ui, -apple-system, sans-serif'
+    fontFamily: getViewerFontFamily()
   };
+}
+
+/**
+ * Mirrors Markdown Preview Kit / VS Code's `vscode` Mermaid theme derivation:
+ * a `base` theme whose variables adapt to the active VS Code color theme (or
+ * Spectre's neutral viewer palette outside VS Code).
+ */
+function getVscodeMermaidThemeVariables(isDarkMode) {
+  const fallbackBg = cssVar('--viewer-canvas', isDarkMode ? '#1e1f22' : '#ffffff');
+  const fallbackFg = cssVar('--text-primary', isDarkMode ? '#e6edf3' : '#1f2328');
+  const fallbackMuted = cssVar('--text-secondary', isDarkMode ? '#9aa3b2' : '#59636e');
+  const fallbackBorder = cssVar('--viewer-border', isDarkMode ? '#373a42' : '#d1d9e0');
+  const widgetBg = firstCssVar(
+    ['--vscode-editorWidget-background', '--viewer-surface-raised'],
+    fallbackBg
+  );
+  const lineColor = firstCssVar(
+    ['--vscode-chart-line', '--vscode-charts-lines', '--vscode-editor-foreground'],
+    fallbackMuted
+  );
+  const borderColor = firstCssVar(
+    ['--vscode-chart-line', '--vscode-editorWidget-border', '--vscode-focusBorder'],
+    fallbackBorder
+  );
+
+  const variables = {
+    darkMode: isDarkMode,
+    background: firstCssVar(['--vscode-editor-background', '--viewer-canvas'], fallbackBg),
+    textColor: firstCssVar(
+      ['--vscode-charts-foreground', '--vscode-editor-foreground', '--vscode-foreground'],
+      fallbackFg
+    ),
+    lineColor,
+    primaryColor: widgetBg,
+    primaryTextColor: firstCssVar(
+      ['--vscode-charts-foreground', '--vscode-editor-foreground', '--vscode-foreground'],
+      fallbackFg
+    ),
+    primaryBorderColor: borderColor,
+    mainBkg: widgetBg,
+    nodeBorder: borderColor,
+    secondaryColor: firstCssVar(
+      ['--vscode-input-background', '--vscode-editorWidget-background'],
+      widgetBg
+    ),
+    secondaryTextColor: firstCssVar(
+      ['--vscode-input-foreground', '--vscode-foreground'],
+      fallbackFg
+    ),
+    secondaryBorderColor: firstCssVar(
+      ['--vscode-input-border', '--vscode-editorWidget-border'],
+      fallbackBorder
+    ),
+    tertiaryColor: firstCssVar(
+      ['--vscode-textBlockQuote-background', '--vscode-input-background'],
+      widgetBg
+    ),
+    tertiaryTextColor: fallbackFg,
+    tertiaryBorderColor: firstCssVar(
+      ['--vscode-textBlockQuote-border', '--vscode-editorWidget-border'],
+      fallbackBorder
+    ),
+    clusterBkg: firstCssVar(['--vscode-editor-background', '--viewer-canvas'], fallbackBg),
+    clusterBorder: firstCssVar(
+      ['--vscode-chart-guide', '--vscode-editorWidget-border'],
+      fallbackBorder
+    ),
+    noteBkgColor: firstCssVar(
+      ['--vscode-textBlockQuote-background', '--vscode-editorWidget-background'],
+      widgetBg
+    ),
+    noteTextColor: fallbackFg,
+    noteBorderColor: firstCssVar(
+      ['--vscode-textBlockQuote-border', '--vscode-editorWidget-border'],
+      fallbackBorder
+    ),
+    errorBkgColor: firstCssVar(
+      ['--vscode-inputValidation-errorBackground', '--vscode-editorError-background'],
+      'rgba(190, 17, 0, 0.08)'
+    ),
+    errorTextColor: firstCssVar(
+      ['--vscode-editorError-foreground', '--vscode-foreground'],
+      '#b31d28'
+    ),
+    titleColor: firstCssVar(
+      ['--vscode-charts-foreground', '--vscode-editor-foreground', '--vscode-foreground'],
+      fallbackFg
+    ),
+    edgeLabelBackground: firstCssVar(['--vscode-editor-background', '--viewer-canvas'], fallbackBg)
+  };
+
+  const chartColors = [
+    '--vscode-charts-blue',
+    '--vscode-charts-green',
+    '--vscode-charts-orange',
+    '--vscode-charts-red',
+    '--vscode-charts-purple',
+    '--vscode-charts-yellow'
+  ];
+  chartColors.forEach((name, index) => {
+    const color = cssVar(name, '');
+    if (color) {
+      variables[`pie${index + 1}`] = color;
+      variables[`cScale${index}`] = color;
+    }
+  });
+
+  const fontFamily = getViewerFontFamily();
+  if (fontFamily) variables.fontFamily = fontFamily;
+  variables.fontSize = cssVar('--vscode-font-size', '14px') || '14px';
+  return variables;
 }
 
 function getMermaidThemeConfig(isDarkMode) {
   const choice = isDarkMode
     ? settingsService.mermaidDarkTheme$.value
     : settingsService.mermaidLightTheme$.value;
+  if (choice === 'vscode') {
+    return {
+      theme: 'base',
+      themeVariables: getVscodeMermaidThemeVariables(isDarkMode)
+    };
+  }
   if (choice === 'spectre') {
     return {
       theme: 'base',
@@ -68,6 +248,61 @@ function getMermaidThemeConfig(isDarkMode) {
   }
   return { theme: choice || (isDarkMode ? 'dark' : 'neutral') };
 }
+
+function buildMermaidInitializeConfig(themeConfig) {
+  const fontFamily = getViewerFontFamily();
+  const themeVariables = {
+    ...(themeConfig.themeVariables || {}),
+    fontFamily
+  };
+  return {
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: themeConfig.theme,
+    themeVariables,
+    look: 'classic',
+    layout: 'dagre',
+    htmlLabels: false,
+    fontFamily,
+    flowchart: { layout: 'dagre', htmlLabels: false, useMaxWidth: true },
+    class: { layout: 'dagre' },
+    state: { layout: 'dagre' },
+    er: { layout: 'dagre' },
+    requirement: { layout: 'dagre' },
+    usecase: { layout: 'dagre' },
+    gantt: { htmlLabels: false, useMaxWidth: true },
+    sequence: {
+      useMaxWidth: true,
+      fontFamily,
+      actorFontFamily: fontFamily,
+      noteFontFamily: fontFamily,
+      messageFontFamily: fontFamily
+    },
+    deterministicIds: true,
+    deterministicIDSeed: 'spectre'
+  };
+}
+
+function getMermaidCacheKey(themeConfig, isDarkMode, source) {
+  return hashKey(`${JSON.stringify(themeConfig)}\u0000${isDarkMode ? '1' : '0'}\u0000${source}`);
+}
+
+function getPumlCacheKey(isDarkMode, source) {
+  return hashKey(`${isDarkMode ? '1' : '0'}\u0000${source}`);
+}
+
+/**
+ * Stable identity for a diagram host. The Markdown viewer uses this to reuse
+ * already-hydrated diagram DOM across incremental preview updates.
+ */
+export function getDiagramRenderKey(kind, source, isDarkMode) {
+  if (kind === 'mermaid') {
+    const themeConfig = getMermaidThemeConfig(isDarkMode);
+    return `m:${getMermaidCacheKey(themeConfig, isDarkMode, source)}`;
+  }
+  return `p:${getPumlCacheKey(isDarkMode, source)}`;
+}
+
 async function getMermaid() {
   if (!cachedMermaid) {
     const mod = await import('mermaid');
@@ -98,45 +333,6 @@ function enqueuePuml(task) {
  * Promise-based loader for dynamic PlantUML javascript files
  * @returns {Promise<Object>} Resolves to the PlantUML module
  */
-function loadPlantUMLFiles() {
-  if (pumlModule) return Promise.resolve(pumlModule);
-  if (pumlLoadingPromise) return pumlLoadingPromise;
-
-  pumlLoadingPromise = new Promise((resolve, reject) => {
-    // 1. Check if Viz is already loaded globally
-    if (window.Viz) {
-      loadPlantUMLCore(resolve, reject);
-    } else {
-      // Load viz-global.js
-      const script = document.createElement('script');
-      if (window.__ASSETS__ && window.__ASSETS__.vendorBase) {
-        const base = window.__ASSETS__.vendorBase.endsWith('/')
-          ? window.__ASSETS__.vendorBase
-          : window.__ASSETS__.vendorBase + '/';
-        script.src = `${base}viz-global.js`;
-      } else {
-        const baseUrl = import.meta.env.BASE_URL || '/';
-        const cleanBase = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
-        script.src = `${cleanBase}vendor/plantuml/viz-global.js`;
-      }
-      script.async = true;
-      script.onload = () => {
-        loadPlantUMLCore(resolve, reject);
-      };
-      script.onerror = () => {
-        pumlLoadingPromise = null;
-        reject(new Error('Failed to load viz-global.js'));
-      };
-      document.body.appendChild(script);
-    }
-  });
-
-  return pumlLoadingPromise;
-}
-
-/**
- * Load the plantuml.js core module after viz-global.js
- */
 function loadClassicScript(src) {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -148,20 +344,29 @@ function loadClassicScript(src) {
   });
 }
 
-function loadPlantUMLCore(resolve, reject) {
-  // Bypass Vite's static import analyzer by constructing import dynamically
-  const dynamicImport = new Function('m', 'return import(m)');
-  const base = window.__ASSETS__ && window.__ASSETS__.vendorBase
-    ? (window.__ASSETS__.vendorBase.endsWith('/') ? window.__ASSETS__.vendorBase : window.__ASSETS__.vendorBase + '/')
-    : (() => {
-        const baseUrl = import.meta.env.BASE_URL || '/';
-        return baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
-      })();
-  const vendorBase = window.__ASSETS__ && window.__ASSETS__.vendorBase
-    ? base
-    : `${base}vendor/plantuml/`;
+function getPlantUmlVendorBase() {
+  if (window.__ASSETS__ && window.__ASSETS__.vendorBase) {
+    return window.__ASSETS__.vendorBase.endsWith('/')
+      ? window.__ASSETS__.vendorBase
+      : window.__ASSETS__.vendorBase + '/';
+  }
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const cleanBase = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+  return `${cleanBase}vendor/plantuml/`;
+}
 
-  Promise.all([
+function loadPlantUMLFiles() {
+  if (pumlModule) return Promise.resolve(pumlModule);
+  if (pumlLoadingPromise) return pumlLoadingPromise;
+
+  const vendorBase = getPlantUmlVendorBase();
+  // Bypass Vite's static import analyzer by constructing import dynamically.
+  const dynamicImport = new Function('m', 'return import(m)');
+
+  // Load the Graphviz runtime and stdlib packs in parallel, then evaluate the
+  // PlantUML core module which consumes the globals they register.
+  pumlLoadingPromise = Promise.all([
+    window.Viz ? Promise.resolve() : loadClassicScript(`${vendorBase}viz-global.js`),
     loadClassicScript(`${vendorBase}themes.js`),
     loadClassicScript(`${vendorBase}openiconic.js`),
     loadClassicScript(`${vendorBase}emoji.js`)
@@ -169,20 +374,16 @@ function loadPlantUMLCore(resolve, reject) {
     .then(() => dynamicImport(`${vendorBase}plantuml.js`))
     .then((module) => {
       pumlModule = module;
-      resolve(pumlModule);
+      return pumlModule;
     })
     .catch((err) => {
       pumlLoadingPromise = null;
-      reject(new Error('Failed to load plantuml.js module: ' + err.message));
+      throw new Error('Failed to load plantuml.js module: ' + err.message);
     });
+
+  return pumlLoadingPromise;
 }
 
-/**
- * Render PlantUML lines to an SVG string using renderToString
- * @param {string[]} lines Diagram lines
- * @param {boolean} isDarkMode Current theme state
- * @returns {Promise<string>} Resolves to SVG string
- */
 function renderPumlToString(lines, isDarkMode) {
   return new Promise((resolve, reject) => {
     if (!pumlModule || typeof pumlModule.renderToString !== 'function') {
@@ -202,69 +403,68 @@ function renderPumlToString(lines, isDarkMode) {
   });
 }
 
+/** Normalize the rendered SVG root so CSS fit modes can size it predictably. */
+function normalizeDiagramSvg(svg) {
+  if (!svg) return;
+  let width = 0;
+  let height = 0;
+  const viewBox = svg.getAttribute('viewBox');
+  if (viewBox) {
+    const parts = viewBox.split(/[\s,]+/).map(Number);
+    if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+      width = parts[2];
+      height = parts[3];
+    }
+  }
+  if (width && height) {
+    const widthAttr = (svg.getAttribute('width') || '').trim();
+    const heightAttr = (svg.getAttribute('height') || '').trim();
+    if (!widthAttr || widthAttr.endsWith('%')) {
+      svg.setAttribute('width', String(Math.round(width * 100) / 100));
+    }
+    if (!heightAttr || heightAttr.endsWith('%')) {
+      svg.setAttribute('height', String(Math.round(height * 100) / 100));
+    }
+  }
+  // Inline width/max-width styles from Mermaid's useMaxWidth would fight the
+  // CSS fit modes (actual / fit / stretch); keep any other style such as the
+  // background colour emitted by PlantUML themes.
+  svg.style.removeProperty('width');
+  svg.style.removeProperty('height');
+  svg.style.removeProperty('max-width');
+  svg.style.removeProperty('transform');
+}
+
+const inlineDiagramStates = new WeakMap();
+
 /**
- * Markdown Preview Kit-style inline diagram chrome: hover toolbar with zoom out / % /
- * zoom in / Fit / 1:1 / Copy source / Export SVG, plus drag-to-pan, Ctrl+wheel
- * cursor-anchored zoom, and double-click fit. Works for Mermaid and PlantUML SVGs.
- * @param {HTMLElement} container The diagram block element containing the SVG
- * @param {string} source Original diagram source text
- * @param {string} kind 'mermaid' | 'plantuml'
+ * Markdown Preview Kit-style inline diagram chrome: hover toolbar with zoom
+ * out / % / zoom in / Fit / 1:1 / Copy / Export, plus Ctrl/Alt+wheel zoom and
+ * drag-to-pan when zoomed. Sizing itself is pure CSS (see markdown-viewer.css).
+ * @param {HTMLElement} host diagram card element
+ * @param {HTMLElement} viewport scrollable viewport
+ * @param {HTMLElement} stage flex stage containing the SVG
+ * @param {SVGSVGElement} svg rendered diagram SVG
+ * @param {string} source original diagram source
+ * @param {'mermaid' | 'plantuml'} kind
  */
-function attachInlineDiagramControls(container, source, kind = 'diagram') {
-  const svg = container.querySelector('svg');
-  if (!svg || container.getAttribute('data-zoom-enabled')) return;
-  container.setAttribute('data-zoom-enabled', 'true');
-  container.classList.add('inline-diagram-interactive');
+function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
+  if (host.getAttribute('data-zoom-enabled')) return;
+  host.setAttribute('data-zoom-enabled', 'true');
+  host.classList.add('inline-diagram-interactive');
 
-  const PADDING = 12;
-  const MIN_SCALE = 0.1;
-  const MAX_SCALE = 8;
-  const ZOOM_STEP = 1.2;
-
-  let naturalWidth = 800;
-  let naturalHeight = 600;
-  try {
-    const vbAttr = svg.getAttribute('viewBox');
-    if (vbAttr) {
-      const parts = vbAttr.split(/[\s,]+/).map(Number);
-      if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
-        naturalWidth = parts[2];
-        naturalHeight = parts[3];
-      }
-    }
-    if (!vbAttr || !naturalWidth || !naturalHeight) {
-      const box = svg.getBBox?.();
-      if (box && box.width > 0 && box.height > 0) {
-        naturalWidth = box.width;
-        naturalHeight = box.height;
-      }
-    }
-  } catch {
-    // fall back to defaults
-  }
-  if (!naturalWidth || !naturalHeight) {
-    const rect = svg.getBoundingClientRect();
-    naturalWidth = rect.width || 800;
-    naturalHeight = rect.height || 600;
-  }
-
-  svg.style.maxWidth = 'none';
-  svg.style.width = `${naturalWidth}px`;
-  svg.style.height = `${naturalHeight}px`;
-  svg.style.display = 'block';
-  svg.style.transformOrigin = '0 0';
-  svg.style.flexShrink = '0';
-
-  let scale = 1;
-  let tx = PADDING;
-  let ty = PADDING;
-  let dragging = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let startTx = 0;
-  let startTy = 0;
-
-  const maxHeight = () => Math.max(260, Math.round(window.innerHeight * 0.78));
+  const state = {
+    host,
+    viewport,
+    stage,
+    svg,
+    source,
+    kind,
+    fitMode: host.getAttribute('data-fit') || 'actual',
+    zoom: 1,
+    baseWidth: null
+  };
+  inlineDiagramStates.set(host, state);
 
   const toolbar = document.createElement('div');
   toolbar.className = 'inline-diagram-toolbar';
@@ -291,58 +491,58 @@ function attachInlineDiagramControls(container, source, kind = 'diagram') {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M4 20h16"></path></svg>
     </button>
   `;
-  container.appendChild(toolbar);
+  host.appendChild(toolbar);
   const zoomLabel = toolbar.querySelector('.inline-zoom-label');
+  const fitButton = toolbar.querySelector('button[data-action="fit"]');
+  const actualButton = toolbar.querySelector('button[data-action="actual"]');
 
-  const applyTransform = () => {
-    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-    if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  const updateFitButtons = (mode) => {
+    fitButton?.setAttribute('aria-pressed', String(mode === 'fit'));
+    actualButton?.setAttribute('aria-pressed', String(mode === 'actual'));
   };
 
-  const clampScale = (value) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
-  const availableWidth = () => Math.max(120, container.clientWidth - PADDING * 2);
-
-  const resizeViewportForScale = (nextScale) => {
-    const naturalBoxHeight = naturalHeight * nextScale + PADDING * 2;
-    container.style.height = `${Math.min(Math.round(naturalBoxHeight), maxHeight())}px`;
+  const resetSvgZoomStyles = () => {
+    svg.style.removeProperty('width');
+    svg.style.removeProperty('max-width');
+    svg.style.removeProperty('height');
+    state.baseWidth = null;
   };
 
-  const fitToWidth = () => {
-    const avail = availableWidth();
-    const stretch = container.getAttribute('data-fit') === 'stretch';
-    const nextScale = clampScale(stretch ? avail / naturalWidth : Math.min(avail / naturalWidth, 1.5));
-    scale = nextScale;
-    resizeViewportForScale(scale);
-    tx = PADDING + (avail - naturalWidth * scale) / 2;
-    ty = PADDING;
-    applyTransform();
+  const applyFitMode = (mode) => {
+    const normalized = mode === 'fit' || mode === 'stretch' ? mode : 'actual';
+    host.setAttribute('data-fit', normalized);
+    state.fitMode = normalized;
+    state.zoom = 1;
+    resetSvgZoomStyles();
+    if (zoomLabel) zoomLabel.textContent = '100%';
+    viewport.classList.remove('is-zoomed');
+    host.classList.remove('is-zoomed', 'is-dragging');
+    updateFitButtons(normalized);
+  };
+  state.applyFitMode = applyFitMode;
+
+  const applyZoom = (nextZoom) => {
+    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 100) / 100));
+    state.zoom = zoom;
+    if (Math.abs(zoom - 1) < 0.001) {
+      resetSvgZoomStyles();
+    } else {
+      if (state.baseWidth === null) {
+        const measured = svg.getBoundingClientRect().width;
+        const viewBoxWidth = svg.viewBox?.baseVal?.width ?? 0;
+        state.baseWidth = measured > 0 ? measured : viewBoxWidth > 0 ? viewBoxWidth : 800;
+      }
+      svg.style.maxWidth = 'none';
+      svg.style.width = `${Math.max(1, Math.round(state.baseWidth * zoom))}px`;
+      svg.style.height = 'auto';
+    }
+    if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    const zoomed = zoom > 1.001;
+    viewport.classList.toggle('is-zoomed', zoomed);
+    host.classList.toggle('is-zoomed', zoomed);
   };
 
-  const actualSize = () => {
-    scale = 1;
-    resizeViewportForScale(scale);
-    const boxHeight = container.clientHeight;
-    tx = PADDING + Math.max(0, (availableWidth() - naturalWidth) / 2);
-    ty = boxHeight > naturalHeight + PADDING * 2 ? (boxHeight - naturalHeight) / 2 : PADDING;
-    applyTransform();
-  };
-
-  const zoomAtPoint = (nextScale, px, py) => {
-    const clamped = clampScale(nextScale);
-    if (clamped === scale) return;
-    tx = px - (px - tx) * (clamped / scale);
-    ty = py - (py - ty) * (clamped / scale);
-    scale = clamped;
-    applyTransform();
-  };
-
-  const zoomBy = (factor) => {
-    zoomAtPoint(scale * factor, container.clientWidth / 2, container.clientHeight / 2);
-  };
-
-  const initialFit = container.getAttribute('data-fit');
-  if (initialFit === 'actual') actualSize();
-  else fitToWidth();
+  applyFitMode(state.fitMode);
 
   toolbar.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-action]');
@@ -350,10 +550,11 @@ function attachInlineDiagramControls(container, source, kind = 'diagram') {
     e.stopPropagation();
     e.preventDefault();
     const action = btn.getAttribute('data-action');
-    if (action === 'zoom-in') zoomBy(ZOOM_STEP);
-    else if (action === 'zoom-out') zoomBy(1 / ZOOM_STEP);
-    else if (action === 'reset' || action === 'actual') actualSize();
-    else if (action === 'fit') fitToWidth();
+    if (action === 'zoom-in') applyZoom(state.zoom * ZOOM_STEP);
+    else if (action === 'zoom-out') applyZoom(state.zoom / ZOOM_STEP);
+    else if (action === 'reset') applyZoom(1);
+    else if (action === 'fit') applyFitMode('fit');
+    else if (action === 'actual') applyFitMode('actual');
     else if (action === 'copy') {
       try {
         await navigator.clipboard.writeText(source);
@@ -377,11 +578,21 @@ function attachInlineDiagramControls(container, source, kind = 'diagram') {
       try {
         const clone = svg.cloneNode(true);
         clone.removeAttribute('style');
-        if (!clone.getAttribute('viewBox')) {
-          clone.setAttribute('viewBox', `0 0 ${naturalWidth} ${naturalHeight}`);
+        const viewBox = svg.getAttribute('viewBox');
+        let width = 800;
+        let height = 600;
+        if (viewBox) {
+          const parts = viewBox.split(/[\s,]+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+            width = parts[2];
+            height = parts[3];
+          }
         }
-        clone.setAttribute('width', String(Math.round(naturalWidth)));
-        clone.setAttribute('height', String(Math.round(naturalHeight)));
+        if (!clone.getAttribute('viewBox')) {
+          clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        }
+        clone.setAttribute('width', String(Math.round(width)));
+        clone.setAttribute('height', String(Math.round(height)));
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
         const svgString = new XMLSerializer().serializeToString(clone);
         const [{ saveFilePlatform }, { projectManager }] = await Promise.all([
@@ -389,8 +600,10 @@ function attachInlineDiagramControls(container, source, kind = 'diagram') {
           import('../services/project-manager')
         ]);
         const activePath = projectManager.activeFile$.value?.path || '';
-        const base = (activePath.split('/').pop() || kind).replace(/\.[^/.]+$/, '').replace(/[^a-z0-9_-]+/gi, '_') || kind;
-        await saveFilePlatform(`${base}-${kind}.svg`, svgString, 'image/svg+xml');
+        const base = (activePath.split('/').pop() || kind)
+          .replace(/\.[^/.]+$/, '')
+          .replace(/[^a-z0-9_-]+/gi, '_') || kind;
+        await saveFilePlatform(`${base}-${kind}.svg`, svgString, MIME_SVG);
         showToast('Exported SVG', 'success');
       } catch (err) {
         console.error('Failed to export inline diagram SVG:', err);
@@ -399,222 +612,348 @@ function attachInlineDiagramControls(container, source, kind = 'diagram') {
     }
   });
 
-  container.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    const rect = container.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-    let factor = 1.1;
-    if (Math.abs(e.deltaY) < 10) factor = 1 + Math.abs(e.deltaY) * 0.04;
-    const direction = e.deltaY < 0 ? 1 : -1;
-    zoomAtPoint(scale * (direction > 0 ? factor : 1 / factor), mouseX, mouseY);
-  }, { passive: false });
+  viewport.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.altKey && !e.ctrlKey) return;
+      e.preventDefault();
+      const factor = Math.abs(e.deltaY) < 10 ? 1 + Math.abs(e.deltaY) * 0.04 : 1.1;
+      const direction = e.deltaY < 0 ? 1 : -1;
+      applyZoom(state.zoom * (direction > 0 ? factor : 1 / factor));
+    },
+    { passive: false }
+  );
 
-  container.addEventListener('dblclick', (e) => {
+  host.addEventListener('dblclick', (e) => {
     if (e.target.closest('.inline-diagram-toolbar')) return;
-    fitToWidth();
+    applyFitMode('fit');
   });
 
-  container.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+  let panning = false;
+  let panPointerId = null;
+  let panX = 0;
+  let panY = 0;
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || state.zoom <= 1.001) return;
     if (e.target.closest('.inline-diagram-toolbar')) return;
-    dragging = true;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    startTx = tx;
-    startTy = ty;
-    container.classList.add('is-dragging');
+    panning = true;
+    panPointerId = e.pointerId;
+    panX = e.clientX;
+    panY = e.clientY;
     try {
-      container.setPointerCapture(e.pointerId);
+      viewport.setPointerCapture(e.pointerId);
     } catch {
       // ignore pointer capture failures
     }
+    host.classList.add('is-dragging');
     e.preventDefault();
-  }, { passive: false });
-
-  container.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    tx = startTx + (e.clientX - dragStartX);
-    ty = startTy + (e.clientY - dragStartY);
-    applyTransform();
   });
 
-  const endDrag = (e) => {
-    if (!dragging) return;
-    dragging = false;
-    container.classList.remove('is-dragging');
+  viewport.addEventListener('pointermove', (e) => {
+    if (!panning || e.pointerId !== panPointerId) return;
+    viewport.scrollLeft -= e.clientX - panX;
+    viewport.scrollTop -= e.clientY - panY;
+    panX = e.clientX;
+    panY = e.clientY;
+  });
+
+  const endPan = (e) => {
+    if (!panning || e.pointerId !== panPointerId) return;
+    panning = false;
+    panPointerId = null;
+    host.classList.remove('is-dragging');
     try {
-      container.releasePointerCapture(e.pointerId);
+      viewport.releasePointerCapture(e.pointerId);
     } catch {
       // ignore
     }
   };
-  container.addEventListener('pointerup', endDrag);
-  container.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('pointerup', endPan);
+  viewport.addEventListener('pointercancel', endPan);
+}
+
+/**
+ * Updates the fit mode of already-rendered inline diagrams without re-running
+ * Mermaid/PlantUML or rebuilding the preview DOM.
+ */
+export function applyDiagramFitMode(root, fitMode) {
+  if (!root) return;
+  const normalized = fitMode === 'fit' || fitMode === 'stretch' ? fitMode : 'actual';
+  root.querySelectorAll('.mermaid, .plantuml-svg-container').forEach((host) => {
+    host.setAttribute('data-fit', normalized);
+    const state = inlineDiagramStates.get(host);
+    if (state?.applyFitMode) state.applyFitMode(normalized);
+  });
+}
+
+/**
+ * Render a compact, accessible diagram error card instead of raw red text.
+ * Error messages are inserted via textContent so malformed diagrams can never
+ * inject markup into the preview or exported HTML.
+ */
+function showDiagramError(element, kind, message) {
+  if (!element) return;
+  const title = kind === 'mermaid' ? 'Mermaid diagram error' : 'PlantUML diagram error';
+  const card = document.createElement('div');
+  card.className = `diagram-error-card diagram-error-${kind}`;
+  card.setAttribute('role', 'alert');
+
+  const header = document.createElement('div');
+  header.className = 'diagram-error-header';
+  header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="diagram-error-title"></span>`;
+  const titleEl = header.querySelector('.diagram-error-title');
+  if (titleEl) titleEl.textContent = title;
+
+  const pre = document.createElement('pre');
+  pre.className = 'diagram-error-message';
+  pre.textContent = String(message || 'Unknown diagram error.').trim();
+
+  card.appendChild(header);
+  card.appendChild(pre);
+  element.classList.add('has-diagram-error');
+  element.removeAttribute('data-diagram-rendering');
+  element.setAttribute('data-diagram-rendered', 'true');
+  element.replaceChildren(card);
+}
+
+function applyDiagramResult(host, result, source, kind, fitMode, enableZoom, extraAttrs = {}) {
+  host.removeAttribute('data-diagram-rendering');
+  if (result.error) {
+    showDiagramError(host, kind, result.error);
+    for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
+    return;
+  }
+  host.classList.remove('has-diagram-error');
+  host.innerHTML = result.svg;
+  const svg = host.querySelector('svg');
+  if (!svg) {
+    showDiagramError(host, kind, 'Rendered output did not contain an SVG element.');
+    for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
+    return;
+  }
+  normalizeDiagramSvg(svg);
+  if (enableZoom) {
+    const viewport = document.createElement('div');
+    viewport.className = 'inline-diagram-viewport';
+    const stage = document.createElement('div');
+    stage.className = 'inline-diagram-stage';
+    svg.remove();
+    stage.appendChild(svg);
+    viewport.appendChild(stage);
+    host.replaceChildren(viewport);
+    host.setAttribute('data-fit', fitMode);
+    attachInlineDiagramControls(host, viewport, stage, svg, source, kind);
+  } else {
+    host.replaceChildren(svg);
+    host.setAttribute('data-fit', fitMode);
+  }
+  host.setAttribute('data-diagram-rendered', 'true');
+  host.setAttribute('data-processed', 'true');
+  for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
+}
+
+function decodeSourceAttr(value) {
+  if (!value) return '';
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Convert legacy `<pre><code class="language-...">` diagram fences in place. */
+function convertLegacyDiagramFences(container) {
+  container.querySelectorAll('pre > code.language-mermaid').forEach((codeNode) => {
+    const preNode = codeNode.parentElement;
+    if (!preNode) return;
+    const div = document.createElement('div');
+    div.className = 'mermaid';
+    div.setAttribute('data-diagram-kind', 'mermaid');
+    div.setAttribute('data-source', encodeURIComponent(codeNode.textContent.trim()));
+    div.textContent = 'Rendering Mermaid\u2026';
+    preNode.replaceWith(div);
+  });
+  container
+    .querySelectorAll('pre > code.language-plantuml, pre > code.language-puml')
+    .forEach((codeNode) => {
+      const preNode = codeNode.parentElement;
+      if (!preNode) return;
+      const div = document.createElement('div');
+      div.className = 'plantuml-svg-container plantuml puml';
+      div.setAttribute('data-diagram-kind', 'plantuml');
+      div.setAttribute('data-source', encodeURIComponent(codeNode.textContent.trim()));
+      div.textContent = 'Rendering PlantUML\u2026';
+      preNode.replaceWith(div);
+    });
 }
 
 /** Track the last mermaid theme to avoid unnecessary re-initialization */
 let _lastMermaidTheme = null;
 
 /**
- * Process HTML container to render Mermaid and PlantUML diagrams
- * @param {HTMLElement} container The DOM element containing code blocks
- * @param {boolean} isDarkMode Current theme state
- * @param {Object} [options] Optional rendering options
- * @param {boolean} [options.enableZoom] If true, enables interactive zoom/pan on rendered mermaid diagrams
+ * Process a preview container to render Mermaid and PlantUML diagrams.
+ * Placeholders emitted by markdown-render are hydrated in place; legacy
+ * `<pre><code>` blocks (standalone diagram viewer / DBML docs) are converted first.
+ * @param {HTMLElement} container
+ * @param {boolean} isDarkMode
+ * @param {Object} [options]
+ * @param {boolean} [options.enableZoom]
+ * @param {'actual'|'fit'|'stretch'} [options.fitMode]
  */
 export async function renderDiagrams(container, isDarkMode, options = {}) {
   if (!container) return;
+  const requestedFit = options.fitMode || settingsService.mermaidFit$.value || 'actual';
+  const fitMode = requestedFit === 'fit' || requestedFit === 'stretch' ? requestedFit : 'actual';
+  const enableZoom = Boolean(options.enableZoom);
 
-  // ─── PART 1: RENDER MERMAID DIAGRAMS ───
-  const mermaidBlocks = container.querySelectorAll('pre > code.language-mermaid');
-  if (mermaidBlocks.length > 0) {
-    const blocksToRender = [];
+  convertLegacyDiagramFences(container);
 
-    mermaidBlocks.forEach((codeNode) => {
-      const preNode = codeNode.parentElement;
-      if (preNode.getAttribute('data-processed') === 'true') return;
+  const themeConfig = getMermaidThemeConfig(isDarkMode);
+  const themeKey = JSON.stringify({ themeConfig, isDarkMode });
 
-      const codeText = codeNode.textContent.trim();
+  const mermaidHosts = Array.from(
+    container.querySelectorAll('.mermaid[data-diagram-kind="mermaid"]')
+  ).filter((host) => {
+    if (host.classList.contains('has-diagram-error')) return false;
+    return !(
+      host.getAttribute('data-diagram-rendered') === 'true' &&
+      host.getAttribute('data-diagram-theme-key') === themeKey
+    );
+  });
 
-      // Create a mermaid div to replace the pre block
-      const mermaidDiv = document.createElement('div');
-      mermaidDiv.className = 'mermaid';
+  const pumlHosts = Array.from(
+    container.querySelectorAll('.plantuml-svg-container[data-diagram-kind="plantuml"]')
+  ).filter((host) => {
+    if (host.classList.contains('has-diagram-error')) return false;
+    const themeKeyAttr = isDarkMode ? '1' : '0';
+    return !(
+      host.getAttribute('data-diagram-rendered') === 'true' &&
+      host.getAttribute('data-diagram-theme-key') === themeKeyAttr
+    );
+  });
 
-      // Replace pre with the new div
-      preNode.replaceWith(mermaidDiv);
-      blocksToRender.push({ element: mermaidDiv, code: codeText });
-    });
-
-    if (blocksToRender.length > 0) {
-      try {
-        const mermaid = await getMermaid();
-        const themeConfig = getMermaidThemeConfig(isDarkMode);
-        const themeKey = JSON.stringify({ themeConfig, isDarkMode });
-        const fitMode = settingsService.mermaidFit$.value;
-
-        // Re-initialize mermaid if the theme/config has changed since the last render
-        if (_lastMermaidTheme !== themeKey) {
-          mermaid.initialize({
-            startOnLoad: false,
-            securityLevel: 'loose',
-            fontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
-            ...themeConfig,
-            sequence: {
-              fontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
-              actorFontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
-              noteFontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
-              messageFontFamily: 'Outfit, Inter, system-ui, -apple-system, sans-serif',
-            },
-          });
-          _lastMermaidTheme = themeKey;
-        }
-
-        for (const block of blocksToRender) {
-          const id = 'mermaid-svg-' + Math.random().toString(36).substring(2, 9);
-          try {
-            const { svg } = await mermaid.render(id, block.code);
-            block.element.innerHTML = svg;
-            block.element.setAttribute('data-processed', 'true');
-            block.element.setAttribute('data-fit', fitMode);
-            if (options.enableZoom) {
-              attachInlineDiagramControls(block.element, block.code, 'mermaid');
-            }
-          } catch (renderErr) {
-            // Remove the temp div created by mermaid on failure
-            const tempDiv = document.getElementById('d' + id);
-            if (tempDiv) tempDiv.remove();
-
-            console.error('Error rendering Mermaid block:', renderErr);
-            const message = renderErr?.str || renderErr?.message || String(renderErr);
-            block.element.innerHTML = `
-              <div class="mermaid-error" style="color: var(--color-error, #f87171); padding: 1rem; border: 1px solid var(--border-color); border-radius: 4px;">
-                Error rendering Mermaid: ${message}
-              </div>
-            `;
-            block.element.setAttribute('data-processed', 'true');
-          }
-        }
-      } catch (err) {
-        console.error('Error initializing Mermaid:', err);
+  const renderMermaidHosts = async () => {
+    if (mermaidHosts.length === 0) return;
+    const pending = [];
+    for (const host of mermaidHosts) {
+      const source = decodeSourceAttr(host.getAttribute('data-source') || '');
+      const cacheKey = getMermaidCacheKey(themeConfig, isDarkMode, source);
+      const cached = cacheGet(mermaidSvgCache, cacheKey);
+      if (cached) {
+        applyDiagramResult(host, cached, source, 'mermaid', fitMode, enableZoom, {
+          'data-diagram-theme-key': themeKey
+        });
+      } else {
+        host.setAttribute('data-diagram-rendering', 'true');
+        pending.push({ host, source, cacheKey });
       }
     }
-  }
+    if (pending.length === 0) return;
 
-  // ─── PART 2: RENDER PLANTUML DIAGRAMS ───
-  const pumlBlocks = container.querySelectorAll('pre > code.language-plantuml, pre > code.language-puml');
-  if (pumlBlocks.length > 0) {
-    const blocksToRender = [];
-
-    pumlBlocks.forEach((codeNode) => {
-      const preNode = codeNode.parentElement;
-      if (preNode.getAttribute('data-processed') === 'true') return;
-
-      const codeText = codeNode.textContent.trim();
-      const lines = codeText.split(/\r\n|\r|\n/);
-
-      // Generate a unique ID for the container
-      const uniqueId = 'puml-' + Math.random().toString(36).substring(2, 9);
-
-      const pumlDiv = document.createElement('div');
-      pumlDiv.id = uniqueId;
-      pumlDiv.className = 'plantuml-svg-container';
-      pumlDiv.innerHTML = `
-        <div class="puml-loading" style="padding: 1rem; font-family: monospace; color: var(--text-secondary); display: flex; align-items: center; gap: 8px;">
-          <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="animation: spin 1s linear infinite;">
-            <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
-            <path d="M12 2a10 10 0 0 1 10 10"></path>
-          </svg>
-          Loading PlantUML Engine...
-        </div>
-      `;
-
-      preNode.replaceWith(pumlDiv);
-      pumlDiv.setAttribute('data-processed', 'true');
-
-      blocksToRender.push({
-        containerId: uniqueId,
-        lines,
-        element: pumlDiv
-      });
-    });
-
-    if (blocksToRender.length > 0) {
-      try {
-        // Load compiler files dynamically
-        await loadPlantUMLFiles();
-        
-        for (const block of blocksToRender) {
-          // Enqueue each block rendering sequentially on the global queue
-          await enqueuePuml(async () => {
-            block.element.innerHTML = ''; // Clear loading screen
-            try {
-              const svg = await renderPumlToString(block.lines, isDarkMode);
-              block.element.innerHTML = svg;
-              block.element.setAttribute('data-processed', 'true');
-              if (options.enableZoom) {
-                attachInlineDiagramControls(block.element, block.lines.join('\n'), 'plantuml');
-              }
-            } catch (renderError) {
-              block.element.innerHTML = `
-                <div class="puml-error" style="color: var(--color-error, #f87171); padding: 1rem; border: 1px solid var(--border-color); border-radius: 4px;">
-                  Error rendering PlantUML: ${renderError.message}
-                </div>
-              `;
-            }
+    try {
+      const mermaid = await getMermaid();
+      if (_lastMermaidTheme !== themeKey) {
+        mermaid.initialize(buildMermaidInitializeConfig(themeConfig));
+        _lastMermaidTheme = themeKey;
+      }
+      for (const item of pending) {
+        const id = 'mermaid-svg-' + Math.random().toString(36).substring(2, 9);
+        try {
+          const { svg } = await mermaid.render(id, item.source);
+          const result = { svg };
+          cacheSet(mermaidSvgCache, item.cacheKey, result, MERMAID_CACHE_LIMIT);
+          applyDiagramResult(item.host, result, item.source, 'mermaid', fitMode, enableZoom, {
+            'data-diagram-theme-key': themeKey
+          });
+        } catch (renderErr) {
+          const tempDiv = document.getElementById('d' + id);
+          if (tempDiv) tempDiv.remove();
+          console.error('Error rendering Mermaid block:', renderErr);
+          const message = renderErr?.str || renderErr?.message || String(renderErr);
+          const result = { error: message };
+          cacheSet(mermaidSvgCache, item.cacheKey, result, MERMAID_CACHE_LIMIT);
+          applyDiagramResult(item.host, result, item.source, 'mermaid', fitMode, enableZoom, {
+            'data-diagram-theme-key': themeKey
           });
         }
-      } catch (err) {
-        console.error('Error loading or running PlantUML:', err);
-        blocksToRender.forEach(block => {
-          block.element.innerHTML = `
-            <div class="puml-error" style="color: var(--color-error, #f87171); padding: 1rem; border: 1px solid var(--border-color); border-radius: 4px; font-family: monospace;">
-              Failed to load offline PlantUML engine. Make sure static assets exist in public/vendor/plantuml/.
-            </div>
-          `;
+      }
+    } catch (err) {
+      console.error('Error initializing Mermaid:', err);
+      const message = err?.message || String(err);
+      for (const item of pending) {
+        applyDiagramResult(
+          item.host,
+          { error: `Failed to load Mermaid renderer: ${message}` },
+          item.source,
+          'mermaid',
+          fitMode,
+          enableZoom,
+          { 'data-diagram-theme-key': themeKey }
+        );
+      }
+    }
+  };
+
+  const renderPumlHosts = async () => {
+    if (pumlHosts.length === 0) return;
+    const darkKey = isDarkMode ? '1' : '0';
+    const pending = [];
+    for (const host of pumlHosts) {
+      const source = decodeSourceAttr(host.getAttribute('data-source') || '');
+      const cacheKey = getPumlCacheKey(isDarkMode, source);
+      const cached = cacheGet(pumlSvgCache, cacheKey);
+      if (cached) {
+        applyDiagramResult(host, cached, source, 'plantuml', fitMode, enableZoom, {
+          'data-diagram-theme-key': darkKey
+        });
+      } else {
+        host.setAttribute('data-diagram-rendering', 'true');
+        pending.push({ host, source, cacheKey });
+      }
+    }
+    if (pending.length === 0) return;
+
+    try {
+      await loadPlantUMLFiles();
+      for (const item of pending) {
+        await enqueuePuml(async () => {
+          try {
+            const lines = item.source.split(/\r\n|\r|\n/);
+            const svg = await renderPumlToString(lines, isDarkMode);
+            const result = { svg };
+            cacheSet(pumlSvgCache, item.cacheKey, result, PUML_CACHE_LIMIT);
+            applyDiagramResult(item.host, result, item.source, 'plantuml', fitMode, enableZoom, {
+              'data-diagram-theme-key': darkKey
+            });
+          } catch (renderError) {
+            const message = renderError?.message || String(renderError);
+            const result = { error: message };
+            cacheSet(pumlSvgCache, item.cacheKey, result, PUML_CACHE_LIMIT);
+            applyDiagramResult(item.host, result, item.source, 'plantuml', fitMode, enableZoom, {
+              'data-diagram-theme-key': darkKey
+            });
+          }
         });
       }
+    } catch (err) {
+      console.error('Error loading or running PlantUML:', err);
+      for (const item of pending) {
+        applyDiagramResult(
+          item.host,
+          {
+            error:
+              'Failed to load offline PlantUML engine. Make sure static assets exist in public/vendor/plantuml/.'
+          },
+          item.source,
+          'plantuml',
+          fitMode,
+          enableZoom,
+          { 'data-diagram-theme-key': darkKey }
+        );
+      }
     }
-  }
+  };
+
+  await Promise.all([renderMermaidHosts(), renderPumlHosts()]);
 }

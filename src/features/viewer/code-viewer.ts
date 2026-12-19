@@ -271,7 +271,15 @@ export class CodeViewer extends LitElement {
   }
 
   handleExportHTML = (): void => {
-    void this.viewerController.handleExportHTML();
+    void this.viewerController.handleExportHTML('offline');
+  };
+
+  handleExportHTMLOffline = (): void => {
+    void this.viewerController.handleExportHTML('offline');
+  };
+
+  handleExportHTMLCdn = (): void => {
+    void this.viewerController.handleExportHTML('cdn');
   };
 
   handleExportPDF = (): void => {
@@ -403,6 +411,8 @@ export class CodeViewer extends LitElement {
             @yjv-collapse-all=${this.handleYjvCollapseAll}
             @copy-formatted=${this.handleCopyFormatted}
             @export-html=${this.handleExportHTML}
+            @export-html-offline=${this.handleExportHTMLOffline}
+            @export-html-cdn=${this.handleExportHTMLCdn}
             @export-pdf=${this.handleExportPDF}
             @export-pdf-cover=${this.handleExportPDFCover}
             @export-svg=${this.handleExportSVG}

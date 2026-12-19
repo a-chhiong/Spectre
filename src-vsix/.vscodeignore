@@ -1,0 +1,12 @@
+src/**
+tests/**
+scripts/**
+node_modules/**
+build.mjs
+tsconfig*.json
+vitest.config.*
+package-lock.json
+**/*.map
+**/*.ts
+.vscode/**
+*.vsix

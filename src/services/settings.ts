@@ -1,10 +1,11 @@
 import { BehaviorSubject } from 'rxjs';
 import type { TableStyle } from '../utils/markdown-render';
 
-export type MermaidThemeChoice = 'spectre' | 'neutral' | 'default' | 'base' | 'forest' | 'dark';
+export type MermaidThemeChoice = 'vscode' | 'spectre' | 'neutral' | 'default' | 'base' | 'forest' | 'dark';
 export type MermaidFitMode = 'fit' | 'actual' | 'stretch';
 
 export const MERMAID_THEME_CHOICES: MermaidThemeChoice[] = [
+  'vscode',
   'spectre',
   'neutral',
   'default',
@@ -13,6 +14,36 @@ export const MERMAID_THEME_CHOICES: MermaidThemeChoice[] = [
   'dark'
 ];
 export const MERMAID_FIT_MODES: MermaidFitMode[] = ['fit', 'actual', 'stretch'];
+export const DEFAULT_TINT_COLOR = '#0faebd';
+
+export function normalizeTintColor(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const raw = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toLowerCase();
+  }
+  return '';
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16)
+  ];
+}
+
+function darkenHex(hex: string, amount: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const factor = 1 - amount;
+  const toHex = (channel: number) =>
+    Math.max(0, Math.min(255, Math.round(channel * factor)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
 
 function readStorage(key: string, fallback: string): string {
   try {
@@ -49,13 +80,17 @@ function readTableStyle(): TableStyle {
 }
 
 function readMermaidTheme(key: string): MermaidThemeChoice {
-  const raw = readStorage(key, 'spectre');
-  return (MERMAID_THEME_CHOICES as string[]).includes(raw) ? (raw as MermaidThemeChoice) : 'spectre';
+  const raw = readStorage(key, 'vscode');
+  return (MERMAID_THEME_CHOICES as string[]).includes(raw) ? (raw as MermaidThemeChoice) : 'vscode';
 }
 
 function readMermaidFit(): MermaidFitMode {
-  const raw = readStorage('spectre_mermaid_fit', 'fit');
-  return (MERMAID_FIT_MODES as string[]).includes(raw) ? (raw as MermaidFitMode) : 'fit';
+  const raw = readStorage('spectre_mermaid_fit', 'actual');
+  return (MERMAID_FIT_MODES as string[]).includes(raw) ? (raw as MermaidFitMode) : 'actual';
+}
+
+function readTintColor(): string {
+  return normalizeTintColor(readStorage('spectre_tint_color', ''));
 }
 
 class SettingsService {
@@ -67,9 +102,11 @@ class SettingsService {
   readonly mermaidLightTheme$ = new BehaviorSubject<MermaidThemeChoice>(readMermaidTheme('spectre_mermaid_light_theme'));
   readonly mermaidDarkTheme$ = new BehaviorSubject<MermaidThemeChoice>(readMermaidTheme('spectre_mermaid_dark_theme'));
   readonly mermaidFit$ = new BehaviorSubject<MermaidFitMode>(readMermaidFit());
+  readonly tintColor$ = new BehaviorSubject<string>(readTintColor());
 
   constructor() {
     this.applyTypography();
+    this.applyTintColor();
   }
 
   private applyTypography(): void {
@@ -78,6 +115,27 @@ class SettingsService {
     const root = document.documentElement;
     root.style.setProperty('--editor-font-size', `${size}px`);
     root.style.setProperty('--preview-font-scale', String((size / 14).toFixed(2)));
+  }
+
+  private applyTintColor(): void {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const tint = normalizeTintColor(this.tintColor$.value);
+    if (!tint) {
+      root.style.removeProperty('--accent-color');
+      root.style.removeProperty('--accent-color-rgb');
+      root.style.removeProperty('--accent-hover');
+      root.style.removeProperty('--accent-color-hover');
+      root.style.removeProperty('--viewer-link');
+      return;
+    }
+    const [r, g, b] = hexToRgb(tint);
+    root.style.setProperty('--accent-color', tint);
+    root.style.setProperty('--accent-color-rgb', `${r}, ${g}, ${b}`);
+    const hover = darkenHex(tint, 0.16);
+    root.style.setProperty('--accent-hover', hover);
+    root.style.setProperty('--accent-color-hover', hover);
+    root.style.setProperty('--viewer-link', tint);
   }
 
   setSpellcheck(enabled: boolean): void {
@@ -144,6 +202,17 @@ class SettingsService {
   setMermaidFit(fit: MermaidFitMode): void {
     this.mermaidFit$.next(fit);
     writeStorage('spectre_mermaid_fit', fit);
+  }
+
+  setTintColor(color: string): void {
+    const normalized = normalizeTintColor(color);
+    this.tintColor$.next(normalized);
+    writeStorage('spectre_tint_color', normalized);
+    this.applyTintColor();
+  }
+
+  resetTintColor(): void {
+    this.setTintColor('');
   }
 }
 

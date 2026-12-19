@@ -11,7 +11,7 @@ html-viewer {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--viewer-canvas-muted);
 }
 
 .html-preview-frame {
@@ -19,7 +19,9 @@ html-viewer {
   width: 100%;
   height: 100%;
   border: none;
+  /* Static HTML documents keep a paper-white page surface in both themes. */
   background: #ffffff;
+  color-scheme: light;
   display: block;
 }
 
@@ -33,7 +35,7 @@ html-viewer {
   padding: 2rem;
   text-align: center;
   font-family: var(--font-sans);
-  background: var(--bg-primary);
+  background: var(--viewer-canvas);
 }
 
 .html-viewer-placeholder svg {

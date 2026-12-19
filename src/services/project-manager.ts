@@ -434,14 +434,21 @@ paths: {}
           descFile.content.includes('@import "../mermaid/template.mmd"') ||
           descFile.content.includes('@import "../plantuml/template.puml"') ||
           descFile.content.includes('More Actions → Preview Style'));
-      if (descFile && isLegacyStarter) {
+      const isOldShowcaseStarter =
+        !!descFile &&
+        descFile.content.startsWith('# Spectre Project Documentation') &&
+        descFile.content.includes('full Markdown feature showcase');
+      if (descFile && (isLegacyStarter || isOldShowcaseStarter)) {
         descFile.content = DEFAULT_MD as string;
         await dbService.saveFile(descFile);
       }
       // Ensure starter showcase companions exist (PlantUML include + plain YAML/JSON samples),
       // including projects migrated before those samples were introduced.
       const isShowcaseStarter =
-        !!descFile && (isLegacyStarter || descFile.content.includes('Spectre Project Documentation'));
+        !!descFile &&
+        (isLegacyStarter ||
+          isOldShowcaseStarter ||
+          descFile.content.includes('Spectre Project Documentation'));
       if (isShowcaseStarter) {
         const starterExtras: Array<{ path: string; content: string }> = [
           { path: 'plantuml/shared.puml', content: DEFAULT_PLANTUML_SHARED as string },

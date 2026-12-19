@@ -4,6 +4,9 @@
   /* Common typography and sizing */
   --font-sans: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Fira Code', Consolas, Monaco, 'Andale Mono', monospace;
+  /* Preview content typography (Markdown Preview Kit / VS Code preview parity) */
+  --viewer-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif;
+  --viewer-font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --header-height: 38px;
   --tabbar-height: 30px;
   --footer-height: 22px;
@@ -33,19 +36,53 @@
   --text-primary: hsl(var(--hsl-text-primary));
   --text-secondary: hsl(var(--hsl-text-secondary));
   --accent-color: hsl(var(--hsl-accent));
+  --accent-color-rgb: 15, 174, 189;
   --accent-hover: hsl(var(--hsl-accent-hover));
+  --accent-color-hover: hsl(var(--hsl-accent-hover));
   --border-color: hsl(var(--hsl-border));
   --color-error: hsl(var(--hsl-error));
   --color-success: hsl(var(--hsl-success));
 
+  /* ── Viewer surface system (neutral, content-first, shared by all viewers) ──
+     canvas        : page background behind document content
+     canvas-muted  : surround for standalone diagrams / embedded HTML frames
+     surface       : inset blocks (code, quotes, notes, diagram blocks, table headers)
+     surface-strong: hover, inline code, kbd, chips, table header emphasis
+     surface-raised: cards, TOC, modals, floating controls, toolbars
+     border        : neutral hairline used inside viewer content                */
+  --viewer-canvas: #ffffff;
+  --viewer-canvas-muted: #f8f9fb;
+  --viewer-surface: #f7f8fa;
+  --viewer-surface-strong: #eef1f5;
+  --viewer-surface-raised: #ffffff;
+  --viewer-border: #e2e6ec;
+  --viewer-diagram-bg: #fbfcfd;
+  --viewer-table-header-bg: #f7f8fa;
+  --viewer-table-stripe-bg: #fbfcfd;
+  --viewer-table-hover-bg: #f4f6f9;
+  --viewer-code-bg: #f3f3f3;
+  --viewer-inline-code-bg: #eef1f5;
+  --viewer-link: #0969da;
+
+  /* Semantic tint backgrounds (alerts, badges, error cards) */
+  --viewer-tint-blue: rgba(52, 152, 219, 0.08);
+  --viewer-tint-green: rgba(46, 204, 113, 0.09);
+  --viewer-tint-purple: rgba(155, 89, 182, 0.08);
+  --viewer-tint-yellow: rgba(241, 196, 15, 0.13);
+  --viewer-tint-red: rgba(231, 76, 60, 0.08);
+  --viewer-tint-cyan: rgba(6, 182, 212, 0.10);
+  --viewer-tint-accent: rgba(var(--accent-color-rgb), 0.10);
+  --viewer-error-fg: #b42318;
+  --viewer-error-border: rgba(180, 35, 24, 0.28);
+
   /* Glassmorphism overlays */
-  --glass-bg: rgba(255, 255, 255, 0.75);
-  --glass-border: rgba(255, 255, 255, 0.4);
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(15, 23, 42, 0.08);
   --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.08);
 
-  /* Balanced diagram surface (avoids harsh #ffffff while preserving contrast) */
-  --diagram-surface: #fcfcfd;
-  --diagram-border: rgba(15, 23, 42, 0.08);
+  /* Legacy aliases kept for existing diagram surfaces */
+  --diagram-surface: var(--viewer-surface);
+  --diagram-border: var(--viewer-border);
 }
 
 /* Dark Theme Overrides */
@@ -62,11 +99,38 @@ html[data-theme="dark"] {
   --hsl-splitter-hover: 185 80% 50%;
   --hsl-error: 0 85% 65%;
   --hsl-success: 142 75% 50%;
-  
-  --glass-bg: rgba(22, 26, 34, 0.8);
-  --glass-border: rgba(255, 255, 255, 0.05);
-  --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  --accent-color-rgb: 26, 212, 230;
+  --accent-color-hover: hsl(var(--hsl-accent-hover));
 
-  --diagram-surface: #1b2029;
-  --diagram-border: rgba(255, 255, 255, 0.08);
+  /* Neutral charcoal viewer surfaces (no blue cast) */
+  --viewer-canvas: #1e1f22;
+  --viewer-canvas-muted: #18191c;
+  --viewer-surface: #25272b;
+  --viewer-surface-strong: #30333a;
+  --viewer-surface-raised: #2a2c31;
+  --viewer-border: #373a42;
+  --viewer-diagram-bg: #232529;
+  --viewer-table-header-bg: #25272b;
+  --viewer-table-stripe-bg: #222428;
+  --viewer-table-hover-bg: #2a2d33;
+  --viewer-code-bg: #2b2b2b;
+  --viewer-inline-code-bg: #30333a;
+  --viewer-link: #4493f8;
+
+  --viewer-tint-blue: rgba(52, 152, 219, 0.18);
+  --viewer-tint-green: rgba(46, 204, 113, 0.16);
+  --viewer-tint-purple: rgba(155, 89, 182, 0.20);
+  --viewer-tint-yellow: rgba(241, 196, 15, 0.16);
+  --viewer-tint-red: rgba(231, 76, 60, 0.18);
+  --viewer-tint-cyan: rgba(6, 182, 212, 0.18);
+  --viewer-tint-accent: rgba(var(--accent-color-rgb), 0.18);
+  --viewer-error-fg: #ff9b95;
+  --viewer-error-border: rgba(248, 113, 113, 0.36);
+
+  --glass-bg: rgba(38, 40, 44, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+
+  --diagram-surface: var(--viewer-surface);
+  --diagram-border: var(--viewer-border);
 }

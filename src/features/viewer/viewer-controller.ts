@@ -2,7 +2,7 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
 import { resolverService } from '../../utils/spec-resolver.js';
-import { exporterService } from '../../utils/file-exporter.js';
+import { exporterService, extractExportableContent } from '../../utils/file-exporter.js';
 import { copyRichHtml } from '../../utils/clipboard';
 import { showToast } from '../../utils/toast';
 import { classifyStructuredDocument } from '../../utils/structured-document';
@@ -152,7 +152,7 @@ export class ViewerController implements ReactiveController {
     );
   }
 
-  async handleExportHTML(): Promise<void> {
+  async handleExportHTML(mode: 'offline' | 'cdn' = 'offline'): Promise<void> {
     if (!this.host.activeFile) return;
 
     const path = this.host.activeFile.path.toLowerCase();
@@ -162,23 +162,8 @@ export class ViewerController implements ReactiveController {
     const isHtml = path.endsWith('.html') || path.endsWith('.htm');
     const isDbml = path.endsWith('.dbml');
 
-    const container = this.host.querySelector('#previewer-target');
-    let renderedHtml = '';
-    if (container) {
-      const viewer = container.querySelector('diagram-viewer') as (HTMLElement & { renderRoot?: ParentNode }) | null;
-      const dbmlViewer = (container.querySelector('#active-dbml-viewer') || container.querySelector('dbml-viewer')) as (HTMLElement & {
-        getExportHtml?: () => Promise<string>;
-        activeEntityPath?: string | null;
-      }) | null;
-      if (viewer) {
-        const canvas = viewer.renderRoot?.querySelector('.diagram-viewer-canvas') || viewer.querySelector('.diagram-viewer-canvas');
-        renderedHtml = canvas ? canvas.innerHTML : container.innerHTML;
-      } else if (isDbml && dbmlViewer && typeof dbmlViewer.getExportHtml === 'function') {
-        renderedHtml = await dbmlViewer.getExportHtml();
-      } else {
-        renderedHtml = container.innerHTML;
-      }
-    }
+    const container = this.host.querySelector('#previewer-target') as HTMLElement | null;
+    const renderedHtml = await extractExportableContent(container, this.host.activeFile.path, mode);
     const projectName = this.getProjectName();
 
     let scope: string | null | undefined = null;
@@ -190,13 +175,13 @@ export class ViewerController implements ReactiveController {
     }
 
     if (isMarkdown || isDbml) {
-      await exporterService.exportMarkdownHTML(projectName, this.host.activeFile, renderedHtml, scope as null);
+      await exporterService.exportMarkdownHTML(projectName, this.host.activeFile, renderedHtml, scope as null, mode);
     } else if (isPuml || isMermaid) {
-      await exporterService.exportDiagramHTML(projectName, this.host.activeFile, renderedHtml);
+      await exporterService.exportDiagramHTML(projectName, this.host.activeFile, renderedHtml, mode);
     } else if (isHtml) {
       await exporterService.exportRawHTML(projectName, this.host.activeFile);
     } else if (this.host.currentContentType === 'yaml' || this.host.currentContentType === 'json') {
-      await exporterService.exportStructuredHTML(projectName, this.host.activeFile);
+      await exporterService.exportStructuredHTML(projectName, this.host.activeFile, mode);
     } else {
       // Swagger spec export
       let entrypoint = this.host.activeFile.path;
@@ -213,7 +198,7 @@ export class ViewerController implements ReactiveController {
         alert('Could not resolve spec to export.');
         return;
       }
-      await exporterService.exportSwaggerHTML(projectName, this.host.activeFile, spec);
+      await exporterService.exportSwaggerHTML(projectName, this.host.activeFile, spec, null, mode);
     }
   }
 
@@ -284,7 +269,7 @@ export class ViewerController implements ReactiveController {
       (container.querySelector('.diagram-viewer-canvas') as HTMLElement | null) ||
       (container as HTMLElement);
     const clone = target.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.render-loader-overlay, .mermaid-zoom-reset-btn, .copy-btn').forEach((el) => el.remove());
+    clone.querySelectorAll('.render-loader-overlay, .inline-diagram-toolbar, .mermaid-zoom-reset-btn, .copy-btn').forEach((el) => el.remove());
     const html = clone.innerHTML;
     const plain = target.innerText || target.textContent || '';
     const ok = await copyRichHtml(html, plain);

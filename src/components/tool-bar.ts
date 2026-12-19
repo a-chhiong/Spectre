@@ -2,6 +2,7 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import {
   settingsService,
+  DEFAULT_TINT_COLOR,
   MERMAID_THEME_CHOICES,
   MERMAID_FIT_MODES,
   type MermaidThemeChoice,
@@ -381,6 +382,42 @@ export class ToolBar extends LitElement {
       border-color: var(--accent-color);
     }
 
+    .tint-color-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tint-color-input {
+      width: 30px;
+      height: 22px;
+      padding: 0;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .tint-color-input:hover {
+      border-color: var(--accent-color);
+    }
+
+    .tint-reset-btn {
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--bg-primary);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.64rem;
+      padding: 2px 6px;
+      cursor: pointer;
+    }
+
+    .tint-reset-btn:hover {
+      color: var(--accent-color);
+      border-color: var(--accent-color);
+    }
+
     .os-export-container {
       position: relative;
       display: inline-block;
@@ -719,7 +756,8 @@ export class ToolBar extends LitElement {
       settingsService.tableStyle$.subscribe(() => this.requestUpdate()),
       settingsService.mermaidLightTheme$.subscribe(() => this.requestUpdate()),
       settingsService.mermaidDarkTheme$.subscribe(() => this.requestUpdate()),
-      settingsService.mermaidFit$.subscribe(() => this.requestUpdate())
+      settingsService.mermaidFit$.subscribe(() => this.requestUpdate()),
+      settingsService.tintColor$.subscribe(() => this.requestUpdate())
     );
   }
 
@@ -748,12 +786,18 @@ export class ToolBar extends LitElement {
     settingsService.setMermaidFit((e.target as HTMLSelectElement).value as MermaidFitMode);
   }
 
+  private handleTintColorChange(e: Event): void {
+    settingsService.setTintColor((e.target as HTMLInputElement).value);
+  }
+
+  private handleTintColorReset = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    settingsService.resetTintColor();
+  };
+
   private showStyleButton(): boolean {
-    return (
-      this.contentType === 'markdown' ||
-      this.contentType === 'mermaid' ||
-      (this.contentType === 'dbml' && this.viewMode === 'diagram')
-    );
+    return Boolean(this.contentType);
   }
 
   private getFormatIcon(contentType: string): TemplateResult {
@@ -798,8 +842,16 @@ export class ToolBar extends LitElement {
       );
       return options;
     }
+    if (this.contentType === 'html') {
+      return [
+        { label: 'Export HTML', event: 'export-html', icon: this.getHtmlIcon() },
+        { label: 'Export PDF', event: 'export-pdf', icon: this.getPdfIcon() },
+        { label: 'Export PDF (cover page)', event: 'export-pdf-cover', icon: this.getPdfIcon() }
+      ];
+    }
     return [
-      { label: 'Export HTML (self-contained)', event: 'export-html', icon: this.getHtmlIcon() },
+      { label: 'Export HTML (Offline)', event: 'export-html-offline', icon: this.getHtmlIcon() },
+      { label: 'Export HTML (CDN Hosted)', event: 'export-html-cdn', icon: this.getHtmlIcon() },
       { label: 'Export PDF', event: 'export-pdf', icon: this.getPdfIcon() },
       { label: 'Export PDF (cover page)', event: 'export-pdf-cover', icon: this.getPdfIcon() }
     ];
@@ -852,11 +904,42 @@ export class ToolBar extends LitElement {
   }
 
   private renderStylePopover(): TemplateResult {
-    const themeLabel = (value: string) => (value === 'spectre' ? 'Spectre (auto)' : value.charAt(0).toUpperCase() + value.slice(1));
+    const themeLabel = (value: string) => {
+      if (value === 'vscode') return 'VS Code (auto)';
+      if (value === 'spectre') return 'Spectre (auto)';
+      return value.charAt(0).toUpperCase() + value.slice(1);
+    };
     const fitLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+    const showMermaid =
+      this.contentType === 'markdown' ||
+      this.contentType === 'mermaid' ||
+      (this.contentType === 'dbml' && this.viewMode === 'diagram');
+    const tint = settingsService.tintColor$.value;
     return html`
       <div class="style-popover" @click=${(e: Event) => e.stopPropagation()}>
         <div class="style-title">Preview Style</div>
+        <label class="style-row">
+          <span>Tint color</span>
+          <span class="tint-color-control">
+            <input
+              type="color"
+              class="tint-color-input"
+              .value=${tint || DEFAULT_TINT_COLOR}
+              @input=${this.handleTintColorChange}
+              aria-label="Preview tint color"
+              title="Accent tint used for links, highlights, and controls"
+            />
+            ${tint
+              ? html`<button
+                  type="button"
+                  class="tint-reset-btn"
+                  @click=${this.handleTintColorReset}
+                  title="Reset to default tint"
+                  aria-label="Reset tint color"
+                >Reset</button>`
+              : ''}
+          </span>
+        </label>
         ${this.contentType === 'markdown'
           ? html`
               <label class="style-row">
@@ -869,27 +952,31 @@ export class ToolBar extends LitElement {
               </label>
             `
           : ''}
-        <label class="style-row">
-          <span>Mermaid light</span>
-          <select @change=${this.handleMermaidLightChange} aria-label="Mermaid light theme">
-            ${MERMAID_THEME_CHOICES.map(
-              (choice) => html`<option value=${choice} ?selected=${settingsService.mermaidLightTheme$.value === choice}>${themeLabel(choice)}</option>`
-            )}
-          </select>
-        </label>
-        <label class="style-row">
-          <span>Mermaid dark</span>
-          <select @change=${this.handleMermaidDarkChange} aria-label="Mermaid dark theme">
-            ${MERMAID_THEME_CHOICES.map(
-              (choice) => html`<option value=${choice} ?selected=${settingsService.mermaidDarkTheme$.value === choice}>${themeLabel(choice)}</option>`
-            )}
-          </select>
-        </label>
+        ${showMermaid
+          ? html`
+              <label class="style-row">
+                <span>Mermaid light</span>
+                <select @change=${this.handleMermaidLightChange} aria-label="Mermaid light theme">
+                  ${MERMAID_THEME_CHOICES.map(
+                    (choice) => html`<option value=${choice} ?selected=${settingsService.mermaidLightTheme$.value === choice}>${themeLabel(choice)}</option>`
+                  )}
+                </select>
+              </label>
+              <label class="style-row">
+                <span>Mermaid dark</span>
+                <select @change=${this.handleMermaidDarkChange} aria-label="Mermaid dark theme">
+                  ${MERMAID_THEME_CHOICES.map(
+                    (choice) => html`<option value=${choice} ?selected=${settingsService.mermaidDarkTheme$.value === choice}>${themeLabel(choice)}</option>`
+                  )}
+                </select>
+              </label>
+            `
+          : ''}
         ${this.contentType === 'markdown'
           ? html`
               <label class="style-row">
-                <span>Mermaid fit</span>
-                <select @change=${this.handleMermaidFitChange} aria-label="Mermaid fit mode">
+                <span>Diagram fit</span>
+                <select @change=${this.handleMermaidFitChange} aria-label="Diagram fit mode">
                   ${MERMAID_FIT_MODES.map(
                     (fit) => html`<option value=${fit} ?selected=${settingsService.mermaidFit$.value === fit}>${fitLabel(fit)}</option>`
                   )}
@@ -946,8 +1033,8 @@ export class ToolBar extends LitElement {
             <div class="style-container" @click=${(e: Event) => e.stopPropagation()}>
               <button
                 class="os-toolbar-btn ${this.styleMenuOpen ? 'active' : ''}"
-                data-tooltip="Preview style (table & Mermaid)"
-                aria-label="Preview style (table & Mermaid)"
+                data-tooltip="Preview style & tint color"
+                aria-label="Preview style and tint color"
                 @click=${() => {
                   this.menuOpen = false;
                   this.styleMenuOpen = !this.styleMenuOpen;

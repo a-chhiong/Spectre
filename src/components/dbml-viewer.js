@@ -182,8 +182,6 @@ export class DbmlViewer extends LitElement {
         }
       });
 
-      await new Promise(r => setTimeout(r, 10));
-
       const isDark = this.theme === 'dark';
       await renderDiagrams(mainContainer.querySelector('.markdown-preview'), isDark, { enableZoom: true });
 
@@ -360,13 +358,7 @@ export class DbmlViewer extends LitElement {
       tempDiv.innerHTML = DOMPurify.sanitize(String(rawHtml), DBML_SANITIZE_OPTIONS);
       
       tempDiv.querySelectorAll('pre code').forEach((block) => {
-        if (block.classList.contains('language-mermaid')) {
-          const pre = block.parentElement;
-          const div = document.createElement('div');
-          div.className = 'mermaid';
-          div.textContent = block.textContent;
-          pre.parentNode.replaceChild(div, pre);
-        } else {
+        if (!block.classList.contains('language-mermaid')) {
           highlightCodeBlock(block);
         }
       });

@@ -34,6 +34,7 @@ export class SwaggerViewer extends LitElement {
   files: WorkspaceFile[];
   theme: string;
   private swaggerInstance: { preauthorizeApiKey?: () => void } | null;
+  private _renderSeq = 0;
 
   createRenderRoot(): this {
     return this; // Light DOM — Swagger UI requires global CSS access
@@ -87,10 +88,12 @@ export class SwaggerViewer extends LitElement {
   }
 
   async renderContent(): Promise<void> {
+    const seq = ++this._renderSeq;
     const host = this.querySelector('.swagger-viewer-host');
     if (!host) return;
 
     if (!this.activeFile) {
+      this.cleanupSwagger();
       host.innerHTML = `
         <div class="swagger-viewer-placeholder">
           <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -118,6 +121,7 @@ export class SwaggerViewer extends LitElement {
         if (rootResult && rootResult.spec && rootResult.resolvedFiles &&
             rootResult.resolvedFiles.has(this.activeFile.path)) {
           // This is a child fragment — show placeholder
+          this.cleanupSwagger();
           host.innerHTML = `
             <div class="swagger-viewer-placeholder">
               <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -162,6 +166,7 @@ export class SwaggerViewer extends LitElement {
                         (spec.openapi || spec.swagger || spec.paths);
 
     if (!isValidSpec) {
+      this.cleanupSwagger();
       host.innerHTML = `
         <div class="swagger-viewer-placeholder">
           <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -175,29 +180,44 @@ export class SwaggerViewer extends LitElement {
       return;
     }
 
+    let errorBanner = '';
+    if (resolvedResult?.errors && resolvedResult.errors.length > 0) {
+      errorBanner = `
+        <div style="background-color: var(--vscode-inputValidation-warningBackground, #fff3cd); color: var(--vscode-inputValidation-warningForeground, #856404); padding: 10px 15px; border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #ffeeba); font-family: var(--vscode-font-family, sans-serif); font-size: 13px;">
+          <strong style="display: block; margin-bottom: 5px;">Spec Resolution Warnings:</strong>
+          <ul style="margin: 0; padding-left: 20px;">
+            ${resolvedResult.errors.map(e => `<li style="margin-bottom: 3px;">${e}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    // Parse/sanitize before awaiting the Swagger UI bundle so stale renders can
+    // be discarded without touching the visible host DOM.
+    let sanitizedSpec: Record<string, unknown>;
     try {
+      sanitizedSpec = sanitizeSpec(JSON.parse(JSON.stringify(spec))) as Record<string, unknown>;
+    } catch (err) {
+      if (seq !== this._renderSeq) return;
+      const message = err instanceof Error ? err.message : String(err);
       this.cleanupSwagger();
-      
-      let errorBanner = '';
-      if (resolvedResult?.errors && resolvedResult.errors.length > 0) {
-        errorBanner = `
-          <div style="background-color: var(--vscode-inputValidation-warningBackground, #fff3cd); color: var(--vscode-inputValidation-warningForeground, #856404); padding: 10px 15px; border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #ffeeba); font-family: var(--vscode-font-family, sans-serif); font-size: 13px;">
-            <strong style="display: block; margin-bottom: 5px;">⚠️ Spec Resolution Warnings:</strong>
-            <ul style="margin: 0; padding-left: 20px;">
-              ${resolvedResult.errors.map(e => `<li style="margin-bottom: 3px;">${e}</li>`).join('')}
-            </ul>
-          </div>
-        `;
-      }
+      host.innerHTML = `
+        <div class="swagger-viewer-placeholder">
+          <span>Failed to render Swagger UI: ${message}</span>
+        </div>
+      `;
+      return;
+    }
+
+    try {
+      const SwaggerUI = await getSwaggerUI();
+      if (seq !== this._renderSeq || this.activeFile?.path !== entrypoint) return;
+      this.cleanupSwagger();
 
       host.innerHTML = `
         ${errorBanner}
         <div id="swagger-ui"></div>
       `;
-
-      // Deep clone and sanitize spec
-      const sanitizedSpec = sanitizeSpec(JSON.parse(JSON.stringify(spec)));
-      const SwaggerUI = await getSwaggerUI();
 
       this.swaggerInstance = SwaggerUI({
         spec: sanitizedSpec,
@@ -205,7 +225,9 @@ export class SwaggerViewer extends LitElement {
         deepLinking: true
       });
     } catch (err) {
+      if (seq !== this._renderSeq) return;
       const message = err instanceof Error ? err.message : String(err);
+      this.cleanupSwagger();
       host.innerHTML = `
         <div class="swagger-viewer-placeholder">
           <span>Failed to render Swagger UI: ${message}</span>

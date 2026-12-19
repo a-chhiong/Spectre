@@ -1,0 +1,198 @@
+{
+  "name": "spectre",
+  "displayName": "Spectre",
+  "description": "Local-first preview workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
+  "version": "0.0.2",
+  "publisher": "a-chhiong",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/a-chhiong/Spectre.git"
+  },
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "openapi",
+    "swagger",
+    "dbml",
+    "mermaid",
+    "plantuml",
+    "yaml",
+    "json",
+    "preview",
+    "spectre"
+  ],
+  "activationEvents": [
+    "onCommand:spectre.openPreview"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "dbml",
+        "aliases": [
+          "DBML",
+          "dbml"
+        ],
+        "extensions": [
+          ".dbml"
+        ],
+        "configuration": "./language-configuration/dbml.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dbml",
+        "scopeName": "source.dbml",
+        "path": "./syntaxes/dbml.tmLanguage.json"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "spectre.preview.editor",
+        "displayName": "Spectre Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          },
+          {
+            "filenamePattern": "*.yaml"
+          },
+          {
+            "filenamePattern": "*.yml"
+          },
+          {
+            "filenamePattern": "*.json"
+          },
+          {
+            "filenamePattern": "*.dbml"
+          },
+          {
+            "filenamePattern": "*.html"
+          },
+          {
+            "filenamePattern": "*.htm"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "spectre.openPreview",
+        "title": "Spectre: Open Preview",
+        "category": "Spectre",
+        "icon": "$(eye)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "spectre.openPreview",
+          "when": "resourceExtname =~ /^\\.(md|markdown|puml|plantuml|pu|mmd|mermaid|yaml|yml|json|dbml|html|htm)$/",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Spectre",
+      "properties": {
+        "spectre.markdown.tableStyle": {
+          "type": "string",
+          "enum": [
+            "unified",
+            "github",
+            "striped",
+            "bordered",
+            "minimal"
+          ],
+          "default": "unified",
+          "description": "Visual style for Markdown tables in the Spectre preview."
+        },
+        "spectre.mermaid.lightTheme": {
+          "type": "string",
+          "enum": [
+            "vscode",
+            "spectre",
+            "neutral",
+            "default",
+            "base",
+            "forest",
+            "dark"
+          ],
+          "default": "vscode",
+          "description": "Mermaid theme used when the preview is in light mode. 'vscode' derives diagram colors from the active VS Code color theme, matching Markdown Preview Kit."
+        },
+        "spectre.mermaid.darkTheme": {
+          "type": "string",
+          "enum": [
+            "vscode",
+            "spectre",
+            "neutral",
+            "default",
+            "base",
+            "forest",
+            "dark"
+          ],
+          "default": "vscode",
+          "description": "Mermaid theme used when the preview is in dark mode. 'vscode' derives diagram colors from the active VS Code color theme, matching Markdown Preview Kit."
+        },
+        "spectre.mermaid.fit": {
+          "type": "string",
+          "enum": [
+            "fit",
+            "actual",
+            "stretch"
+          ],
+          "default": "actual",
+          "description": "How Mermaid and PlantUML diagrams fit their preview block: actual keeps intrinsic size (shrinking only when wider than the block), fit fills the width, stretch fills width without a max-width cap."
+        },
+        "spectre.appearance.tintColor": {
+          "type": "string",
+          "default": "",
+          "description": "Custom accent tint color as a hex value (for example #14b8a6). Used for links, highlights, focus rings, and tinted surfaces across all viewers. Leave empty to use the default palette (VS Code theme link color in Markdown previews)."
+        },
+        "spectre.workspace.maxFiles": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 5000,
+          "default": 400,
+          "description": "Maximum number of workspace files sent to the Spectre preview for multi-file resolution."
+        },
+        "spectre.workspace.maxFileSizeKb": {
+          "type": "number",
+          "minimum": 64,
+          "maximum": 16384,
+          "default": 1024,
+          "description": "Maximum size of an individual workspace file sent to the Spectre preview."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.host.json && tsc --noEmit -p tsconfig.webview.json",
+    "test": "vitest run",
+    "package": "node build.mjs --package",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

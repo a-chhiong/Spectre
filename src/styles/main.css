@@ -193,6 +193,7 @@ app-root.focus-mode workspace-sidebar {
   .markdown-preview .md-table-frame,
   .markdown-preview .mermaid,
   .markdown-preview .plantuml-svg-container,
+  .markdown-preview .markdown-alert,
   .markdown-preview .alert-callout,
   .markdown-preview .dbdocs-table-container {
     break-inside: avoid;
@@ -268,7 +269,7 @@ app-root.focus-mode workspace-sidebar {
 ──────────────────────────────────────────────────────── */
 .markdown-preview .hljs {
   color: var(--syntax-foreground);
-  background: var(--bg-primary);
+  background: transparent;
 }
 .markdown-preview .hljs-keyword,
 .markdown-preview .hljs-selector-tag,

@@ -365,10 +365,32 @@ export class AppRoot extends LitElement {
       disposers.push(
         commandService.register({
           id: `settings.mermaidFit.${fit}`,
-          title: `Mermaid Fit: ${fit}`,
+          title: `Diagram Fit: ${fit}`,
           category: 'Settings',
-          keywords: 'mermaid diagram fit stretch width',
+          keywords: 'mermaid plantuml diagram fit actual stretch width',
           run: () => settingsService.setMermaidFit(fit)
+        })
+      );
+    }
+    const tintPresets = [
+      { id: 'reset', title: 'Reset Tint Color (Default Teal)', value: '' },
+      { id: 'blue', title: 'Tint Color: Blue', value: '#3b82f6' },
+      { id: 'violet', title: 'Tint Color: Violet', value: '#8b5cf6' },
+      { id: 'green', title: 'Tint Color: Green', value: '#22c55e' },
+      { id: 'amber', title: 'Tint Color: Amber', value: '#f59e0b' },
+      { id: 'rose', title: 'Tint Color: Rose', value: '#f43f5e' }
+    ];
+    for (const tint of tintPresets) {
+      disposers.push(
+        commandService.register({
+          id: `settings.tintColor.${tint.id}`,
+          title: tint.title,
+          category: 'Settings',
+          keywords: 'accent color tint appearance theme reset',
+          run: () => {
+            if (tint.value) settingsService.setTintColor(tint.value);
+            else settingsService.resetTintColor();
+          }
         })
       );
     }

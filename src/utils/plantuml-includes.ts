@@ -269,7 +269,11 @@ export function resolvePlantUmlFencesDetailed(
   files: WorkspaceFile[],
   options: PlantUmlIncludeOptions = {}
 ): PlantUmlFenceResolveResult {
-  const lines = (markdown || '').split('\n');
+  const source = markdown || '';
+  if (!/!(?:include|theme)/i.test(source)) {
+    return { markdown: source, errors: [], includedPaths: [] };
+  }
+  const lines = source.split('\n');
   const output: string[] = [];
   const errors: PlantUmlIncludeError[] = [];
   const includedPaths = new Set<string>();

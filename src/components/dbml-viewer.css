@@ -10,7 +10,7 @@ dbml-viewer {
   flex-direction: row;
   height: 100%;
   width: 100%;
-  background: var(--bg-secondary);
+  background: var(--viewer-canvas);
   font-family: var(--font-sans);
   overflow: hidden;
 }
@@ -27,7 +27,7 @@ dbml-viewer {
   flex: 1;
   overflow-y: auto;
   position: relative;
-  background: var(--bg-secondary);
+  background: var(--viewer-canvas);
   padding: 24px;
 }
 
@@ -37,10 +37,10 @@ dbml-viewer {
   gap: 6px;
   padding: 6px 24px;
   font-size: 0.75rem;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--viewer-border);
   color: var(--text-secondary);
   flex-shrink: 0;
-  background: var(--bg-secondary);
+  background: var(--viewer-canvas);
 }
 
 .dbml-breadcrumb .sep {
@@ -59,7 +59,7 @@ dbml-viewer {
 .render-loader-overlay {
   position: absolute;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: var(--bg-primary);
+  background: var(--viewer-canvas);
   opacity: 0.85;
   display: flex;
   flex-direction: column;
@@ -98,9 +98,9 @@ dbml-viewer {
 /* ========== Phase 1: Collapsible Table Sections ========== */
 .table-section {
   margin-bottom: 1rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-md);
-  background: var(--bg-primary);
+  background: var(--viewer-surface-raised);
   overflow: hidden;
 }
 
@@ -108,7 +108,7 @@ dbml-viewer {
   cursor: pointer;
   font-weight: 600;
   padding: 0.75rem 1rem;
-  background: var(--bg-secondary);
+  background: transparent;
   list-style-position: outside;
   font-size: 0.9rem;
   border-bottom: none;
@@ -117,11 +117,11 @@ dbml-viewer {
 
 /* Show the bottom border under the summary header only when the section is expanded */
 .table-section[open] > summary {
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--viewer-border);
 }
 
 .table-section > summary:hover {
-  background: var(--bg-tertiary);
+  background: var(--viewer-surface);
 }
 
 .table-section-content {
@@ -131,7 +131,7 @@ dbml-viewer {
 /* ========== Phase 1: Copy to Clipboard ========== */
 .copy-btn {
   background: none;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--viewer-border);
   border-radius: 4px;
   padding: 4px 8px;
   cursor: pointer;
@@ -144,7 +144,7 @@ dbml-viewer {
 }
 
 .copy-btn:hover {
-  background: var(--bg-tertiary);
+  background: var(--viewer-surface-strong);
   color: var(--text-primary);
   border-color: var(--accent-color);
 }
@@ -161,8 +161,8 @@ dbml-viewer {
   left: 50%;
   transform: translateX(-50%);
   padding: 12px 24px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  background: var(--viewer-surface-raised);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-md);
   box-shadow: var(--glass-shadow);
   z-index: 10000;
@@ -199,91 +199,6 @@ dbml-viewer {
   overflow: hidden;
 }
 
-/* ========== Doc-mode Mermaid Zoom affordance ========== */
-/* Applied programmatically by enableMermaidInteractiveZoom() */
-.mermaid[data-zoom-enabled] {
-  cursor: grab;
-  overflow: hidden;
-  position: relative;
-  border-radius: var(--border-radius-md);
-  transition: box-shadow 0.2s;
-}
-
-.mermaid[data-zoom-enabled]:hover {
-  box-shadow: 0 0 0 2px var(--border-color);
-}
-
-.mermaid[data-zoom-enabled]:active {
-  cursor: grabbing;
-}
-
-/* Prevent SVG from overflowing its container when transformed */
-.mermaid[data-zoom-enabled] svg {
-  display: block;
-}
-
-/* Zoom hint badge — shown on hover (bottom-left, away from reset button) */
-.mermaid[data-zoom-enabled]::after {
-  content: 'Ctrl+Scroll to zoom · Drag to pan';
-  position: absolute;
-  bottom: 6px;
-  left: 8px;
-  font-size: 0.65rem;
-  color: var(--text-muted, var(--text-secondary));
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 2px 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s;
-  white-space: nowrap;
-}
-
-.mermaid[data-zoom-enabled]:hover::after {
-  opacity: 1;
-}
-
-/* Reset button — injected by enableMermaidInteractiveZoom() */
-.mermaid-zoom-reset-btn {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 0.68rem;
-  font-family: inherit;
-  color: var(--text-secondary);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s, background 0.15s, color 0.15s;
-  z-index: 10;
-  white-space: nowrap;
-  line-height: 1.4;
-}
-
-.mermaid[data-zoom-enabled]:hover .mermaid-zoom-reset-btn {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.mermaid-zoom-reset-btn:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-  border-color: var(--accent-color);
-}
-
-.mermaid-zoom-reset-btn svg {
-  flex-shrink: 0;
-  color: inherit;
-}
-
 /* ── highlight.js syntax mapping ─────────────────────────────────────────── */
 .hljs { color: var(--text-primary); }
 .hljs-keyword, .hljs-built_in, .hljs-literal { color: var(--syntax-keyword); font-weight: 500; }
@@ -305,18 +220,18 @@ dbml-viewer {
 
 /* dbdocs Table Cards styling */
 .dbdocs-table-container {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  background: var(--viewer-surface-raised);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-lg);
   padding: 1.75rem;
   margin-bottom: 2.5rem;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
   transition: transform var(--transition-normal), box-shadow var(--transition-normal), border-color var(--transition-normal);
 }
 
 .dbdocs-table-container:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
   border-color: var(--accent-color);
 }
 
@@ -332,8 +247,8 @@ dbml-viewer {
 
 .dbdocs-note {
   font-size: 0.92rem;
-  color: var(--text-secondary);
-  background: var(--bg-primary);
+  color: var(--text-primary);
+  background: var(--viewer-surface);
   padding: 0.85rem 1.1rem;
   border-left: 4px solid var(--accent-color);
   border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
@@ -377,25 +292,25 @@ dbml-viewer {
   padding: 0.75rem 0.85rem !important;
   text-align: left !important;
   border: none !important;
-  border-bottom: 1px solid var(--border-color) !important;
+  border-bottom: 1px solid var(--viewer-border) !important;
 }
 
 .dbdocs-table th {
-  background: var(--bg-primary) !important;
-  color: var(--text-secondary) !important;
+  background: var(--viewer-table-header-bg) !important;
+  color: var(--text-primary) !important;
   font-weight: 600 !important;
-  border-top: 1px solid var(--border-color) !important;
+  border-top: 1px solid var(--viewer-border) !important;
 }
 
 .dbdocs-table tr:hover td {
-  background: var(--bg-primary);
+  background: var(--viewer-table-hover-bg);
 }
 
 .dbdocs-table code,
 .dbdocs-table-container code {
   font-family: var(--font-mono) !important;
   font-size: 0.82rem !important;
-  background: var(--bg-tertiary) !important;
+  background: var(--viewer-inline-code-bg) !important;
   color: var(--accent-color) !important;
   padding: 0.18rem 0.4rem !important;
   border-radius: var(--border-radius-sm) !important;
@@ -439,40 +354,40 @@ dbml-viewer {
 }
 
 .dbdocs-badge-pk {
-  background: rgba(241, 196, 15, 0.15);
+  background: var(--viewer-tint-yellow);
   color: #d4ac0d;
   border: 1px solid rgba(241, 196, 15, 0.3);
 }
 
 .dbdocs-badge-fk {
-  background: rgba(52, 152, 219, 0.15);
+  background: var(--viewer-tint-blue);
   color: #2980b9;
   border: 1px solid rgba(52, 152, 219, 0.3);
 }
 
 .dbdocs-badge-notnull {
-  background: rgba(231, 76, 60, 0.1);
+  background: var(--viewer-tint-red);
   color: #e74c3c;
 }
 
 .dbdocs-badge-unique {
-  background: rgba(155, 89, 182, 0.1);
+  background: var(--viewer-tint-purple);
   color: #9b59b6;
 }
 
 .dbdocs-badge-increment {
-  background: rgba(46, 204, 113, 0.1);
+  background: var(--viewer-tint-green);
   color: #27ae60;
 }
 
 .dbdocs-badge-default {
-  background: var(--bg-tertiary);
+  background: var(--viewer-surface-strong);
   color: var(--text-secondary);
 }
 
 /* Enum type badge */
 .dbdocs-badge-enum {
-  background: rgba(6, 182, 212, 0.12);
+  background: var(--viewer-tint-cyan);
   color: #0891b2;
   border: 1px solid rgba(6, 182, 212, 0.3);
 }
@@ -498,8 +413,8 @@ dbml-viewer {
 }
 
 .dbml-project-note {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  background: var(--viewer-surface);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-md);
   padding: 1rem 1.25rem;
   margin-top: 0.75rem;
@@ -571,7 +486,7 @@ dbml-viewer {
 }
 
 .dbdocs-meta-value {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -625,8 +540,8 @@ dbml-viewer {
 
 /* ========== ToC Styling ========== */
 .toc-container {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  background: var(--viewer-surface);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-md);
   padding: 1rem 1.25rem;
 }
@@ -659,15 +574,15 @@ dbml-viewer {
   font-weight: 500;
   font-size: 0.88rem;
   padding: 4px 10px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
+  background: var(--viewer-canvas);
+  border: 1px solid var(--viewer-border);
   border-radius: 999px;
   transition: all 0.15s;
 }
 
 .toc-item a:hover {
   border-color: var(--accent-color);
-  background: rgba(var(--accent-color-rgb, 59, 130, 246), 0.08);
+  background: var(--viewer-tint-accent);
 }
 
 .toc-count {
@@ -692,8 +607,8 @@ dbml-viewer {
 .dbdocs-column-note {
   margin: 0;
   padding: 10px 16px 12px 32px;
-  border-left: 3px solid var(--border-color);
-  background: var(--bg-tertiary);
+  border-left: 3px solid var(--viewer-border);
+  background: var(--viewer-surface-strong);
   color: var(--text-secondary);
   font-size: 0.88rem;
   line-height: 1.6;
@@ -773,9 +688,9 @@ dbml-viewer {
 /* HTML Dialog Modal */
 .dbdocs-modal {
   padding: 0;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--viewer-border);
   border-radius: var(--border-radius-lg);
-  background: var(--bg-primary);
+  background: var(--viewer-surface-raised);
   color: var(--text-primary);
   max-width: 500px;
   width: 90%;
@@ -795,8 +710,8 @@ dbml-viewer {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--viewer-border);
+  background: var(--viewer-surface);
 }
 
 .dbdocs-modal-header h4 {
@@ -871,15 +786,15 @@ dbml-viewer {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--accent-color);
-  background: var(--bg-tertiary);
+  background: var(--viewer-surface-strong);
   padding: 2px 8px;
   border-radius: 12px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--viewer-border);
   transition: background 0.15s;
 }
 
 .dbdocs-read-more-pill:hover {
-  background: rgba(var(--accent-color-rgb, 59, 130, 246), 0.08);
+  background: var(--viewer-tint-accent);
 }
 
 .dbdocs-read-more-pill::after {

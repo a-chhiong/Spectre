@@ -1,4 +1,4 @@
-import { Marked, type Token, type Tokens } from 'marked';
+import { Marked, Renderer, type Token, type Tokens } from 'marked';
 import markedFootnote from 'marked-footnote';
 import emojiMap from 'markdown-it-emoji/lib/data/full.mjs';
 import { replaceTocMarker, slugifyHeading, stripInlineMarkdown } from './markdown-toc';
@@ -18,8 +18,12 @@ export const MARKDOWN_ADD_ATTR = [
   'data-footnote-ref',
   'data-footnote-backref',
   'data-footnotes',
+  'data-diagram-kind',
+  'data-source',
+  'data-table-style',
   'aria-describedby',
   'aria-label',
+  'aria-hidden',
   'id',
   'class',
   'tabindex',
@@ -28,27 +32,27 @@ export const MARKDOWN_ADD_ATTR = [
   'type'
 ];
 
+const ALERT_ICONS = {
+  note: 'M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z',
+  tip: 'M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z',
+  important:
+    'M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+  warning:
+    'M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+  caution:
+    'M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z',
+} as const;
+
+function renderAlertIcon(type: keyof typeof ALERT_ICONS): string {
+  return `<svg class="markdown-alert-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${ALERT_ICONS[type]}"></path></svg>`;
+}
+
 export const ALERT_META = {
-  note: {
-    label: 'Note',
-    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><line x1="8" y1="7.2" x2="8" y2="11.2"/><circle cx="8" cy="4.9" r="0.6" fill="currentColor" stroke="none"/></svg>`
-  },
-  tip: {
-    label: 'Tip',
-    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.75 11.5h4.5M6.5 13.5h3M8 2a4.25 4.25 0 0 0-2.45 7.72c.48.35.75.87.75 1.44v.34h3.4v-.34c0-.57.27-1.09.75-1.44A4.25 4.25 0 0 0 8 2Z"/></svg>`
-  },
-  important: {
-    label: 'Important',
-    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.25A1.25 1.25 0 0 1 3.75 2h8.5a1.25 1.25 0 0 1 1.25 1.25v7.5A1.25 1.25 0 0 1 12.25 12H6.5l-2.75 2.25V12h-.01A1.25 1.25 0 0 1 2.5 10.75v-7.5Z"/><line x1="8" y1="4.7" x2="8" y2="8.1"/><circle cx="8" cy="10" r="0.6" fill="currentColor" stroke="none"/></svg>`
-  },
-  warning: {
-    label: 'Warning',
-    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.15 2.55a1 1 0 0 1 1.7 0l5.4 9.35A1 1 0 0 1 13.4 13.4H2.6a1 1 0 0 1-.85-1.5l5.4-9.35Z"/><line x1="8" y1="6" x2="8" y2="9.1"/><circle cx="8" cy="11.1" r="0.6" fill="currentColor" stroke="none"/></svg>`
-  },
-  caution: {
-    label: 'Caution',
-    icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5.4 2 10.6 2 14 5.4 14 10.6 10.6 14 5.4 14 2 10.6 2 5.4"/><line x1="8" y1="5" x2="8" y2="8.7"/><circle cx="8" cy="10.9" r="0.6" fill="currentColor" stroke="none"/></svg>`
-  }
+  note: { label: 'Note', icon: renderAlertIcon('note') },
+  tip: { label: 'Tip', icon: renderAlertIcon('tip') },
+  important: { label: 'Important', icon: renderAlertIcon('important') },
+  warning: { label: 'Warning', icon: renderAlertIcon('warning') },
+  caution: { label: 'Caution', icon: renderAlertIcon('caution') }
 } as const;
 
 function escapeAttr(value: string): string {
@@ -113,8 +117,20 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
 
   processor.use(markedFootnote());
 
+  const defaultRenderer = new Renderer();
   const usedHeadingSlugs = new Map<string, number>();
   const renderer = {
+    code(this: unknown, code: string, infostring: string | undefined, escaped: boolean) {
+      const lang = (infostring || '').trim().split(/\s+/)[0].toLowerCase();
+      const encodedSource = escapeAttr(encodeURIComponent(code));
+      if (lang === 'mermaid') {
+        return `<div class="mermaid" data-diagram-kind="mermaid" data-source="${encodedSource}">Rendering Mermaid\u2026</div>\n`;
+      }
+      if (lang === 'plantuml' || lang === 'puml') {
+        return `<div class="plantuml-svg-container plantuml puml" data-diagram-kind="plantuml" data-source="${encodedSource}">Rendering PlantUML\u2026</div>\n`;
+      }
+      return defaultRenderer.code(code, infostring, escaped);
+    },
     heading(this: unknown, content: string, level: number, raw?: string) {
       const plain = stripInlineMarkdown(raw && typeof raw === 'string' ? raw : stripTags(content));
       const base = slugifyHeading(plain);
@@ -150,7 +166,11 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
         const meta = ALERT_META[kind];
         const firstPara = match[2].trim() ? `<p>${match[2].trim()}</p>` : '';
         const body = `${firstPara}${match[3] || ''}`;
-        return `<div class="alert-callout alert-${kind}"><div class="alert-title">${meta.icon}<span>${meta.label}</span></div><div class="alert-body">${body}</div></div>\n`;
+        return (
+          `<div class="markdown-alert markdown-alert-${kind}">\n` +
+          `<p class="markdown-alert-title">${meta.icon}<span>${meta.label}</span></p>\n` +
+          `${body}</div>\n`
+        );
       }
       return `<blockquote>\n${quote}</blockquote>\n`;
     },
@@ -161,8 +181,17 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
       }
       return `<li>${text}</li>\n`;
     },
+    list(this: unknown, body: string, ordered: boolean, start: number | ''): string {
+      const cls = body.includes('class="task-list-item"') ? ' class="task-list-container"' : '';
+      if (ordered) {
+        const startAttr =
+          typeof start === 'number' && start !== 1 ? ` start="${start}"` : '';
+        return `<ol${cls}${startAttr}>\n${body}</ol>\n`;
+      }
+      return `<ul${cls}>\n${body}</ul>\n`;
+    },
     checkbox(checked: boolean): string {
-      return `<input class="task-list-item-checkbox" type="checkbox" ${checked ? 'checked="" ' : ''}disabled="">`;
+      return `<input class="task-list-item-checkbox" type="checkbox" ${checked ? 'checked="checked" ' : ''}disabled="">`;
     },
     table(this: unknown, header: string, body: string): string {
       const columnCount = (header.match(/<th\b/g) || []).length;

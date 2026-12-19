@@ -210,7 +210,9 @@ export class DiagramViewer extends LitElement {
           this.loading = false;
         });
       } else {
-        const errorEl = paper ? paper.querySelector('.puml-error, .mermaid-error') : null;
+        const errorEl = paper
+          ? paper.querySelector('.diagram-error-card, .puml-error, .mermaid-error')
+          : null;
         if (errorEl) {
           this.errorMessage = errorEl.textContent || 'Failed to render diagram.';
         } else {

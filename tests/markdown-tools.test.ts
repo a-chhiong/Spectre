@@ -95,6 +95,19 @@ describe('markdown TOC / renderer extras', () => {
     expect(html).toContain('task-list-item-checkbox');
     expect(html).toContain('md-table-frame');
   });
+
+  it('renders MPK-compatible alerts, task lists and encoded diagram placeholders', () => {
+    const md = `> [!NOTE]\n> Alert body\n\n- [x] Done\n\n\`\`\`mermaid\ngraph TD\n  A --> B\n\`\`\`\n\n\`\`\`plantuml\n@startuml\nAlice -> Bob : Hi\n@enduml\n\`\`\`\n`;
+    const html = renderMarkdownToHtml(md);
+    expect(html).toContain('class="markdown-alert markdown-alert-note"');
+    expect(html).toContain('class="markdown-alert-title"');
+    expect(html).toContain('markdown-alert-icon');
+    expect(html).toContain('class="task-list-container"');
+    expect(html).toContain('data-diagram-kind="mermaid"');
+    expect(html).toContain('data-source="graph%20TD');
+    expect(html).toContain('data-diagram-kind="plantuml"');
+    expect(html).not.toContain('language-mermaid');
+  });
 });
 
 describe('formatDocument', () => {

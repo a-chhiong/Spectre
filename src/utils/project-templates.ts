@@ -60,8 +60,16 @@ export function buildTemplateFiles(key: string, template: ProjectTemplateId, pro
       file(key, 'openapi/openapi.yaml', openapi),
       file(key, 'openapi/paths/users.yaml', USER_PATH_YAML),
       file(key, 'openapi/components/schemas/user.yaml', USER_SCHEMA_YAML),
-      file(key, 'markdown/description.md', `# ${projectName}\n\nOverview of the API, goals, and consumers.\n`),
-      file(key, 'markdown/guide.md', DEFAULT_MD),
+      file(
+        key,
+        'markdown/description.md',
+        (DEFAULT_MD as string).replace('# Spectre API', `# ${projectName}`)
+      ),
+      file(
+        key,
+        'markdown/guide.md',
+        `# ${projectName} — Writing Guide\n\nThis project keeps API documentation close to the specification it describes.\n\n## Files\n\n- \`openapi/openapi.yaml\` is the root OpenAPI document.\n- \`openapi/paths/users.yaml\` contains the \`/users\` operation.\n- \`openapi/components/schemas/user.yaml\` defines the reusable \`User\` schema.\n- \`markdown/description.md\` is embedded into \`info.description\` via \`$ref\`.\n\n## Tips\n\n- Edit the YAML files to see the Swagger preview refresh automatically.\n- Use Ctrl/Cmd+Click on a \`$ref\` path to jump to its source file.\n- Export the preview as Offline or CDN-hosted HTML from the toolbar.\n`
+      ),
       file(
         key,
         'mermaid/architecture.mmd',
