@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.0.3](https://img.shields.io/badge/version-v0.0.3-emerald.svg)](./package.json)
+[![Version: v0.0.4](https://img.shields.io/badge/version-v0.0.4-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -309,7 +309,7 @@ This repository uses three GitHub Actions workflows:
 - **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `./dist`.
 - **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
 
-To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v0.0.3` or run the **Release** workflow manually.
+To cut a release, bump the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (and `src-tauri/Cargo.lock`), then push a matching tag such as `v0.0.4` or run the **Release** workflow manually.
 
 ```mermaid
 flowchart LR
