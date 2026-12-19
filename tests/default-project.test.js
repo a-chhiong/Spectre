@@ -9,6 +9,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 function listFiles(dir, root = dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    // DBML editor extensions create companion layout sidecars next to .dbml files.
+    if (entry.isFile() && entry.name.endsWith('.dbdiagram')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...listFiles(full, root));
