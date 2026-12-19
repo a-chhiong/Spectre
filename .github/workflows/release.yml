@@ -66,9 +66,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
-            echo "Release ${{ steps.meta.outputs.tag }} already exists; aborting to avoid overwrite." >&2
-            exit 1
+          tag="${{ steps.meta.outputs.tag }}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            is_draft=$(gh release view "${tag}" --json isDraft -q .isDraft)
+            if [[ "${is_draft}" == "true" ]]; then
+              echo "Draft release ${tag} from a previous run exists; deleting it so it can be recreated."
+              gh release delete "${tag}" --yes
+            else
+              echo "Release ${tag} already exists; aborting to avoid overwrite." >&2
+              exit 1
+            fi
           fi
 
       - name: Install dependencies
