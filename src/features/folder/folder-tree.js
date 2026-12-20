@@ -1,7 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { projectManager } from '../../services/project-manager';
 import { renderEntryIcon } from '../../utils/file-icons';
-import './folder-header';
 
 function getStarterContent(filename) {
   const lower = filename.toLowerCase();
@@ -45,9 +44,8 @@ export class FolderTree extends LitElement {
     files: { type: Array },
     activeFile: { type: Object },
     collapsedPaths: { type: Object },
-    projects: { type: Array },
-    currentKey: { type: String },
-    locked: { type: Boolean }
+    locked: { type: Boolean },
+    dirtyPaths: { type: Array }
   };
 
   static styles = css`
@@ -56,21 +54,19 @@ export class FolderTree extends LitElement {
       flex-direction: column;
       height: 100%;
       width: 100%;
-      background-color: var(--bg-secondary);
+      min-width: 0;
+      background-color: var(--bg-chrome, #f7f8fa);
       user-select: none;
+      font-family: var(--font-sans);
     }
 
-    /* Scrollable tree area */
     .tree-content {
       flex: 1;
       overflow-y: auto;
-      padding: 8px 0;
-      /* Hide scrollbar for Firefox and IE/Edge */
+      padding: 7px 6px 12px;
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
-
-    /* Hide scrollbar for Chrome, Safari and Opera */
     .tree-content::-webkit-scrollbar,
     .tree-content *::-webkit-scrollbar {
       display: none;
@@ -84,38 +80,56 @@ export class FolderTree extends LitElement {
     .row {
       display: flex;
       align-items: center;
-      padding: 4px 8px 4px 0;
+      gap: 5px;
+      width: 100%;
+      height: 27px;
+      flex: 0 0 27px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2, #5b6471);
+      font-size: 12px;
+      font-family: var(--font-sans);
+      text-align: left;
+      position: relative;
+      white-space: nowrap;
       cursor: pointer;
-      font-size: 0.82rem;
-      color: var(--text-primary);
-      transition: background-color var(--transition-normal);
+      box-sizing: border-box;
+      transition: background-color 0.12s ease, color 0.12s ease;
     }
 
     .row:hover {
-      background-color: var(--bg-tertiary);
+      background-color: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
 
-    @media (max-width: 1023px) {
-      .row {
-        padding: 8px 10px 8px 0;
-        min-height: 36px;
-        font-size: 0.9rem;
-      }
+    .row.folder-row {
+      font-weight: 550;
     }
 
     .row.active {
-      color: var(--accent-color);
-      background-color: var(--bg-primary);
-      border-left: 2px solid var(--accent-color);
+      background-color: var(--accent-soft, rgba(14, 165, 180, 0.1));
+      color: var(--text, #1c2026);
+      font-weight: 600;
+    }
+    .row.active::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      top: 5px;
+      bottom: 5px;
+      width: 2px;
+      border-radius: 0 2px 2px 0;
+      background: var(--accent, #0ea5b4);
     }
 
     .row-actions {
       display: none;
       align-items: center;
-      gap: 4px;
-      margin-left: auto;
+      gap: 2px;
+      margin-left: 4px;
+      flex: 0 0 auto;
     }
-
     .row:hover .row-actions {
       display: flex;
     }
@@ -123,55 +137,105 @@ export class FolderTree extends LitElement {
     .row-btn {
       background: none;
       border: none;
-      color: var(--text-secondary);
+      color: var(--text-3, #8a93a0);
       cursor: pointer;
       padding: 2px;
-      border-radius: var(--border-radius-sm);
+      border-radius: 4px;
       display: flex;
       align-items: center;
     }
-
     .row-btn:hover {
-      color: var(--text-primary);
-      background-color: var(--bg-secondary);
+      color: var(--text, #1c2026);
+      background-color: var(--bg-hover, #ebeef2);
     }
-
-    .label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .indent {
-      width: 16px;
-      flex-shrink: 0;
-    }
-
-    svg {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
+    .row-btn svg {
+      width: 13px;
+      height: 13px;
     }
 
     .arrow-icon {
-      color: var(--text-secondary);
-      transition: transform var(--transition-normal);
+      width: 12px;
+      height: 12px;
+      flex: 0 0 12px;
+      color: var(--text-3, #8a93a0);
+      transition: transform 0.12s ease;
     }
-
     .arrow-icon.open {
       transform: rotate(90deg);
     }
+    .file-spacer {
+      width: 12px;
+      flex: 0 0 12px;
+    }
 
-    .file-icon {
+    .entry-icon {
+      display: flex;
+      align-items: center;
+      flex: 0 0 16px;
+    }
+    .entry-icon .file-icon,
+    .entry-icon svg {
       width: 16px;
       height: 16px;
       flex-shrink: 0;
       display: block;
     }
 
+    .label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dirty-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--amber, #f59e0b);
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+
+    .empty-tree {
+      padding: 16px 10px;
+      font-size: 11.5px;
+      color: var(--text-3, #8a93a0);
+      text-align: center;
+      line-height: 1.55;
+    }
+
+    @media (max-width: 720px) {
+      .tree-content {
+        padding: 8px 8px 14px;
+      }
+      .row {
+        height: 38px;
+        flex-basis: 38px;
+        border-radius: 8px;
+        font-size: 13px;
+        gap: 6px;
+      }
+      .row.active::before {
+        left: -8px;
+        top: 8px;
+        bottom: 8px;
+      }
+      .entry-icon .file-icon,
+      .entry-icon svg {
+        width: 18px;
+        height: 18px;
+      }
+      .arrow-icon {
+        width: 14px;
+        height: 14px;
+        flex-basis: 14px;
+      }
+    }
   `;
 
   constructor() {
@@ -179,39 +243,32 @@ export class FolderTree extends LitElement {
     this.files = [];
     this.activeFile = null;
     this.collapsedPaths = new Set();
-    this.projects = [];
-    this.currentKey = '';
     this.locked = true;
+    this.dirtyPaths = [];
     this.subs = [];
   }
 
   connectedCallback() {
     super.connectedCallback();
-    this.subs.push(projectManager.files$.subscribe(f => {
+    this.subs.push(projectManager.files$.subscribe((f) => {
       this.files = f;
       if (projectManager.collapseTreeNextSwitch) {
-        const dirs = f.filter(file => file.type === 'dir').map(file => file.path);
+        const dirs = f.filter((file) => file.type === 'dir').map((file) => file.path);
         this.collapsedPaths = new Set(dirs);
         projectManager.collapseTreeNextSwitch = false;
       }
     }));
-    this.subs.push(projectManager.activeFile$.subscribe(af => this.activeFile = af));
-    this.subs.push(projectManager.projects$.subscribe(p => this.projects = p));
-    this.subs.push(projectManager.currentProjectKey$.subscribe(key => {
-      if (this.currentKey && this.currentKey !== key) {
-        this.collapsedPaths = new Set();
-      }
-      this.currentKey = key;
-    }));
-    this.subs.push(projectManager.locked$.subscribe(l => this.locked = l));
+    this.subs.push(projectManager.activeFile$.subscribe((af) => (this.activeFile = af)));
+    this.subs.push(projectManager.locked$.subscribe((l) => (this.locked = l)));
+    this.subs.push(projectManager.dirtyPaths$.subscribe((p) => (this.dirtyPaths = p)));
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.subs.forEach(s => s.unsubscribe());
+    this.subs.forEach((s) => s.unsubscribe());
+    this.subs = [];
   }
 
-  // Promise Event Bridge to use global portal dialog instance safely 
   _requestDialog(options) {
     return new Promise((resolve) => {
       const event = new CustomEvent('show-global-dialog', {
@@ -238,24 +295,18 @@ export class FolderTree extends LitElement {
     this.dispatchEvent(new CustomEvent('file-picked', { bubbles: true, composed: true }));
   }
 
-  selectProject(key) {
-    projectManager.switchProject(key);
-    this.projMenuOpen = false;
-  }
-
-  // Async Create File Operations
   async promptCreateFile(parentPath = '') {
     const filename = await this._requestDialog({
       title: 'Create New File',
       message: 'Enter filename (e.g. schema.yaml, data.json, page.html, model.dbml, readme.md, flow.mmd, or diagram.puml):',
       type: 'prompt'
     });
-    
+
     if (!filename) return;
 
     const fullPath = parentPath ? `${parentPath}/${filename}` : filename;
-    
-    if (this.files.some(f => f.path === fullPath)) {
+
+    if (this.files.some((f) => f.path === fullPath)) {
       await this._requestDialog({
         title: 'Duplicate Target',
         message: 'A file with this name already exists.',
@@ -267,19 +318,18 @@ export class FolderTree extends LitElement {
     projectManager.createFile(fullPath, 'file', getStarterContent(filename));
   }
 
-  // Async Create Folder Operations
   async promptCreateFolder(parentPath = '') {
     const foldername = await this._requestDialog({
       title: 'Create New Folder',
       message: 'Enter folder name:',
       type: 'prompt'
     });
-    
+
     if (!foldername) return;
 
     const fullPath = parentPath ? `${parentPath}/${foldername}` : foldername;
-    
-    if (this.files.some(f => f.path === fullPath)) {
+
+    if (this.files.some((f) => f.path === fullPath)) {
       await this._requestDialog({
         title: 'Duplicate Target',
         message: 'A folder with this name already exists.',
@@ -291,7 +341,6 @@ export class FolderTree extends LitElement {
     projectManager.createFile(fullPath, 'dir', '');
   }
 
-  // Async Delete Operation
   async handleDeleteNode(e, path, type) {
     e.stopPropagation();
     const isTauri = projectManager.isTauri;
@@ -306,7 +355,7 @@ export class FolderTree extends LitElement {
       : (isDir
         ? `Delete folder "${path}" and all its contents?`
         : `Delete file "${path}"?`);
-    
+
     const confirmed = await this._requestDialog({
       title,
       message: promptMsg,
@@ -318,7 +367,6 @@ export class FolderTree extends LitElement {
     }
   }
 
-  // Async Rename Operation
   async handleRenameNode(e, path, type) {
     e.stopPropagation();
     const segments = path.split('/');
@@ -336,7 +384,7 @@ export class FolderTree extends LitElement {
 
     const newPath = parent ? `${parent}/${newName}` : newName;
 
-    if (this.files.some(f => f.path === newPath)) {
+    if (this.files.some((f) => f.path === newPath)) {
       await this._requestDialog({
         title: 'Resource Collision',
         message: 'A file or folder with that name already exists.',
@@ -347,20 +395,17 @@ export class FolderTree extends LitElement {
 
     projectManager.renameFile(path, newPath, type);
   }
-  
-  /**
-   * Helper to build visual tree hierarchy from flat list
-   */
+
   buildTree(files) {
     const root = { name: '', type: 'dir', children: {}, path: '' };
-    
-    files.forEach(file => {
+
+    files.forEach((file) => {
       const parts = file.path.split('/');
       let current = root;
       parts.forEach((part, index) => {
         const isLast = index === parts.length - 1;
         const currentPath = parts.slice(0, index + 1).join('/');
-        
+
         if (isLast) {
           current.children[part] = {
             name: part,
@@ -390,7 +435,6 @@ export class FolderTree extends LitElement {
     const sortedKeys = Object.keys(node.children).sort((a, b) => {
       const nodeA = node.children[a];
       const nodeB = node.children[b];
-      // Directories first, then files
       if (nodeA.type === 'dir' && nodeB.type !== 'dir') return -1;
       if (nodeA.type !== 'dir' && nodeB.type === 'dir') return 1;
       return a.localeCompare(b);
@@ -398,8 +442,8 @@ export class FolderTree extends LitElement {
 
     return html`
       ${!isRoot ? this.renderRow(node, depth) : ''}
-      ${(isRoot || (node.type === 'dir' && !this.collapsedPaths.has(node.path))) 
-        ? sortedKeys.map(key => this.renderNode(node.children[key], depth + 1)) 
+      ${(isRoot || (node.type === 'dir' && !this.collapsedPaths.has(node.path)))
+        ? sortedKeys.map((key) => this.renderNode(node.children[key], depth + 1))
         : ''}
     `;
   }
@@ -407,33 +451,37 @@ export class FolderTree extends LitElement {
   renderRow(node, depth) {
     const isDir = node.type === 'dir';
     const isCollapsed = this.collapsedPaths.has(node.path);
-    const indentStyles = Array.from({ length: depth - 1 }).map(() => html`<div class="indent"></div>`);
     const isActive = this.activeFile && this.activeFile.path === node.path;
+    const isDirty = !isDir && this.dirtyPaths.includes(node.path);
+    const level = Math.max(0, depth - 1);
+    const paddingLeft = isDir ? 3 + level * 12 : 20 + level * 12;
 
     return html`
-      <div 
-        class="row ${isActive ? 'active' : ''}"
-        style="padding-left: ${Math.max(4, (depth - 1) * 16)}px;"
+      <div
+        class="row ${isDir ? 'folder-row' : 'file-row'} ${isActive ? 'active' : ''}"
+        style="padding-left: ${paddingLeft}px; padding-right: 6px;"
+        role="treeitem"
+        aria-level=${depth}
+        aria-expanded=${isDir ? String(!isCollapsed) : undefined}
         @click=${() => isDir ? this.toggleFolder(node.path) : this.handleFileClick(node.path)}
       >
-        <!-- Collapsible Arrow for directories -->
-        ${isDir 
+        ${isDir
           ? html`
-              <svg class="arrow-icon ${!isCollapsed ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="arrow-icon ${!isCollapsed ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
-            ` 
-          : html`<div class="indent" style="width: 16px;"></div>`
+            `
+          : html`<span class="file-spacer"></span>`
         }
 
-        <!-- Folder/File Icon -->
-        <span style="display: flex; align-items: center; margin-right: 8px;">
+        <span class="entry-icon">
           ${renderEntryIcon(node.name, isDir, !isCollapsed)}
         </span>
 
         <span class="label" title=${node.path}>${node.name}</span>
 
-        <!-- Panel Hover actions (hidden when locked) -->
+        ${isDirty ? html`<span class="dirty-dot" title="Unsaved changes"></span>` : ''}
+
         <div class="row-actions">
           ${!this.locked && isDir
             ? html`
@@ -464,20 +512,11 @@ export class FolderTree extends LitElement {
 
   render() {
     const tree = this.buildTree(this.files);
-
     return html`
-      <folder-header
-        .projects=${this.projects}
-        .currentKey=${this.currentKey}
-        .locked=${this.locked}
-        @project-select=${(e) => this.selectProject(e.detail.key)}
-        @lock-toggle=${() => projectManager.toggleLock()}
-        @create-file=${() => this.promptCreateFile('')}
-        @create-folder=${() => this.promptCreateFolder('')}
-      ></folder-header>
-      
-      <div class="tree-content">
-        ${this.renderNode(tree)}
+      <div class="tree-content" role="tree" aria-label="Workspace files">
+        ${this.files.length === 0
+          ? html`<div class="empty-tree">No files yet.</div>`
+          : this.renderNode(tree)}
       </div>
     `;
   }

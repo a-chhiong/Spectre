@@ -2,22 +2,25 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
 import { settingsService } from '../services/settings';
-import { getSnippetsForPath } from '../utils/snippets';
+import { getSnippetsForPath, type SnippetDefinition } from '../utils/snippets';
 import { isMarkdownPath } from '../utils/path-utils';
 import { readFileAsDataUrl } from '../utils/clipboard';
 import { showToast } from '../utils/toast';
+import { shellIcon } from '../utils/shell-icons';
 import type { WorkspaceFile } from '../types/workspace';
 
 export class FormatToolbar extends LitElement {
   static properties = {
     activeFile: { type: Object },
     locked: { type: Boolean },
-    hybrid: { type: Boolean }
+    hybrid: { type: Boolean },
+    mode: { type: String }
   };
 
-  activeFile: WorkspaceFile | null = null;
-  locked = true;
-  hybrid = false;
+  declare activeFile: WorkspaceFile | null;
+  declare locked: boolean;
+  declare hybrid: boolean;
+  declare mode: 'palette' | 'pinned';
   private subs: Subscription[] = [];
   private _insertImageHandler?: () => void;
 
@@ -25,97 +28,207 @@ export class FormatToolbar extends LitElement {
     :host {
       display: block;
       flex-shrink: 0;
+      font-family: var(--font-sans);
+      color: var(--text, #1c2026);
+    }
+    .palette-body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .fp-row {
+      display: flex;
+      align-items: center;
+      gap: 1px;
+      min-width: 0;
+      flex-wrap: wrap;
+      row-gap: 2px;
     }
     .bar {
       display: flex;
-      align-items: center;
-      gap: 3px;
-      height: 30px;
-      padding: 0 8px;
-      background: var(--bg-secondary);
-      border-bottom: 1px solid var(--border-color);
-      overflow-x: auto;
-      overflow-y: hidden;
-      scrollbar-width: none;
+      align-items: flex-start;
+      gap: 1px;
+      min-height: 33px;
+      padding: 4px 6px;
+      background: var(--bg-chrome, #f7f8fa);
+      border-bottom: 1px solid var(--border, #e3e6ea);
       box-sizing: border-box;
-      font-family: var(--font-sans);
     }
-    .bar::-webkit-scrollbar {
-      display: none;
+    .bar > .fp-row {
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      overflow: visible;
+      row-gap: 2px;
     }
-    .group {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      flex-shrink: 0;
+    .bar > .fp-sep {
+      height: 24px;
+      margin: 0 3px;
     }
-    .sep {
-      width: 1px;
-      height: 16px;
-      background: var(--border-color);
-      margin: 0 4px;
-      flex-shrink: 0;
-    }
-    button {
+    .fp-btn {
+      height: 26px;
+      min-width: 26px;
+      flex: 0 0 auto;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 6px;
       background: transparent;
-      border: 1px solid transparent;
-      color: var(--text-secondary);
-      height: 22px;
-      min-width: 22px;
-      padding: 0 5px;
-      border-radius: 4px;
-      cursor: pointer;
+      color: var(--text-2, #5b6471);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 550;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.72rem;
-      font-weight: 600;
-      font-family: var(--font-sans);
-      line-height: 1;
+      gap: 4px;
       white-space: nowrap;
-      transition: background 0.12s, color 0.12s, border-color 0.12s;
+      cursor: pointer;
+      transition: background 0.1s ease, color 0.1s ease;
+      box-sizing: border-box;
     }
-    button:hover {
-      background: var(--bg-tertiary);
-      color: var(--text-primary);
-      border-color: var(--border-color);
+    .bar .fp-btn {
+      height: 23px;
+      min-width: 23px;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-size: 11px;
     }
-    button.active {
-      color: var(--accent-color);
-      border-color: var(--accent-color);
-      background: var(--bg-tertiary);
+    .fp-btn:hover {
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
-    button svg {
+    .fp-btn:focus-visible,
+    .fp-select:focus-visible {
+      outline: 2px solid var(--accent, #0ea5b4);
+      outline-offset: 1px;
+    }
+    .fp-btn.is-on,
+    .fp-btn[aria-pressed='true'] {
+      background: var(--accent-soft, rgba(14, 165, 180, 0.1));
+      color: var(--accent-fg, #087f8c);
+    }
+    .fp-btn .ic {
+      width: 14px;
+      height: 14px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .bar .fp-btn .ic {
       width: 13px;
       height: 13px;
     }
-    select {
-      height: 22px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      border-radius: 4px;
-      font-size: 0.68rem;
+    .fp-btn b {
+      font-weight: 750;
+      font-size: 12.5px;
+    }
+    .fp-btn i {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 13px;
+    }
+    .fp-btn s {
+      font-size: 12px;
+    }
+    .code-glyph {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    .fp-select {
+      height: 26px;
+      max-width: 92px;
+      padding: 0 5px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2, #5b6471);
       font-family: var(--font-sans);
-      padding: 0 4px;
+      font-size: 11.5px;
+      font-weight: 550;
       cursor: pointer;
-      max-width: 110px;
       outline: none;
+      box-sizing: border-box;
     }
-    select:focus {
-      border-color: var(--accent-color);
+    .bar .fp-select {
+      height: 23px;
+      font-size: 11px;
     }
-    .spacer {
-      flex: 1;
+    .fp-select:hover {
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
-    .hint {
-      font-size: 0.64rem;
-      color: var(--text-secondary);
+    .fp-sep {
+      width: 1px;
+      height: 15px;
+      background: var(--border, #e3e6ea);
+      margin: 0 4px;
+      flex: 0 0 auto;
+    }
+    .fp-spacer {
+      flex: 1 1 auto;
+      min-width: 4px;
+    }
+    .fp-hint {
+      padding: 0 5px;
+      font-size: 9.5px;
+      color: var(--text-3, #8a93a0);
       white-space: nowrap;
-      opacity: 0.75;
-      padding-right: 2px;
+    }
+    @media (max-width: 720px) {
+      .fp-btn {
+        min-width: 32px;
+        height: 32px;
+        padding: 0 8px;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+      .fp-btn .ic {
+        width: 15px;
+        height: 15px;
+      }
+      .fp-select {
+        height: 32px;
+        font-size: 12px;
+      }
+      .bar {
+        min-height: 42px;
+        padding: 5px 6px;
+        align-items: center;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .bar::-webkit-scrollbar {
+        display: none;
+      }
+      .bar > .fp-row {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        overflow: visible;
+      }
+      .bar .fp-btn {
+        min-width: 30px;
+        height: 30px;
+        padding: 0 7px;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+      .bar .fp-select {
+        height: 30px;
+        font-size: 12px;
+      }
     }
   `;
+
+  constructor() {
+    super();
+    this.activeFile = null;
+    this.locked = true;
+    this.hybrid = false;
+    this.mode = 'palette';
+  }
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -193,90 +306,145 @@ export class FormatToolbar extends LitElement {
     select.value = '';
   }
 
-  private icon(path: string): TemplateResult {
-    return html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"></path></svg>`;
+  private emitFormatEvent(name: string): void {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
   }
 
-  render() {
+  private renderMarkdownGroup1(): TemplateResult {
+    return html`
+      <select class="fp-select" title="Heading level" aria-label="Heading level" @change=${this.handleHeadingSelect}>
+        <option value="">Heading</option>
+        <option value="heading1">Heading 1</option>
+        <option value="heading2">Heading 2</option>
+        <option value="heading3">Heading 3</option>
+        <option value="paragraph">Paragraph</option>
+      </select>
+      <span class="fp-sep"></span>
+      <button class="fp-btn" title="Bold (Ctrl/Cmd+B)" aria-label="Bold" @click=${() => this.run('bold')}><b>B</b></button>
+      <button class="fp-btn" title="Italic (Ctrl/Cmd+I)" aria-label="Italic" @click=${() => this.run('italic')}><i>I</i></button>
+      <button class="fp-btn" title="Strikethrough" aria-label="Strikethrough" @click=${() => this.run('strike')}><s>S</s></button>
+      <button class="fp-btn" title="Inline code" aria-label="Inline code" @click=${() => this.run('inline-code')}>${shellIcon('inline-code')}</button>
+      <button class="fp-btn" title="Link (Ctrl/Cmd+K)" aria-label="Link" @click=${() => this.run('link')}>${shellIcon('link')}</button>
+      <span class="fp-sep"></span>
+      <button class="fp-btn" title="Bullet list" aria-label="Bullet list" @click=${() => this.run('bullet-list')}>${shellIcon('bullet')}</button>
+      <button class="fp-btn" title="Numbered list" aria-label="Numbered list" @click=${() => this.run('numbered-list')}>${shellIcon('numbered')}</button>
+      <button class="fp-btn" title="Task list" aria-label="Task list" @click=${() => this.run('task-list')}>${shellIcon('task')}</button>
+      <button class="fp-btn" title="Blockquote" aria-label="Blockquote" @click=${() => this.run('quote')}>&ldquo;</button>
+      <button class="fp-btn" title="Code block" aria-label="Code block" @click=${() => this.run('code-block')}><span class="code-glyph">${'```'}</span></button>
+      <button class="fp-btn" title="Callout" aria-label="Callout" @click=${() => this.run('callout')}>${shellIcon('callout')}</button>
+    `;
+  }
+
+  private renderMarkdownGroup2(snippets: SnippetDefinition[]): TemplateResult {
+    return html`
+      <select class="fp-select" title="Table actions" aria-label="Table actions" @change=${this.handleTableAction}>
+        <option value="">Table</option>
+        <option value="insert-table">Insert table</option>
+        <option value="table-add-row">Add row</option>
+        <option value="table-delete-row">Delete row</option>
+        <option value="table-add-column">Add column</option>
+        <option value="table-delete-column">Delete column</option>
+      </select>
+      <button class="fp-btn" title="Insert image" aria-label="Insert image" @click=${this.openImagePicker}>${shellIcon('image')}</button>
+      <select class="fp-select" title="Insert snippet" aria-label="Insert snippet" @change=${this.handleSnippetSelect}>
+        <option value="">Insert</option>
+        ${snippets.map((s) => html`<option value=${s.label} title=${s.detail}>${s.label}</option>`)}
+      </select>
+      <button class="fp-btn" title="Insert table of contents" aria-label="Insert table of contents" @click=${() => this.run('toc')}>${shellIcon('toc')}<span>TOC</span></button>
+      <button class="fp-btn" title="Horizontal rule" aria-label="Horizontal rule" @click=${() => this.run('horizontal-rule')}>${shellIcon('hr')}</button>
+      <span class="fp-sep"></span>
+      <button
+        class="fp-btn ${this.hybrid ? 'is-on' : ''}"
+        title="Toggle hybrid rich Markdown editing"
+        aria-pressed=${this.hybrid}
+        @click=${() => settingsService.toggleHybridMarkdown()}
+      >Rich</button>
+      <button class="fp-btn" title="Format document (Shift+Alt+F)" @click=${() => this.run('format-document')}>${shellIcon('outline')}<span>Format</span></button>
+    `;
+  }
+
+  private renderNonMarkdownControls(snippets: SnippetDefinition[]): TemplateResult {
+    return html`
+      <button class="fp-btn" title="Format document (Shift+Alt+F)" @click=${() => this.run('format-document')}>
+        ${shellIcon('outline')}<span>Format document</span>
+      </button>
+      ${snippets.length > 0
+        ? html`
+            <span class="fp-sep"></span>
+            <select class="fp-select" title="Insert snippet" aria-label="Insert snippet" @change=${this.handleSnippetSelect}>
+              <option value="">Insert snippet</option>
+              ${snippets.map((s) => html`<option value=${s.label} title=${s.detail}>${s.label}</option>`)}
+            </select>
+          `
+        : ''}
+    `;
+  }
+
+  private renderPinButton(): TemplateResult {
+    if (this.mode === 'pinned') {
+      return html`
+        <button
+          class="fp-btn"
+          title="Unpin formatting bar"
+          aria-label="Unpin formatting bar"
+          @click=${() => this.emitFormatEvent('format-unpin')}
+        >${shellIcon('pin')}<span>Unpin</span></button>
+      `;
+    }
+    return html`
+      <span class="fp-spacer"></span>
+      <span class="fp-hint">:: snippets</span>
+      <button
+        class="fp-btn"
+        title="Pin bar above editor"
+        aria-label="Pin formatting bar"
+        @click=${() => this.emitFormatEvent('format-pin')}
+      >${shellIcon('pin')}<span>Pin</span></button>
+    `;
+  }
+
+  render(): TemplateResult {
     if (!this.activeFile || this.locked) return html``;
     const path = this.activeFile.path;
     const markdown = isMarkdownPath(path);
     const snippets = getSnippetsForPath(path);
 
-    if (!markdown && snippets.length === 0) {
-      return html``;
+    if (this.mode === 'pinned') {
+      return html`
+        <input id="image-input" type="file" accept="image/*" style="display:none" @change=${this.handleImageInput} />
+        <div class="bar" role="toolbar" aria-label="Pinned formatting bar">
+          <div class="fp-row">
+            ${markdown
+              ? html`
+                  ${this.renderMarkdownGroup1()}
+                  <span class="fp-sep"></span>
+                  ${this.renderMarkdownGroup2(snippets)}
+                `
+              : this.renderNonMarkdownControls(snippets)}
+          </div>
+          <span class="fp-sep"></span>
+          ${this.renderPinButton()}
+        </div>
+      `;
     }
 
     return html`
-      <div class="bar" role="toolbar" aria-label="Editor formatting toolbar">
-        <input id="image-input" type="file" accept="image/*" style="display:none" @change=${this.handleImageInput} />
+      <input id="image-input" type="file" accept="image/*" style="display:none" @change=${this.handleImageInput} />
+      <div class="palette-body">
         ${markdown
           ? html`
-              <div class="group">
-                <select title="Heading" @change=${this.handleHeadingSelect} aria-label="Heading level">
-                  <option value="">H</option>
-                  <option value="heading1">Heading 1</option>
-                  <option value="heading2">Heading 2</option>
-                  <option value="heading3">Heading 3</option>
-                  <option value="paragraph">Paragraph</option>
-                </select>
-                <button title="Bold (Ctrl/Cmd+B)" @click=${() => this.run('bold')}><b>B</b></button>
-                <button title="Italic (Ctrl/Cmd+I)" @click=${() => this.run('italic')}><i>I</i></button>
-                <button title="Strikethrough" @click=${() => this.run('strike')}><s>S</s></button>
-                <button title="Inline code" @click=${() => this.run('inline-code')}>${this.icon('M16 18l6-6-6-6M8 6l-6 6 6 6')}</button>
-                <button title="Link (Ctrl/Cmd+K)" @click=${() => this.run('link')}>${this.icon('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71')}</button>
-              </div>
-              <div class="sep"></div>
-              <div class="group">
-                <button title="Bullet list" @click=${() => this.run('bullet-list')}>${this.icon('M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01')}</button>
-                <button title="Numbered list" @click=${() => this.run('numbered-list')}>${this.icon('M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1')}</button>
-                <button title="Task list" @click=${() => this.run('task-list')}>${this.icon('M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11')}</button>
-                <button title="Quote" @click=${() => this.run('quote')}>&ldquo;</button>
-                <button title="Code block" @click=${() => this.run('code-block')}>\`\`\`</button>
-                <button title="Callout" @click=${() => this.run('callout')}>!</button>
-              </div>
-              <div class="sep"></div>
-              <div class="group">
-                <select title="Table actions" @change=${this.handleTableAction} aria-label="Table actions">
-                  <option value="">Table</option>
-                  <option value="insert-table">Insert table</option>
-                  <option value="table-add-row">Add row</option>
-                  <option value="table-delete-row">Delete row</option>
-                  <option value="table-add-column">Add column</option>
-                  <option value="table-delete-column">Delete column</option>
-                </select>
-                <button title="Insert image" @click=${this.openImagePicker}>${this.icon('M21 15V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM3 16l5-5 4 4 3-3 6 6')}</button>
-                <select title="Insert snippet" @change=${this.handleSnippetSelect} aria-label="Insert snippet">
-                  <option value="">Insert</option>
-                  ${snippets.map((s) => html`<option value=${s.label}>${s.label}</option>`)}
-                </select>
-                <button title="Insert table of contents" @click=${() => this.run('toc')}>TOC</button>
-                <button title="Horizontal rule" @click=${() => this.run('horizontal-rule')}>—</button>
-              </div>
-              <div class="sep"></div>
-              <div class="group">
-                <button
-                  class="${this.hybrid ? 'active' : ''}"
-                  title="Toggle hybrid rich Markdown editing"
-                  @click=${() => settingsService.toggleHybridMarkdown()}
-                >Rich</button>
-                <button title="Format document (Shift+Alt+F)" @click=${() => this.run('format-document')}>Format</button>
+              <div class="fp-row">${this.renderMarkdownGroup1()}</div>
+              <div class="fp-row">
+                ${this.renderMarkdownGroup2(snippets)}
+                ${this.renderPinButton()}
               </div>
             `
           : html`
-              <div class="group">
-                <button title="Format document (Shift+Alt+F)" @click=${() => this.run('format-document')}>Format</button>
-              </div>
-              <div class="sep"></div>
-              <div class="group">
-                <select title="Insert snippet" @change=${this.handleSnippetSelect} aria-label="Insert snippet">
-                  <option value="">Insert snippet</option>
-                  ${snippets.map((s) => html`<option value=${s.label}>${s.label}</option>`)}
-                </select>
+              <div class="fp-row">
+                ${this.renderNonMarkdownControls(snippets)}
+                ${this.renderPinButton()}
               </div>
             `}
-        <span class="spacer"></span>
-        <span class="hint">Type :: for snippets</span>
       </div>
     `;
   }

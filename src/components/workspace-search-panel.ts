@@ -1,247 +1,285 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type TemplateResult } from 'lit';
+import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
-import { searchWorkspace, replaceInContent, type SearchMatch, type SearchOptions } from '../utils/workspace-search';
-import { confirmDialog } from '../utils/dialog';
-import { showToast } from '../utils/toast';
+import { searchWorkspace, type SearchMatch, type SearchOptions } from '../utils/workspace-search';
+import { shellIcon } from '../utils/shell-icons';
 
 export class WorkspaceSearchPanel extends LitElement {
   static properties = {
-    open: { type: Boolean, reflect: true },
     query: { type: String },
-    replacement: { type: String },
     caseSensitive: { type: Boolean },
     useRegex: { type: Boolean },
     wholeWord: { type: Boolean },
     _results: { state: true },
-    _error: { state: true },
-    _locked: { state: true }
+    _error: { state: true }
   };
 
-  open = false;
-  query = '';
-  replacement = '';
-  caseSensitive = false;
-  useRegex = false;
-  wholeWord = false;
+  declare query: string;
+  declare caseSensitive: boolean;
+  declare useRegex: boolean;
+  declare wholeWord: boolean;
   private _results: SearchMatch[] = [];
   private _error = '';
-  private _locked = true;
-  private _keydownHandler?: (e: KeyboardEvent) => void;
+  private subs: Subscription[] = [];
   private _searchHandler?: (e: Event) => void;
 
   static styles = css`
     :host {
-      display: none;
-    }
-    :host([open]) {
       display: flex;
-      position: fixed;
-      inset: 0;
-      z-index: 9985;
-      background: rgba(0, 0, 0, 0.28);
-      justify-content: center;
-      align-items: flex-start;
-      padding-top: 6vh;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg-chrome, #f7f8fa);
+      color: var(--text, #1c2026);
+      font-family: var(--font-sans);
       box-sizing: border-box;
     }
-    .panel {
-      width: 760px;
-      max-width: 94vw;
-      max-height: 84vh;
+    .search-panel {
+      flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-color);
-      border-radius: var(--border-radius-lg, 12px);
-      box-shadow: var(--glass-shadow, 0 18px 50px rgba(0, 0, 0, 0.28));
-      color: var(--text-primary);
-      font-family: var(--font-sans);
-      overflow: hidden;
+      padding: 7px 6px 0;
+      box-sizing: border-box;
     }
-    .header {
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .row {
+    .search-box {
       display: flex;
       align-items: center;
       gap: 6px;
+      height: 30px;
+      margin: 2px 2px 6px;
+      padding: 0 7px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 8px;
+      background: var(--bg-input, #ffffff);
+      color: var(--text-3, #8a93a0);
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
     }
-    input[type='text'] {
+    .search-box:focus-within {
+      border-color: var(--accent, #0ea5b4);
+      box-shadow: 0 0 0 2px var(--accent-ring, rgba(14, 165, 180, 0.26));
+    }
+    .search-box .ic {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 14px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .search-box input {
       flex: 1;
-      padding: 7px 9px;
-      border: 1px solid var(--border-color);
-      border-radius: 6px;
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      font-size: 0.86rem;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
       font-family: var(--font-sans);
-      outline: none;
+      font-size: 12px;
+      color: var(--text, #1c2026);
     }
-    input[type='text']:focus {
-      border-color: var(--accent-color);
+    .search-box input::placeholder {
+      color: var(--text-3, #8a93a0);
     }
-    .toggle {
-      padding: 4px 7px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-primary);
-      color: var(--text-secondary);
-      border-radius: 5px;
-      font-size: 0.7rem;
-      font-weight: 600;
-      cursor: pointer;
-      font-family: var(--font-mono);
-    }
-    .toggle.active {
-      border-color: var(--accent-color);
-      color: var(--accent-color);
-      background: var(--bg-tertiary);
-    }
-    .btn {
-      padding: 6px 10px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      border-radius: 6px;
-      font-size: 0.76rem;
-      cursor: pointer;
+    .search-kbd {
+      font-size: 9.5px;
+      color: var(--text-3, #8a93a0);
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 4px;
+      padding: 0 3px;
+      background: var(--bg-canvas-muted, #f5f6f8);
       white-space: nowrap;
-      font-family: var(--font-sans);
     }
-    .btn.primary {
-      background: var(--accent-color);
-      border-color: var(--accent-color);
-      color: var(--bg-primary);
+    .search-options {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 3px 5px;
+    }
+    .opt-btn {
+      min-width: 24px;
+      height: 22px;
+      padding: 0 5px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-3, #8a93a0);
+      font-family: var(--font-mono);
+      font-size: 10px;
       font-weight: 600;
+      cursor: pointer;
     }
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
+    .opt-btn:hover {
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
-    .summary {
+    .opt-btn.active {
+      border-color: color-mix(in srgb, var(--accent, #0ea5b4) 35%, var(--border, #e3e6ea));
+      background: var(--accent-soft, rgba(14, 165, 180, 0.1));
+      color: var(--accent-fg, #087f8c);
+    }
+    .opt-btn:focus-visible,
+    .match:focus-visible {
+      outline: 2px solid var(--accent, #0ea5b4);
+      outline-offset: 1px;
+    }
+    .search-meta {
+      padding: 0 8px 6px;
+      font-size: 10.5px;
+      color: var(--text-3, #8a93a0);
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      padding: 6px 14px;
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      background: var(--bg-primary);
-      border-bottom: 1px solid var(--border-color);
+      gap: 6px;
     }
-    .results {
-      overflow-y: auto;
-      padding: 6px;
+    .search-meta .meta-error {
+      color: var(--danger, #d14343);
+    }
+    .search-results {
       flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-bottom: 12px;
     }
     .file-group {
       margin-bottom: 4px;
     }
     .file-header {
-      font-size: 0.73rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      padding: 5px 8px 3px;
-      font-family: var(--font-mono);
       display: flex;
       justify-content: space-between;
       gap: 8px;
+      padding: 5px 8px 3px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-2, #5b6471);
+      font-family: var(--font-mono);
     }
     .file-header span:last-child {
-      color: var(--accent-color);
+      color: var(--accent-fg, #087f8c);
       font-family: var(--font-sans);
+      flex-shrink: 0;
     }
     .match {
       display: flex;
+      align-items: baseline;
       gap: 8px;
       width: 100%;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text, #1c2026);
       text-align: left;
-      padding: 5px 9px;
-      border: none;
-      background: none;
-      color: var(--text-primary);
-      border-radius: 5px;
-      cursor: pointer;
-      font-size: 0.78rem;
       font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.5;
+      cursor: pointer;
       box-sizing: border-box;
-      align-items: baseline;
     }
     .match:hover {
-      background: var(--bg-tertiary);
+      background: var(--bg-hover, #ebeef2);
     }
     .line-no {
-      color: var(--text-secondary);
+      color: var(--text-3, #8a93a0);
       min-width: 34px;
       text-align: right;
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
     .match-text {
-      white-space: pre;
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       flex: 1;
+      min-width: 0;
     }
     .match-text mark {
-      background: rgba(250, 204, 21, 0.4);
-      color: inherit;
+      background: color-mix(in srgb, var(--amber, #f59e0b) 28%, transparent);
+      color: var(--text, #1c2026);
       border-radius: 2px;
+      padding: 0 1px;
     }
     .empty {
-      padding: 24px 14px;
+      padding: 24px 10px;
       text-align: center;
-      color: var(--text-secondary);
-      font-size: 0.82rem;
+      font-size: 11.5px;
+      color: var(--text-3, #8a93a0);
+    }
+    @media (max-width: 720px) {
+      .search-panel {
+        padding: 8px 8px 0;
+      }
+      .search-box {
+        height: 40px;
+        margin: 4px 2px 8px;
+        padding: 0 10px;
+        border-radius: 10px;
+      }
+      .search-box input {
+        font-size: 16px;
+      }
+      .search-kbd {
+        display: none;
+      }
+      .match {
+        padding: 9px 10px;
+        border-radius: 9px;
+      }
     }
   `;
 
-  connectedCallback(): void {
-    super.connectedCallback();
-    this._keydownHandler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        e.stopPropagation();
-        this.openPanel();
-      } else if (e.key === 'Escape' && this.open) {
-        e.preventDefault();
-        this.close();
-      }
-    };
-    window.addEventListener('keydown', this._keydownHandler, true);
-    this.addEventListener('click', this._backdropHandler);
-    this._searchHandler = (e: Event) => {
-      const detail = (e as CustomEvent<{ query?: string; replace?: boolean }>).detail || {};
-      this.openPanel(detail.query || '', Boolean(detail.replace));
-    };
-    window.addEventListener('spectre-open-search', this._searchHandler);
+  constructor() {
+    super();
+    this.query = '';
+    this.caseSensitive = false;
+    this.useRegex = false;
+    this.wholeWord = false;
   }
 
-  private _backdropHandler = (e: MouseEvent) => {
-    if (e.target === this) this.close();
-  };
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.subs.push(projectManager.files$.subscribe(() => this.runSearch()));
+    this._searchHandler = (e: Event) => {
+      const detail = (e as CustomEvent<{ query?: string }>).detail || {};
+      if (typeof detail.query === 'string' && detail.query.length > 0) {
+        this.query = detail.query;
+      }
+      this.runSearch();
+      this.dispatchEvent(
+        new CustomEvent('explorer-view-request', {
+          detail: { view: 'search' },
+          bubbles: true,
+          composed: true
+        })
+      );
+      requestAnimationFrame(() => this.focusSearch());
+    };
+    window.addEventListener('spectre-open-search', this._searchHandler);
+    this.runSearch();
+  }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    if (this._keydownHandler) window.removeEventListener('keydown', this._keydownHandler, true);
+    this.subs.forEach((s) => s.unsubscribe());
+    this.subs = [];
     if (this._searchHandler) window.removeEventListener('spectre-open-search', this._searchHandler);
-    this.removeEventListener('click', this._backdropHandler);
   }
 
-  openPanel(initialQuery = '', _focusReplace = false): void {
-    this.open = true;
-    if (initialQuery) this.query = initialQuery;
+  focusSearch(): void {
+    const input = this.shadowRoot?.querySelector<HTMLInputElement>('.search-box input');
+    input?.focus();
+    input?.select();
+  }
+
+  setQuery(value: string): void {
+    this.query = value;
     this.runSearch();
-    requestAnimationFrame(() => {
-      const input = this.shadowRoot?.querySelector<HTMLInputElement>('input[type="text"]');
-      input?.focus();
-      input?.select();
-    });
-  }
-
-  close(): void {
-    this.open = false;
   }
 
   private options(): SearchOptions {
@@ -253,7 +291,6 @@ export class WorkspaceSearchPanel extends LitElement {
   }
 
   private runSearch(): void {
-    this._locked = projectManager.locked$.value;
     const result = searchWorkspace(projectManager.files$.value, this.query.trim(), this.options());
     this._results = result.matches;
     this._error = result.error || '';
@@ -264,18 +301,14 @@ export class WorkspaceSearchPanel extends LitElement {
     this.runSearch();
   }
 
-  private handleReplaceInput(e: Event): void {
-    this.replacement = (e.target as HTMLInputElement).value;
-  }
-
   private toggleOption(option: 'caseSensitive' | 'useRegex' | 'wholeWord'): void {
     this[option] = !this[option];
     this.runSearch();
   }
 
   private async openMatch(match: SearchMatch): Promise<void> {
-    this.close();
     projectManager.openTab(match.path);
+    this.dispatchEvent(new CustomEvent('file-picked', { bubbles: true, composed: true }));
     setTimeout(() => {
       window.dispatchEvent(
         new CustomEvent('spectre-editor-command', {
@@ -283,38 +316,6 @@ export class WorkspaceSearchPanel extends LitElement {
         })
       );
     }, 40);
-  }
-
-  private async replaceAll(): Promise<void> {
-    const query = this.query.trim();
-    if (!query || this._locked) return;
-    const ok = await confirmDialog(
-      'Replace All',
-      `Replace ${this._results.length} match(es) across the workspace with "${this.replacement}"?`
-    );
-    if (!ok) return;
-    const files = projectManager.files$.value.filter((f) => f.type === 'file');
-    const updates: Array<{ path: string; content: string }> = [];
-    let total = 0;
-    for (const file of files) {
-      const res = replaceInContent(file.content, query, this.replacement, this.options());
-      if (res.error) {
-        showToast(res.error, 'error');
-        return;
-      }
-      if (res.count > 0) {
-        updates.push({ path: file.path, content: res.content });
-        total += res.count;
-      }
-    }
-    if (updates.length === 0) return;
-    try {
-      await projectManager.applyWorkspaceEdits(updates);
-      showToast(`Replaced ${total} match(es) across ${updates.length} file(s)`, 'success');
-      this.runSearch();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    }
   }
 
   private groupedResults() {
@@ -334,49 +335,45 @@ export class WorkspaceSearchPanel extends LitElement {
     return html`${before}<mark>${middle}</mark>${after}`;
   }
 
-  render() {
+  render(): TemplateResult {
     const groups = this.groupedResults();
+    const summary = this._error
+      ? this._error
+      : `${this._results.length} match(es) in ${groups.length} file(s)`;
     return html`
-      <div class="panel" @click=${(e: Event) => e.stopPropagation()}>
-        <div class="header">
-          <div class="row">
-            <input
-              type="text"
-              placeholder="Search workspace..."
-              .value=${this.query}
-              @input=${this.handleQueryInput}
-              aria-label="Search workspace"
-            />
-            <button class="toggle ${this.caseSensitive ? 'active' : ''}" title="Match case" @click=${() => this.toggleOption('caseSensitive')}>Aa</button>
-            <button class="toggle ${this.wholeWord ? 'active' : ''}" title="Match whole word" @click=${() => this.toggleOption('wholeWord')}>ab</button>
-            <button class="toggle ${this.useRegex ? 'active' : ''}" title="Use regular expression" @click=${() => this.toggleOption('useRegex')}>.*</button>
-            <button class="btn" @click=${this.close}>Close</button>
-          </div>
-          <div class="row">
-            <input
-              type="text"
-              placeholder="Replace with..."
-              .value=${this.replacement}
-              ?disabled=${this._locked}
-              @input=${this.handleReplaceInput}
-              aria-label="Replace with"
-            />
-            <button class="btn primary" ?disabled=${this._locked || this._results.length === 0} @click=${() => void this.replaceAll()}>
-              Replace All
-            </button>
-          </div>
+      <div class="search-panel">
+        <div class="search-box">
+          ${shellIcon('search')}
+          <input
+            type="text"
+            placeholder="Search workspace…"
+            aria-label="Search workspace"
+            autocomplete="off"
+            spellcheck="false"
+            .value=${this.query}
+            @input=${this.handleQueryInput}
+          />
+          <span class="search-kbd">⌘⇧F</span>
         </div>
-        <div class="summary">
-          <span>${this._error ? this._error : `${this._results.length} match(es) in ${groups.length} file(s)`}</span>
-          <span>${this._locked ? 'Unlock project to replace' : 'Ctrl+Shift+F'}</span>
+        <div class="search-options" role="group" aria-label="Search options">
+          <button class="opt-btn ${this.caseSensitive ? 'active' : ''}" title="Match case" aria-label="Match case" aria-pressed=${this.caseSensitive} @click=${() => this.toggleOption('caseSensitive')}>Aa</button>
+          <button class="opt-btn ${this.wholeWord ? 'active' : ''}" title="Match whole word" aria-label="Match whole word" aria-pressed=${this.wholeWord} @click=${() => this.toggleOption('wholeWord')}>ab</button>
+          <button class="opt-btn ${this.useRegex ? 'active' : ''}" title="Use regular expression" aria-label="Use regular expression" aria-pressed=${this.useRegex} @click=${() => this.toggleOption('useRegex')}>.*</button>
         </div>
-        <div class="results">
+        ${this.query.trim()
+          ? html`
+              <div class="search-meta">
+                <span class=${this._error ? 'meta-error' : ''}>${summary}</span>
+              </div>
+            `
+          : ''}
+        <div class="search-results">
           ${groups.length === 0
             ? html`<div class="empty">${this.query ? 'No matches found' : 'Type to search across all project files'}</div>`
             : groups.map(
                 ([path, matches]) => html`
                   <div class="file-group">
-                    <div class="file-header"><span>${path}</span><span>${matches.length}</span></div>
+                    <div class="file-header"><span title=${path}>${path}</span><span>${matches.length}</span></div>
                     ${matches.slice(0, 100).map(
                       (m) => html`
                         <button class="match" @click=${() => void this.openMatch(m)}>
@@ -392,7 +389,6 @@ export class WorkspaceSearchPanel extends LitElement {
       </div>
     `;
   }
-
 }
 
 customElements.define('workspace-search-panel', WorkspaceSearchPanel);

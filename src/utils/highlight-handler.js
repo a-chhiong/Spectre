@@ -627,8 +627,8 @@ export { codeLanguages };
  */
 const editorTheme = EditorView.theme({
   "&": {
-    color: "var(--text-primary)",
-    backgroundColor: "var(--bg-secondary)",
+    color: "var(--text, var(--text-primary))",
+    backgroundColor: "var(--bg-editor, var(--bg-secondary))",
     height: "100%"
   },
   ".cm-content": {
@@ -641,9 +641,9 @@ const editorTheme = EditorView.theme({
     backgroundColor: "var(--bg-tertiary)"
   },
   ".cm-gutters": {
-    backgroundColor: "var(--bg-primary)",
-    color: "var(--text-secondary)",
-    borderRight: "1px solid var(--border-color)"
+    backgroundColor: "var(--bg-editor, var(--bg-primary))",
+    color: "var(--text-3, var(--text-secondary))",
+    borderRight: "1px solid var(--border, var(--border-color))"
   },
   ".cm-activeLine": {
     backgroundColor: "rgba(128, 128, 128, 0.04)"

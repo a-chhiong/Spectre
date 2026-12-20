@@ -40,79 +40,92 @@ export class OutlinePanel extends LitElement {
       flex-direction: column;
       height: 100%;
       width: 100%;
-      background: var(--bg-secondary);
+      min-width: 0;
+      background: var(--bg-chrome, #f7f8fa);
+      color: var(--text, #1c2026);
       font-family: var(--font-sans);
       overflow: hidden;
     }
     .outline-head {
-      padding: 6px 8px;
-      border-bottom: 1px solid var(--border-color);
+      padding: 7px 6px 6px;
+      border-bottom: 1px solid var(--border, #e3e6ea);
       flex-shrink: 0;
     }
     .outline-head input {
       width: 100%;
+      height: 30px;
       box-sizing: border-box;
-      padding: 4px 7px;
-      font-size: 0.72rem;
-      border: 1px solid var(--border-color);
-      border-radius: 5px;
-      background: var(--bg-primary);
-      color: var(--text-primary);
+      padding: 0 8px;
+      font-size: 11.5px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 8px;
+      background: var(--bg-input, #ffffff);
+      color: var(--text, #1c2026);
       outline: none;
       font-family: var(--font-sans);
     }
+    .outline-head input::placeholder {
+      color: var(--text-3, #8a93a0);
+    }
     .outline-head input:focus {
-      border-color: var(--accent-color);
+      border-color: var(--accent, #0ea5b4);
+      box-shadow: 0 0 0 2px var(--accent-ring, rgba(14, 165, 180, 0.26));
     }
     .outline-list {
       flex: 1;
       overflow-y: auto;
-      padding: 4px 0 10px;
+      padding: 6px 6px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
     }
     .outline-list::-webkit-scrollbar {
       width: 6px;
     }
     .outline-list::-webkit-scrollbar-thumb {
-      background: var(--border-color);
+      background: var(--border, #e3e6ea);
       border-radius: 3px;
     }
     .item {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       width: 100%;
+      min-height: 27px;
       border: none;
-      background: none;
-      color: var(--text-primary);
-      padding: 4px 8px;
-      font-size: 0.75rem;
+      border-left: 2px solid transparent;
+      border-radius: 0 6px 6px 0;
+      background: transparent;
+      color: var(--text-2, #5b6471);
+      padding: 3px 8px;
+      font-size: 12px;
       font-family: var(--font-sans);
       text-align: left;
       cursor: pointer;
-      border-left: 2px solid transparent;
       box-sizing: border-box;
     }
     .item:hover {
-      background: var(--bg-tertiary);
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
     .item.active {
-      background: var(--bg-primary);
-      color: var(--accent-color);
-      border-left-color: var(--accent-color);
+      background: var(--accent-soft, rgba(14, 165, 180, 0.1));
+      color: var(--text, #1c2026);
+      border-left-color: var(--accent, #0ea5b4);
       font-weight: 600;
     }
     .kind-badge {
       width: 14px;
       flex-shrink: 0;
-      font-size: 0.62rem;
+      font-size: 10px;
       font-weight: 700;
-      color: var(--text-secondary);
+      color: var(--text-3, #8a93a0);
       text-align: center;
       font-family: var(--font-mono);
       opacity: 0.85;
     }
     .item.active .kind-badge {
-      color: var(--accent-color);
+      color: var(--accent-fg, #087f8c);
     }
     .label {
       overflow: hidden;
@@ -121,23 +134,35 @@ export class OutlinePanel extends LitElement {
     }
     .empty {
       padding: 16px 12px;
-      font-size: 0.75rem;
-      color: var(--text-secondary);
+      font-size: 11.5px;
+      color: var(--text-3, #8a93a0);
       text-align: center;
       line-height: 1.5;
     }
     .file-label {
-      padding: 5px 10px 3px;
-      font-size: 0.63rem;
+      margin: 4px 8px 4px;
+      padding: 4px 0 5px;
+      font-size: 9.5px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.085em;
       font-weight: 700;
-      color: var(--text-secondary);
+      color: var(--text-3, #8a93a0);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      border-bottom: 1px solid var(--border-color);
-      margin-bottom: 3px;
+      border-bottom: 1px solid var(--border, #e3e6ea);
+    }
+    @media (max-width: 720px) {
+      .item {
+        min-height: 38px;
+        font-size: 13px;
+        padding: 0 10px;
+      }
+      .outline-head input {
+        height: 40px;
+        font-size: 16px;
+        border-radius: 10px;
+      }
     }
   `;
 

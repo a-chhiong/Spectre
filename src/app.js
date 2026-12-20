@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html } from 'lit';
 import { ContextProvider } from '@lit/context';
 import { WorkspaceContext } from './context/workspace-context';
 import { projectManager } from './services/project-manager';
@@ -6,18 +6,22 @@ import { commandService } from './services/commands';
 import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from './services/settings';
 import { findPointerLine } from './utils/symbol-refs';
 import { gotoLineWhenReady } from './features/editor/editor-tools';
+import './components/activity-rail';
 import './components/workspace-sidebar';
 import './components/outline-panel';
 import './components/format-toolbar';
 import './components/command-palette';
 import './components/workspace-search-panel';
 
+const LAYOUTS = ['split', 'editor', 'preview'];
+const EXPLORER_VIEWS = ['files', 'search', 'outline'];
+
 export class AppRoot extends LitElement {
   static properties = {
     treeVisible: { type: Boolean },
-    editorVisible: { type: Boolean },
-    previewVisible: { type: Boolean },
-    focusMode: { type: Boolean },
+    explorerView: { type: String },
+    layout: { type: String },
+    phoneMode: { type: Boolean },
     activeFile: { type: Object },
     files: { type: Array }
   };
@@ -30,13 +34,37 @@ export class AppRoot extends LitElement {
   constructor() {
     super();
     const initialWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    this.treeVisible = initialWidth >= 1200;
-    this.editorVisible = true;
-    this.previewVisible = true;
-    this.focusMode = false;
+    const isPhone = typeof window !== 'undefined' && initialWidth <= 720;
+
+    let savedLayout = 'split';
+    let savedOpen = null;
+    let savedView = 'files';
+    try {
+      const layoutRaw = localStorage.getItem('spectre_layout');
+      if (LAYOUTS.includes(layoutRaw)) savedLayout = layoutRaw;
+      savedOpen = localStorage.getItem('spectre_explorer_open');
+      const viewRaw = localStorage.getItem('spectre_explorer_view');
+      if (EXPLORER_VIEWS.includes(viewRaw)) savedView = viewRaw;
+      else if (localStorage.getItem('spectre_sidebar_tab') === 'outline') savedView = 'outline';
+    } catch {
+      // ignore storage failures
+    }
+
+    this.explorerView = savedView;
+    this.layout = savedLayout;
+    this.treeVisible = savedOpen !== null ? savedOpen === 'true' : initialWidth >= 1024;
+    this.phoneMode = isPhone;
+    this._desktopSnapshot = null;
+    if (isPhone) {
+      this._desktopSnapshot = { layout: this.layout, treeVisible: this.treeVisible };
+      if (this.layout === 'split') this.layout = 'preview';
+      this.treeVisible = false;
+    }
+
     this.activeFile = null;
     this.files = [];
     this._focusRestore = null;
+    this._phoneMq = null;
 
     this.subs = [];
     this._commandDisposers = [];
@@ -49,38 +77,64 @@ export class AppRoot extends LitElement {
     super.connectedCallback();
 
     // Subscribe to state streams
-    this.subs.push(projectManager.activeFile$.subscribe(af => this.activeFile = af));
-    this.subs.push(projectManager.files$.subscribe(f => this.files = f));
+    this.subs.push(projectManager.activeFile$.subscribe((af) => (this.activeFile = af)));
+    this.subs.push(projectManager.files$.subscribe((f) => (this.files = f)));
 
-    // Handle toggling panel events & auto-closing mobile drawer on file selection
+    // Shell events (rail, explorer strips, splitters)
+    this.addEventListener('explorer-toggle', this.handleExplorerToggle);
+    this.addEventListener('layout-change', this.handleLayoutChange);
+    this.addEventListener('explorer-view-request', this.handleExplorerViewRequest);
+    this.addEventListener('lock-toggle', this.handleLockToggle);
+    this.addEventListener('create-file', this.handleCreateFile);
+    this.addEventListener('create-folder', this.handleCreateFolder);
     this.addEventListener('toggle-panel', this.handleTogglePanel);
     this.addEventListener('file-picked', this.handleFilePicked);
-    
+
     // Handle relative file jumps in editor or markdown previewer
     this.addEventListener('open-ref-file', this.handleOpenRefFile);
     this._windowOpenRefHandler = (e) => this.handleOpenRefFile(e);
     window.addEventListener('spectre-open-ref', this._windowOpenRefHandler);
 
-    // Catch global dialog requests from anywhere in your app tree
+    // Catch global dialog requests from anywhere in the app tree
     this.addEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.addEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
 
     this.registerGlobalCommands();
 
-    // Global keyboard shortcuts (Cmd/Ctrl+S save, Cmd/Ctrl+O open folder in Tauri)
+    // Phone breakpoint tracker
+    this._phoneMq = window.matchMedia('(max-width: 720px)');
+    this._phoneMq.addEventListener('change', this._handlePhoneBreakpoint);
+
+    // Global keyboard shortcuts
     this._keydownHandler = (e) => {
-      if (e.key === 'Escape' && this.focusMode) {
-        e.preventDefault();
-        this.setFocusMode(false);
-        return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+
+      if (e.shiftKey && !e.altKey) {
+        if (key === 'e') {
+          e.preventDefault();
+          this.toggleExplorerView('files');
+          return;
+        }
+        if (key === 'f') {
+          e.preventDefault();
+          this.openSearchView();
+          return;
+        }
+        if (key === 'o') {
+          e.preventDefault();
+          this.toggleExplorerView('outline');
+          return;
+        }
+        if (key === 'm') {
+          e.preventDefault();
+          this.toggleFocusAlias();
+          return;
+        }
       }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
-        e.preventDefault();
-        this.setFocusMode(!this.focusMode);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
-        const key = e.key.toLowerCase();
+
+      if (!e.shiftKey && !e.altKey) {
         if (key === 's') {
           e.preventDefault();
           void projectManager.saveActiveFileNow();
@@ -122,9 +176,10 @@ export class AppRoot extends LitElement {
       try {
         const dirty = projectManager.getDirtyPaths();
         const names = dirty.slice(0, 3).map((p) => p.split('/').pop() || p);
-        const message = dirty.length === 1
-          ? `Save changes to "${names[0]}" before closing? Your changes will be lost if you don't save them.`
-          : `You have ${dirty.length} unsaved files (${names.join(', ')}${dirty.length > 3 ? ', ...' : ''}). Save changes before closing?`;
+        const message =
+          dirty.length === 1
+            ? `Save changes to "${names[0]}" before closing? Your changes will be lost if you don't save them.`
+            : `You have ${dirty.length} unsaved files (${names.join(', ')}${dirty.length > 3 ? ', ...' : ''}). Save changes before closing?`;
 
         const choice = await new Promise((resolve) => {
           this.handleShowGlobalDialog({
@@ -160,7 +215,13 @@ export class AppRoot extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._destroyed = true;
-    this.subs.forEach(s => s.unsubscribe());
+    this.subs.forEach((s) => s.unsubscribe());
+    this.removeEventListener('explorer-toggle', this.handleExplorerToggle);
+    this.removeEventListener('layout-change', this.handleLayoutChange);
+    this.removeEventListener('explorer-view-request', this.handleExplorerViewRequest);
+    this.removeEventListener('lock-toggle', this.handleLockToggle);
+    this.removeEventListener('create-file', this.handleCreateFile);
+    this.removeEventListener('create-folder', this.handleCreateFolder);
     this.removeEventListener('toggle-panel', this.handleTogglePanel);
     this.removeEventListener('file-picked', this.handleFilePicked);
     this.removeEventListener('open-ref-file', this.handleOpenRefFile);
@@ -168,6 +229,9 @@ export class AppRoot extends LitElement {
     this.removeEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
     if (this._windowOpenRefHandler) {
       window.removeEventListener('spectre-open-ref', this._windowOpenRefHandler);
+    }
+    if (this._phoneMq) {
+      this._phoneMq.removeEventListener('change', this._handlePhoneBreakpoint);
     }
     this._commandDisposers.forEach((d) => d());
     this._commandDisposers = [];
@@ -181,6 +245,128 @@ export class AppRoot extends LitElement {
       this._unlistenClose();
       this._unlistenClose = null;
     }
+  }
+
+  /* ── Persistence & shell state ─────────────────────────── */
+
+  persistLayout() {
+    if (this.phoneMode) return;
+    try {
+      localStorage.setItem('spectre_layout', this.layout);
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  persistExplorer() {
+    if (this.phoneMode) return;
+    try {
+      localStorage.setItem('spectre_explorer_open', String(this.treeVisible));
+      localStorage.setItem('spectre_explorer_view', this.explorerView);
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  requestWorkspaceResize() {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('workspace-resize')));
+  }
+
+  setLayout(layout) {
+    if (!LAYOUTS.includes(layout)) return;
+    if (this.phoneMode && layout === 'split') layout = 'preview';
+    if (this.layout === layout) return;
+    this.layout = layout;
+    this.persistLayout();
+    this.requestWorkspaceResize();
+  }
+
+  showExplorerView(view) {
+    if (!EXPLORER_VIEWS.includes(view)) return;
+    this.explorerView = view;
+    this.treeVisible = true;
+    this.persistExplorer();
+    this.requestWorkspaceResize();
+  }
+
+  toggleExplorerView(view) {
+    if (!EXPLORER_VIEWS.includes(view)) return;
+    if (this.treeVisible && this.explorerView === view) {
+      this.treeVisible = false;
+    } else {
+      this.explorerView = view;
+      this.treeVisible = true;
+    }
+    this.persistExplorer();
+    this.requestWorkspaceResize();
+  }
+
+  openSearchView(initialQuery = '') {
+    this.explorerView = 'search';
+    this.treeVisible = true;
+    this.persistExplorer();
+    this.requestWorkspaceResize();
+    void this.updateComplete.then(() => {
+      const panel = this.querySelector('workspace-search-panel');
+      if (!panel) return;
+      if (initialQuery && typeof panel.setQuery === 'function') {
+        panel.setQuery(initialQuery);
+      }
+      if (typeof panel.focusSearch === 'function') panel.focusSearch();
+    });
+  }
+
+  handleExplorerToggle = (e) => {
+    this.toggleExplorerView(e.detail?.view);
+  };
+
+  handleLayoutChange = (e) => {
+    this.setLayout(e.detail?.layout);
+  };
+
+  handleExplorerViewRequest = (e) => {
+    this.showExplorerView(e.detail?.view);
+  };
+
+  handleLockToggle = () => {
+    projectManager.toggleLock();
+  };
+
+  handleCreateFile = () => {
+    const tree = this.querySelector('folder-tree');
+    if (tree && typeof tree.promptCreateFile === 'function') {
+      void tree.promptCreateFile('');
+    }
+  };
+
+  handleCreateFolder = () => {
+    const tree = this.querySelector('folder-tree');
+    if (tree && typeof tree.promptCreateFolder === 'function') {
+      void tree.promptCreateFolder('');
+    }
+  };
+
+  handlePhoneBreakpoint = () => {
+    const next = this._phoneMq ? this._phoneMq.matches : false;
+    this.setPhoneMode(next);
+  };
+
+  setPhoneMode(next) {
+    if (next === this.phoneMode) return;
+    if (next) {
+      this._desktopSnapshot = { layout: this.layout, treeVisible: this.treeVisible };
+      this.phoneMode = true;
+      if (this.layout === 'split') this.layout = 'preview';
+      this.treeVisible = false;
+    } else {
+      this.phoneMode = false;
+      if (this._desktopSnapshot) {
+        this.layout = this._desktopSnapshot.layout;
+        this.treeVisible = this._desktopSnapshot.treeVisible;
+        this._desktopSnapshot = null;
+      }
+    }
+    this.requestWorkspaceResize();
   }
 
   async handleResolveFsConflict() {
@@ -207,11 +393,9 @@ export class AppRoot extends LitElement {
   async handleShowGlobalDialog(e) {
     const { options, resolve } = e.detail;
     const dialogEl = document.getElementById('global-dialog');
-    
+
     if (dialogEl) {
-      // Await user interactions directly inside the template dialog instance
       const result = await dialogEl.open(options);
-      // Send the selection payload straight back down to your execution context
       resolve(result);
     } else {
       resolve(null);
@@ -219,64 +403,67 @@ export class AppRoot extends LitElement {
   }
 
   handleFilePicked = () => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024 && this.treeVisible) {
-      this.treeVisible = false;
+    if (
+      typeof window !== 'undefined' &&
+      (this.phoneMode || (window.innerWidth < 1024 && this.treeVisible))
+    ) {
+      if (this.treeVisible) {
+        this.treeVisible = false;
+        this.persistExplorer();
+        this.requestWorkspaceResize();
+      }
     }
   };
 
   handleTogglePanel(e) {
-    const { panel } = e.detail;
+    const { panel } = e.detail || {};
     if (panel === 'tree') {
       this.treeVisible = !this.treeVisible;
+      this.persistExplorer();
+      this.requestWorkspaceResize();
     } else if (panel === 'editor') {
-      this.editorVisible = !this.editorVisible;
+      if (this.layout === 'preview') this.setLayout('split');
+      else this.setLayout('preview');
     } else if (panel === 'preview') {
-      this.previewVisible = !this.previewVisible;
+      if (this.layout === 'editor') this.setLayout('split');
+      else this.setLayout('editor');
     }
   }
 
-  setFocusMode(enabled) {
-    if (enabled === this.focusMode) return;
-    if (enabled) {
-      this._focusRestore = {
-        treeVisible: this.treeVisible,
-        editorVisible: this.editorVisible,
-        previewVisible: this.previewVisible
-      };
-      this.focusMode = true;
-      this.treeVisible = false;
-      this.editorVisible = true;
-      this.previewVisible = false;
-    } else {
-      this.focusMode = false;
+  toggleFocusAlias() {
+    const inFocus = this.layout === 'editor' && !this.treeVisible;
+    if (inFocus) {
       if (this._focusRestore) {
+        this.layout = this._focusRestore.layout;
         this.treeVisible = this._focusRestore.treeVisible;
-        this.editorVisible = this._focusRestore.editorVisible;
-        this.previewVisible = this._focusRestore.previewVisible;
       } else {
+        this.layout = 'split';
         this.treeVisible = true;
-        this.editorVisible = true;
-        this.previewVisible = true;
       }
       this._focusRestore = null;
+    } else {
+      this._focusRestore = { layout: this.layout, treeVisible: this.treeVisible };
+      this.layout = 'editor';
+      this.treeVisible = false;
     }
-    this.classList.toggle('focus-mode', this.focusMode);
-    requestAnimationFrame(() => window.dispatchEvent(new Event('workspace-resize')));
+    this.persistLayout();
+    this.persistExplorer();
+    this.requestWorkspaceResize();
   }
 
   registerGlobalCommands() {
     const disposers = [
       commandService.register({
         id: 'view.toggleFocus',
-        title: 'Toggle Focus Mode',
+        title: 'Toggle Focus Mode (Write + Collapsed Explorer)',
         category: 'View',
         shortcut: 'Ctrl+Shift+M',
-        keywords: 'zen distraction free writing',
-        run: () => this.setFocusMode(!this.focusMode)
+        keywords: 'zen distraction free writing focus',
+        run: () => this.toggleFocusAlias()
       }),
       commandService.register({
         id: 'view.toggleTree',
-        title: 'Toggle File Explorer',
+        title: 'Toggle Explorer',
         category: 'View',
         run: () => this.handleTogglePanel({ detail: { panel: 'tree' } })
       }),
@@ -293,10 +480,59 @@ export class AppRoot extends LitElement {
         run: () => this.handleTogglePanel({ detail: { panel: 'preview' } })
       }),
       commandService.register({
+        id: 'view.layoutSplit',
+        title: 'Layout: Split (Editor + Preview)',
+        category: 'View',
+        keywords: 'split layout panes',
+        run: () => this.setLayout('split')
+      }),
+      commandService.register({
+        id: 'view.layoutEditor',
+        title: 'Layout: Write (Editor Only)',
+        category: 'View',
+        keywords: 'write editor only layout',
+        run: () => this.setLayout('editor')
+      }),
+      commandService.register({
+        id: 'view.layoutPreview',
+        title: 'Layout: Read (Preview Only)',
+        category: 'View',
+        keywords: 'read preview only layout',
+        run: () => this.setLayout('preview')
+      }),
+      commandService.register({
+        id: 'explorer.files',
+        title: 'Show Explorer: Files',
+        category: 'View',
+        keywords: 'explorer file tree',
+        run: () => this.showExplorerView('files')
+      }),
+      commandService.register({
+        id: 'explorer.search',
+        title: 'Show Explorer: Search Workspace',
+        category: 'View',
+        keywords: 'search find replace',
+        run: () => this.openSearchView()
+      }),
+      commandService.register({
+        id: 'explorer.outline',
+        title: 'Show Explorer: Document Outline',
+        category: 'View',
+        keywords: 'outline symbols',
+        run: () => this.showExplorerView('outline')
+      }),
+      commandService.register({
         id: 'view.toggleTheme',
         title: 'Toggle Light / Dark Theme',
         category: 'View',
         run: () => projectManager.setTheme(projectManager.theme$.value === 'dark' ? 'light' : 'dark')
+      }),
+      commandService.register({
+        id: 'settings.toggleLineNumbers',
+        title: 'Toggle Line Numbers',
+        category: 'Settings',
+        keywords: 'gutter line numbers',
+        run: () => projectManager.setLineNumbers(!projectManager.lineNumbers$.value)
       }),
       commandService.register({
         id: 'settings.toggleSpellcheck',
@@ -402,10 +638,9 @@ export class AppRoot extends LitElement {
     const active = this.activeFile;
     if (!active) return;
 
-    // Helper to resolve relative path strings
     const resolvePath = (basePath, relativePath) => {
       const baseSegments = basePath ? basePath.split('/') : [];
-      baseSegments.pop(); // remove file name segment to get current directory
+      baseSegments.pop();
       const relSegments = relativePath.split('/');
 
       for (const seg of relSegments) {
@@ -420,13 +655,12 @@ export class AppRoot extends LitElement {
     };
 
     const resolved = resolvePath(active.path, refPath);
-    
-    // Check if resolved file exists (exact or with common extensions like .dbml)
-    let fileExists = this.files.find(f => f.path === resolved && f.type === 'file');
+
+    let fileExists = this.files.find((f) => f.path === resolved && f.type === 'file');
     if (!fileExists) {
-      fileExists = this.files.find(f => f.path === resolved + '.dbml' && f.type === 'file');
+      fileExists = this.files.find((f) => f.path === resolved + '.dbml' && f.type === 'file');
     }
-    
+
     if (fileExists) {
       projectManager.openTab(fileExists.path);
       if (pointer) {
@@ -434,7 +668,6 @@ export class AppRoot extends LitElement {
         if (line) gotoLineWhenReady(fileExists.path, line);
       }
     } else {
-      // If file doesn't exist, prompt to create it! (Super user-friendly!)
       if (confirm(`Referenced file "${resolved}" does not exist. Would you like to create it?`)) {
         let content = '';
         const lowerResolved = resolved.toLowerCase();
@@ -455,71 +688,62 @@ export class AppRoot extends LitElement {
         } else if (lowerResolved.endsWith('.mermaid') || lowerResolved.endsWith('.mmd')) {
           content = `graph TD\n    A --> B`;
         }
-        
-        // Create the file directories
+
         const parts = resolved.split('/');
-        parts.pop(); // remove filename
+        parts.pop();
         let dirAccumulator = '';
         const createDirs = async () => {
           for (const part of parts) {
             dirAccumulator = dirAccumulator ? `${dirAccumulator}/${part}` : part;
-            const dirExists = this.files.some(f => f.type === 'dir' && f.path === dirAccumulator);
+            const dirExists = this.files.some((f) => f.type === 'dir' && f.path === dirAccumulator);
             if (!dirExists) {
               await projectManager.createFile(dirAccumulator, 'dir', '');
             }
           }
           await projectManager.createFile(resolved, 'file', content);
         };
-        createDirs();
+        void createDirs();
       }
     }
   }
 
-
-
   render() {
+    const editorVisible = this.layout !== 'preview';
+    const previewVisible = this.layout !== 'editor';
     return html`
-      <!-- App Header Bar -->
-      <app-header 
-        .treeVisible=${this.treeVisible}
-        .editorVisible=${this.editorVisible}
-        .previewVisible=${this.previewVisible}
-      ></app-header>
+      <div class="app-shell">
+        <activity-rail
+          .explorerOpen=${this.treeVisible}
+          .explorerView=${this.explorerView}
+          .layout=${this.layout}
+          .phoneMode=${this.phoneMode}
+        ></activity-rail>
 
-      <!-- Drag columns layout -->
-      <workspace-layout
-        class=${this.focusMode ? 'focus-mode' : ''}
-        .treeVisible=${this.treeVisible}
-        .editorVisible=${this.editorVisible}
-        .previewVisible=${this.previewVisible}
-      >
-        <!-- Column 1 slot -->
-        <workspace-sidebar slot="tree">
-          <folder-tree slot="files"></folder-tree>
-          <outline-panel slot="outline"></outline-panel>
-        </workspace-sidebar>
+        <workspace-layout
+          .treeVisible=${this.treeVisible}
+          .editorVisible=${editorVisible}
+          .previewVisible=${previewVisible}
+          .phoneMode=${this.phoneMode}
+        >
+          <workspace-sidebar slot="tree" .activeView=${this.explorerView}>
+            <folder-tree slot="files"></folder-tree>
+            <workspace-search-panel slot="search"></workspace-search-panel>
+            <outline-panel slot="outline"></outline-panel>
+          </workspace-sidebar>
 
-        <!-- Column 2 slot -->
-        <div slot="editor" style="display: flex; flex-direction: column; height: 100%;">
-          <tab-bar></tab-bar>
-          <format-toolbar></format-toolbar>
-          <code-editor style="flex: 1; overflow: hidden;"></code-editor>
-        </div>
+          <div slot="editor" class="editor-pane">
+            <tab-bar></tab-bar>
+            <code-editor style="flex: 1; overflow: hidden;"></code-editor>
+          </div>
 
-        <!-- Column 3 slot -->
-        <code-viewer slot="preview"></code-viewer>
-      </workspace-layout>
-
-      <app-footer class="no-print"></app-footer>
-
-      ${this.focusMode
-        ? html`<button class="focus-exit-btn no-print" @click=${() => this.setFocusMode(false)} title="Exit Focus Mode (Esc)">Exit Focus (Esc)</button>`
-        : ''}
+          <code-viewer slot="preview"></code-viewer>
+        </workspace-layout>
+      </div>
 
       <command-palette></command-palette>
-      <workspace-search-panel></workspace-search-panel>
       <app-dialog id="global-dialog"></app-dialog>
     `;
   }
 }
+
 customElements.define('app-root', AppRoot);

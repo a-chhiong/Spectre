@@ -1,21 +1,50 @@
 import { LitElement, html, css } from 'lit';
-import { BehaviorSubject } from 'rxjs';
+
+const STORAGE_WIDTH_KEY = 'spectre_explorer_width';
+const STORAGE_RATIO_KEY = 'spectre_split_ratio';
+const MIN_TREE_WIDTH = 160;
+const MAX_TREE_WIDTH = 450;
+const MIN_RATIO = 0.1;
+const MAX_RATIO = 0.9;
+
+function readNumber(key, fallback, min, max) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return Math.max(min, Math.min(max, value));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeNumber(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 export class WorkspaceLayout extends LitElement {
   static properties = {
     treeVisible: { type: Boolean },
     editorVisible: { type: Boolean },
     previewVisible: { type: Boolean },
+    phoneMode: { type: Boolean },
     isMobileLayout: { type: Boolean, state: true }
   };
 
   static styles = css`
     :host {
       display: grid;
+      flex: 1 1 auto;
       width: 100%;
-      height: calc(100dvh - var(--header-height) - var(--footer-height, 22px) - env(safe-area-inset-bottom, 0px));
-      background-color: var(--bg-primary);
-      transition: grid-template-columns 0.05s linear;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      background-color: var(--border, #e3e6ea);
       position: relative;
       overflow: hidden;
     }
@@ -25,35 +54,29 @@ export class WorkspaceLayout extends LitElement {
       flex-direction: column-reverse;
     }
 
-    :host(.focus-mode) {
-      display: block !important;
-      height: 100dvh !important;
-      background: var(--bg-primary);
-    }
-
-    :host(.focus-mode) .editor-col {
-      grid-column: 1 / -1 !important;
-      width: 100%;
-      max-width: 900px;
-      margin: 0 auto;
-      border: none !important;
-      background: var(--bg-primary);
-    }
-
-    :host(.focus-mode) .splitter,
-    :host(.focus-mode) .previewer-col,
-    :host(.focus-mode) .folder-tree-col {
-      display: none !important;
-    }
-
-    /* Column declarations */
     .column {
       height: 100%;
       overflow: hidden;
-      background-color: var(--bg-secondary);
+      background-color: var(--bg-chrome, #f7f8fa);
       position: relative;
       min-height: 0;
       min-width: 0;
+    }
+
+    .folder-tree-col {
+      grid-column: 1;
+      background-color: var(--bg-chrome, #f7f8fa);
+      overflow: visible;
+    }
+
+    .editor-col {
+      grid-column: 3;
+      background-color: var(--bg-editor, #ffffff);
+    }
+
+    .previewer-col {
+      grid-column: 5;
+      background-color: var(--bg-preview, #ffffff);
     }
 
     :host(.layout-vertical) .editor-col,
@@ -64,10 +87,10 @@ export class WorkspaceLayout extends LitElement {
     }
 
     :host(.layout-vertical) .previewer-col {
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border, #e3e6ea);
     }
 
-    /* Slide-over drawer for FolderTree on < 1024px */
+    /* Slide-over drawer for tablet widths (721–1023px) */
     :host(.layout-vertical) .folder-tree-col {
       position: absolute;
       top: 0;
@@ -75,8 +98,9 @@ export class WorkspaceLayout extends LitElement {
       bottom: 0;
       width: 280px;
       z-index: 60;
-      border-right: 1px solid var(--border-color);
-      box-shadow: var(--glass-shadow, 0 8px 32px rgba(0, 0, 0, 0.2));
+      border-right: 1px solid var(--border, #e3e6ea);
+      box-shadow: var(--shadow-pop, 0 8px 32px rgba(0, 0, 0, 0.2));
+      overflow: visible;
     }
 
     @media (max-width: 767px) {
@@ -89,112 +113,143 @@ export class WorkspaceLayout extends LitElement {
     .drawer-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.35);
-      backdrop-filter: blur(2px);
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(1px);
+      -webkit-backdrop-filter: blur(1px);
       z-index: 55;
     }
 
-    .folder-tree-col {
-      grid-column: 1;
-      border-right: 1px solid var(--border-color);
-    }
-
-    .editor-col {
-      grid-column: 3;
-    }
-
-    .previewer-col {
-      grid-column: 5;
-      border-left: 1px solid var(--border-color);
-    }
-
-    /* Splitter Handles */
+    /* 1px hairline splitters with an 8px forgiving hit area */
     .splitter {
       height: 100%;
-      background-color: var(--border-color);
+      width: 1px;
+      background-color: var(--border, #e3e6ea);
       cursor: col-resize;
       position: relative;
-      z-index: 10;
-      transition: background-color var(--transition-normal);
+      z-index: 20;
+      touch-action: none;
     }
 
     .splitter-1 {
       grid-column: 2;
-      width: 4px;
     }
 
     .splitter-2 {
       grid-column: 4;
-      width: 4px;
     }
 
-    .splitter:hover, .splitter.dragging {
-      background-color: var(--accent-color);
+    .splitter::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -4px;
+      right: -4px;
+      z-index: 1;
     }
 
-    /* Small hover indicator pill */
     .splitter::after {
       content: '';
       position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 2px;
-      height: 24px;
-      border-radius: 1px;
-      background-color: var(--text-secondary);
-      opacity: 0.3;
-      transition: opacity var(--transition-normal);
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 1px;
+      background: var(--accent, #0ea5b4);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      z-index: 2;
     }
 
-    .splitter:hover::after, .splitter.dragging::after {
+    .splitter:hover::after,
+    .splitter.dragging::after {
       opacity: 1;
-      background-color: var(--text-primary);
     }
 
-    /* Chartre-style horizontal row-resize splitter on < 1024px */
+    body.is-resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+
     :host(.layout-vertical) .splitter-1 {
       display: none !important;
     }
 
     :host(.layout-vertical) .splitter-2 {
       width: 100%;
-      height: 4px;
+      height: 1px;
+      flex: 0 0 1px;
       cursor: row-resize;
-      flex-shrink: 0;
-      touch-action: none;
+    }
+
+    :host(.layout-vertical) .splitter-2::before {
+      top: -4px;
+      bottom: -4px;
+      left: 0;
+      right: 0;
     }
 
     :host(.layout-vertical) .splitter-2::after {
-      width: 36px;
-      height: 16px;
-      border-radius: 2px;
-      background-color: transparent;
-      border-top: 2px solid var(--text-secondary);
-      opacity: 0.35;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -1px);
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 1px;
     }
 
-    :host(.layout-vertical) .splitter-2:hover::after,
-    :host(.layout-vertical) .splitter-2.dragging::after {
-      opacity: 1;
-      border-top-color: var(--text-primary);
-    }
-
-    /* Hiding classes */
     .hidden {
       display: none !important;
     }
 
-    /* Workspace placeholder style */
+    /* Phone breakpoint: single-pane shell, Explorer becomes a slide-over sheet */
+    :host(.phone-layout) {
+      display: block;
+    }
+
+    :host(.phone-layout) .column {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    :host(.phone-layout) .editor-col,
+    :host(.phone-layout) .previewer-col {
+      z-index: 1;
+    }
+
+    :host(.phone-layout) .folder-tree-col {
+      left: 0;
+      right: auto;
+      top: 0;
+      bottom: 0;
+      width: min(320px, 86%);
+      z-index: 70;
+      border-right: 1px solid var(--border, #e3e6ea);
+      box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
+      animation: phone-drawer-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    :host(.phone-layout) .splitter {
+      display: none !important;
+    }
+
+    :host(.phone-layout) .drawer-backdrop {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 65;
+      background: rgba(10, 12, 16, 0.38);
+    }
+
+    @keyframes phone-drawer-in {
+      from { transform: translateX(-100%); opacity: 0.6; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
     .workspace-placeholder {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -204,12 +259,6 @@ export class WorkspaceLayout extends LitElement {
       z-index: 20;
       padding: 2rem;
       text-align: center;
-      animation: fadeIn 0.3s ease-out;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: scale(0.98); }
-      to { opacity: 1; transform: scale(1); }
     }
 
     .placeholder-icon {
@@ -223,7 +272,6 @@ export class WorkspaceLayout extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
       border: 1px solid var(--border-color);
     }
 
@@ -265,18 +313,22 @@ export class WorkspaceLayout extends LitElement {
       font-size: 0.9rem;
       font-weight: 500;
       cursor: pointer;
-      transition: all var(--transition-normal);
     }
 
     .placeholder-btn:hover {
       background-color: var(--bg-tertiary);
       border-color: var(--accent-color);
-      transform: translateY(-1px);
     }
 
     .placeholder-btn svg {
       width: 16px;
       height: 16px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :host(.phone-layout) .folder-tree-col {
+        animation: none;
+      }
     }
 
     @media print {
@@ -310,12 +362,14 @@ export class WorkspaceLayout extends LitElement {
     this.treeVisible = true;
     this.editorVisible = true;
     this.previewVisible = true;
-    this.isMobileLayout = typeof window !== 'undefined' ? window.innerWidth < 1024 : false;
+    this.phoneMode = false;
+    this.isMobileLayout =
+      typeof window !== 'undefined' && !this.phoneMode ? window.innerWidth < 1024 : false;
 
-    // Default column widths / vertical split percentages
-    this.treeWidth = 260;
-    this.editorWidthPercent = 40;
-    this.previewWidthPercent = 40;
+    this.treeWidth = readNumber(STORAGE_WIDTH_KEY, 236, MIN_TREE_WIDTH, MAX_TREE_WIDTH);
+    const ratio = readNumber(STORAGE_RATIO_KEY, 0.46, MIN_RATIO, MAX_RATIO);
+    this.editorWidthPercent = ratio * 100;
+    this.previewWidthPercent = 100 - this.editorWidthPercent;
     this.previewHeightPercent = 50;
     this.editorHeightPercent = 50;
   }
@@ -324,11 +378,11 @@ export class WorkspaceLayout extends LitElement {
     super.connectedCallback();
     this._mediaQuery = window.matchMedia('(max-width: 1023px)');
     this._syncBreakpoint = () => {
-      const mobile = this._mediaQuery.matches;
-      if (this.isMobileLayout !== mobile) {
-        this.isMobileLayout = mobile;
+      const nextMobile = this.phoneMode ? false : this._mediaQuery.matches;
+      if (this.isMobileLayout !== nextMobile) {
+        this.isMobileLayout = nextMobile;
       }
-      this.classList.toggle('layout-vertical', mobile);
+      this._applyLayoutClasses();
       this.updateLayoutColumns();
       this.dispatchEvent(new CustomEvent('workspace-resize', { bubbles: true, composed: true }));
     };
@@ -343,31 +397,45 @@ export class WorkspaceLayout extends LitElement {
   }
 
   firstUpdated() {
-    if (this._syncBreakpoint) {
-      this._syncBreakpoint();
-    } else {
-      this.updateLayoutColumns();
-    }
+    this._applyLayoutClasses();
+    this.updateLayoutColumns();
+    requestAnimationFrame(() => {
+      if (this.isConnected && this._syncBreakpoint) this._syncBreakpoint();
+    });
   }
 
   updated(changedProperties) {
+    if (changedProperties.has('phoneMode') || changedProperties.has('isMobileLayout')) {
+      this._applyLayoutClasses();
+    }
     if (
       changedProperties.has('treeVisible') ||
       changedProperties.has('editorVisible') ||
       changedProperties.has('previewVisible') ||
-      changedProperties.has('isMobileLayout')
+      changedProperties.has('isMobileLayout') ||
+      changedProperties.has('phoneMode')
     ) {
       this.updateLayoutColumns();
       this.dispatchEvent(new CustomEvent('workspace-resize', { bubbles: true, composed: true }));
     }
   }
 
-  /**
-   * Recalculate grid columns (desktop) or vertical flex ratios (< 1024px)
-   */
+  _applyLayoutClasses() {
+    const vertical = !this.phoneMode && this.isMobileLayout;
+    this.classList.toggle('layout-vertical', vertical);
+    this.classList.toggle('phone-layout', !!this.phoneMode);
+  }
+
   updateLayoutColumns() {
     const editorCol = this.renderRoot?.querySelector('.editor-col');
     const previewCol = this.renderRoot?.querySelector('.previewer-col');
+
+    if (this.phoneMode) {
+      this.style.gridTemplateColumns = '';
+      if (editorCol) editorCol.style.flex = '';
+      if (previewCol) previewCol.style.flex = '';
+      return;
+    }
 
     if (this.isMobileLayout) {
       this.style.gridTemplateColumns = '';
@@ -393,62 +461,47 @@ export class WorkspaceLayout extends LitElement {
     let previewSpec = '0px';
 
     if (this.treeVisible) {
-      if (!this.editorVisible && !this.previewVisible) {
-        treeSpec = '1fr';
-      } else {
-        treeSpec = `${this.treeWidth}px`;
-      }
+      treeSpec = !this.editorVisible && !this.previewVisible ? '1fr' : `${this.treeWidth}px`;
     }
 
     if (this.treeVisible && (this.editorVisible || this.previewVisible)) {
-      split1Spec = '4px';
+      split1Spec = '1px';
     }
 
     if (this.editorVisible) {
-      if (this.previewVisible) {
-        editorSpec = `${this.editorWidthPercent}fr`;
-      } else {
-        editorSpec = '1fr'; // fills remainder
-      }
+      editorSpec = this.previewVisible ? `${this.editorWidthPercent}fr` : '1fr';
     }
 
     if (this.editorVisible && this.previewVisible) {
-      split2Spec = '4px';
+      split2Spec = '1px';
     }
 
     if (this.previewVisible) {
-      if (this.editorVisible) {
-        previewSpec = `${this.previewWidthPercent}fr`;
-      } else {
-        previewSpec = '1fr'; // fills remainder
-      }
+      previewSpec = this.editorVisible ? `${this.previewWidthPercent}fr` : '1fr';
     }
 
     this.style.gridTemplateColumns = `${treeSpec} ${split1Spec} ${editorSpec} ${split2Spec} ${previewSpec}`;
   }
 
-  /**
-   * Handle dragging on Splitter 1 (Tree <-> Editor)
-   */
   startSplitter1Drag(e) {
     e.preventDefault();
-    const splitter = e.target;
+    const splitter = e.currentTarget;
     splitter.classList.add('dragging');
+    document.body.classList.add('is-resizing');
 
     const handlePointerMove = (moveEvent) => {
       const containerRect = this.getBoundingClientRect();
       const newWidth = moveEvent.clientX - containerRect.left;
-      
-      // Clamp tree width between 160px and 450px
-      this.treeWidth = Math.max(160, Math.min(450, newWidth));
+      this.treeWidth = Math.max(MIN_TREE_WIDTH, Math.min(MAX_TREE_WIDTH, newWidth));
       this.updateLayoutColumns();
     };
 
     const handlePointerUp = () => {
       splitter.classList.remove('dragging');
+      document.body.classList.remove('is-resizing');
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      // Trigger event to notify editors (like CodeMirror) to refresh layout sizes
+      writeNumber(STORAGE_WIDTH_KEY, Math.round(this.treeWidth));
       this.dispatchEvent(new CustomEvent('workspace-resize', { bubbles: true, composed: true }));
     };
 
@@ -456,19 +509,17 @@ export class WorkspaceLayout extends LitElement {
     window.addEventListener('pointerup', handlePointerUp);
   }
 
-  /**
-   * Handle dragging on Splitter 2 (Desktop: Editor <-> Previewer; Vertical: Preview <-> Editor)
-   */
   startSplitter2Drag(e) {
     e.preventDefault();
-    const splitter = e.target;
+    const splitter = e.currentTarget;
     splitter.classList.add('dragging');
+    document.body.classList.add('is-resizing');
 
     const handlePointerMove = (moveEvent) => {
       const containerRect = this.getBoundingClientRect();
 
-      if (this.isMobileLayout) {
-        const totalAvailableHeight = Math.max(1, containerRect.height - 4);
+      if (this.isMobileLayout && !this.phoneMode) {
+        const totalAvailableHeight = Math.max(1, containerRect.height - 1);
         const dragRelativeY = moveEvent.clientY - containerRect.top;
         const previewPercent = Math.max(15, Math.min(85, (dragRelativeY / totalAvailableHeight) * 100));
         this.previewHeightPercent = previewPercent;
@@ -477,28 +528,24 @@ export class WorkspaceLayout extends LitElement {
         return;
       }
 
-      // Find position of Splitter 1 in pixels
-      const split1Width = this.treeVisible ? this.treeWidth + 4 : 0;
-
+      const split1Width = this.treeVisible ? this.treeWidth + 1 : 0;
       const editorClientLeft = containerRect.left + split1Width;
-      const totalAvailableWidth = containerRect.right - editorClientLeft - 4; // remaining workspace
-
+      const totalAvailableWidth = Math.max(1, containerRect.width - split1Width - 1);
       const dragRelativeX = moveEvent.clientX - editorClientLeft;
-
-      // Calculate split percentage
-      const editorPercent = Math.max(10, Math.min(90, (dragRelativeX / totalAvailableWidth) * 100));
-      const previewPercent = 100 - editorPercent;
-
-      this.editorWidthPercent = editorPercent;
-      this.previewWidthPercent = previewPercent;
-
+      const ratio = Math.max(MIN_RATIO, Math.min(MAX_RATIO, dragRelativeX / totalAvailableWidth));
+      this.editorWidthPercent = ratio * 100;
+      this.previewWidthPercent = 100 - ratio * 100;
       this.updateLayoutColumns();
     };
 
     const handlePointerUp = () => {
       splitter.classList.remove('dragging');
+      document.body.classList.remove('is-resizing');
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      if (!this.isMobileLayout && !this.phoneMode) {
+        writeNumber(STORAGE_RATIO_KEY, Number((this.editorWidthPercent / 100).toFixed(4)));
+      }
       this.dispatchEvent(new CustomEvent('workspace-resize', { bubbles: true, composed: true }));
     };
 
@@ -506,35 +553,39 @@ export class WorkspaceLayout extends LitElement {
     window.addEventListener('pointerup', handlePointerUp);
   }
 
-  /**
-   * Double-clicking splitters toggles/collapses adjacent panels
-   */
   handleSplitter1DoubleClick() {
-    this.dispatchEvent(new CustomEvent('toggle-panel', {
-      detail: { panel: 'tree' },
-      bubbles: true,
-      composed: true
-    }));
+    this.dispatchEvent(
+      new CustomEvent('toggle-panel', {
+        detail: { panel: 'tree' },
+        bubbles: true,
+        composed: true
+      })
+    );
   }
 
   handleSplitter2DoubleClick() {
-    this.dispatchEvent(new CustomEvent('toggle-panel', {
-      detail: { panel: 'preview' },
-      bubbles: true,
-      composed: true
-    }));
+    this.dispatchEvent(
+      new CustomEvent('toggle-panel', {
+        detail: { panel: 'preview' },
+        bubbles: true,
+        composed: true
+      })
+    );
   }
 
   togglePanel(panel) {
-    this.dispatchEvent(new CustomEvent('toggle-panel', {
-      detail: { panel },
-      bubbles: true,
-      composed: true
-    }));
+    this.dispatchEvent(
+      new CustomEvent('toggle-panel', {
+        detail: { panel },
+        bubbles: true,
+        composed: true
+      })
+    );
   }
 
   render() {
     const allHidden = !this.treeVisible && !this.editorVisible && !this.previewVisible;
+    const showBackdrop = (this.phoneMode || this.isMobileLayout) && this.treeVisible;
 
     if (allHidden) {
       return html`
@@ -547,7 +598,7 @@ export class WorkspaceLayout extends LitElement {
             </svg>
           </div>
           <h3>All Panels Hidden</h3>
-          <p>Bring them back using the buttons below or the header controls.</p>
+          <p>Bring them back using the buttons below or the activity rail controls.</p>
           <div class="placeholder-actions">
             <button class="placeholder-btn" @click=${() => this.togglePanel('tree')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
@@ -567,39 +618,35 @@ export class WorkspaceLayout extends LitElement {
     }
 
     return html`
-      ${this.isMobileLayout && this.treeVisible ? html`
-        <div class="drawer-backdrop" @click=${() => this.togglePanel('tree')}></div>
-      ` : ''}
+      ${showBackdrop
+        ? html`<div class="drawer-backdrop" @click=${() => this.togglePanel('tree')}></div>`
+        : ''}
 
-      <!-- Column 1: Folder Tree (or Slide-Over Drawer on < 1024px) -->
       <div class="column folder-tree-col ${this.treeVisible ? '' : 'hidden'}">
         <slot name="tree"></slot>
       </div>
 
-      <!-- Splitter 1 -->
-      <div 
-        class="splitter splitter-1 ${(this.treeVisible && (this.editorVisible || this.previewVisible)) ? '' : 'hidden'}"
+      <div
+        class="splitter splitter-1 ${this.treeVisible && (this.editorVisible || this.previewVisible) ? '' : 'hidden'}"
         @pointerdown=${this.startSplitter1Drag}
         @dblclick=${this.handleSplitter1DoubleClick}
       ></div>
 
-      <!-- Column 2: Code Editor -->
       <div class="column editor-col ${this.editorVisible ? '' : 'hidden'}">
         <slot name="editor"></slot>
       </div>
 
-      <!-- Splitter 2 -->
-      <div 
-        class="splitter splitter-2 ${(this.previewVisible && this.editorVisible) ? '' : 'hidden'}"
+      <div
+        class="splitter splitter-2 ${this.previewVisible && this.editorVisible ? '' : 'hidden'}"
         @pointerdown=${this.startSplitter2Drag}
         @dblclick=${this.handleSplitter2DoubleClick}
       ></div>
 
-      <!-- Column 3: Previewer -->
       <div class="column previewer-col ${this.previewVisible ? '' : 'hidden'}">
         <slot name="preview"></slot>
       </div>
     `;
   }
 }
+
 customElements.define('workspace-layout', WorkspaceLayout);

@@ -34,7 +34,8 @@ export class CodeEditor extends LitElement {
       flex-direction: column;
       height: 100%;
       width: 100%;
-      background-color: var(--bg-primary);
+      background-color: var(--bg-editor, var(--bg-primary));
+      color: var(--text, var(--text-primary));
     }
 
     .editor-container {

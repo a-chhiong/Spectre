@@ -44,6 +44,23 @@ html:root {
   --bg-secondary: var(--viewer-surface-raised);
   --bg-tertiary: var(--viewer-surface-strong);
   --border-color: var(--viewer-border);
+
+  /* Map Quiet Rails chrome tokens onto VS Code's preview palette. */
+  --bg-chrome: var(--viewer-surface-raised);
+  --bg-raised: var(--viewer-surface-raised);
+  --bg-hover: var(--viewer-surface-strong);
+  --bg-canvas-muted: var(--viewer-surface);
+  --bg-input: var(--viewer-surface-raised);
+  --tab-active: var(--viewer-surface-raised);
+  --border: var(--viewer-border);
+  --border-strong: var(--viewer-border);
+  --text: var(--text-primary);
+  --text-2: var(--text-secondary);
+  --text-3: var(--vscode-descriptionForeground, var(--text-secondary));
+  --accent: var(--accent-color);
+  --accent-fg: var(--accent-color);
+  --accent-soft: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent-color) 30%, transparent);
 }
 
 html,

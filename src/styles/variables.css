@@ -10,7 +10,48 @@
   --header-height: 38px;
   --tabbar-height: 30px;
   --footer-height: 22px;
+  --rail-w: 46px;
+  --strip-h: 32px;
   --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Quiet Rails shell surfaces & chrome */
+  --bg-rail: #eef0f3;
+  --bg-chrome: #f7f8fa;
+  --bg-editor: #ffffff;
+  --bg-preview: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-hover: #ebeef2;
+  --bg-canvas-muted: #f5f6f8;
+  --bg-input: #ffffff;
+  --tab-active: #ffffff;
+  --border: var(--border-color);
+  --border-strong: #cfd4db;
+  --text: var(--text-primary);
+  --text-2: var(--text-secondary);
+  --text-3: #8a93a0;
+  --danger: #d14343;
+  --accent: var(--accent-color);
+  --accent-fg: color-mix(in srgb, var(--accent-color) 74%, #000);
+  --accent-soft: rgba(var(--accent-color-rgb), 0.1);
+  --accent-ring: rgba(var(--accent-color-rgb), 0.26);
+  --fmt-markdown: #3b82f6;
+  --fmt-openapi: #10b981;
+  --fmt-yaml: #d97706;
+  --fmt-json: #eab308;
+  --fmt-dbml: #8b5cf6;
+  --fmt-mermaid: #0d9488;
+  --fmt-plantuml: #ea580c;
+  --fmt-html: #ef4444;
+  --shadow-pop: 0 14px 36px rgba(18, 22, 28, 0.14), 0 2px 6px rgba(18, 22, 28, 0.06);
+  --shadow-card: 0 8px 24px rgba(18, 22, 28, 0.07), 0 1px 2px rgba(18, 22, 28, 0.05);
+  --green: #10b981;
+  --amber: #f59e0b;
+  --callout-note-bg: #eff6ff;
+  --callout-note-border: #dbeafe;
+  --callout-note-fg: #1d4ed8;
+  --callout-tip-bg: #f0fdfa;
+  --callout-tip-border: #ccfbf1;
+  --callout-tip-fg: #0f766e;
   --border-radius-sm: 4px;
   --border-radius-md: 8px;
   --border-radius-lg: 12px;
@@ -83,6 +124,42 @@
   /* Legacy aliases kept for existing diagram surfaces */
   --diagram-surface: var(--viewer-surface);
   --diagram-border: var(--viewer-border);
+}
+
+/* Quiet Rails dark chrome tokens (resolved colors first computed in :root,
+   then overridden here so dynamic --accent-color tinting keeps working). */
+html[data-theme="dark"] {
+  --bg-rail: #111214;
+  --bg-chrome: #17181b;
+  --bg-editor: #191a1e;
+  --bg-preview: #1b1c20;
+  --bg-raised: #23252b;
+  --bg-hover: #24262c;
+  --bg-canvas-muted: #15161a;
+  --bg-input: #1f2126;
+  --tab-active: #25272d;
+  --border-strong: #383c46;
+  --text-3: #727a88;
+  --danger: #f87171;
+  --accent-fg: color-mix(in srgb, var(--accent-color) 72%, #fff);
+  --accent-soft: rgba(var(--accent-color-rgb), 0.12);
+  --accent-ring: rgba(var(--accent-color-rgb), 0.3);
+  --fmt-markdown: #60a5fa;
+  --fmt-openapi: #34d399;
+  --fmt-yaml: #fbbf24;
+  --fmt-json: #fbbf24;
+  --fmt-dbml: #a78bfa;
+  --fmt-mermaid: #2dd4bf;
+  --fmt-plantuml: #fb923c;
+  --fmt-html: #f87171;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --callout-note-bg: rgba(59, 130, 246, 0.1);
+  --callout-note-border: rgba(59, 130, 246, 0.22);
+  --callout-note-fg: #93c5fd;
+  --callout-tip-bg: rgba(20, 184, 166, 0.1);
+  --callout-tip-border: rgba(20, 184, 166, 0.22);
+  --callout-tip-fg: #5eead4;
 }
 
 /* Dark Theme Overrides */

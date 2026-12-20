@@ -12,10 +12,57 @@ html, body {
   width: 100%;
   height: 100%;
   font-family: var(--font-sans);
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
+  background-color: var(--bg-chrome, var(--bg-primary));
+  color: var(--text, var(--text-primary));
   overflow: hidden;
   transition: background-color var(--transition-normal), color var(--transition-normal);
+}
+
+/* ── Quiet Rails app shell ─────────────────────────────────── */
+app-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-chrome, var(--bg-primary));
+  color: var(--text, var(--text-primary));
+  font-family: var(--font-sans);
+}
+
+.app-shell {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-chrome, var(--bg-primary));
+}
+
+.editor-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background-color: var(--bg-editor, var(--bg-primary));
+}
+
+@media (max-width: 720px) {
+  :root {
+    --strip-h: 40px;
+  }
+  .app-shell {
+    flex-direction: column;
+  }
+}
+
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 /* Scrollbar Customization */
@@ -55,60 +102,39 @@ html, body {
   -webkit-backdrop-filter: blur(12px);
 }
 
-/* Focus / distraction-free writing mode */
-app-root.focus-mode app-header,
-app-root.focus-mode app-footer,
-app-root.focus-mode workspace-sidebar {
-  display: none !important;
-}
-
-.focus-exit-btn {
-  position: fixed;
-  top: 10px;
-  right: 14px;
-  z-index: 500;
-  border: 1px solid var(--border-color);
-  background: var(--glass-bg, var(--bg-secondary));
-  color: var(--text-secondary);
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 0.7rem;
-  font-family: var(--font-sans);
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  opacity: 0.35;
-  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
-}
-.focus-exit-btn:hover {
-  opacity: 1;
-  color: var(--text-primary);
-  border-color: var(--accent-color);
-}
-
-/* Toast notifications */
+/* Toast notifications (bottom-center Quiet Rails pill) */
 .spectre-toast {
   position: fixed;
-  right: 18px;
-  bottom: calc(var(--footer-height, 22px) + 14px);
+  left: 50%;
+  bottom: 20px;
   z-index: 10050;
-  max-width: 360px;
-  padding: 8px 12px;
-  border-radius: 7px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  box-shadow: var(--glass-shadow, 0 10px 28px rgba(0, 0, 0, 0.22));
+  max-width: min(420px, calc(100vw - 80px));
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: color-mix(in srgb, #111318 90%, transparent);
+  color: #f3f4f6;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 11.5px;
+  font-weight: 500;
   line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0;
-  transform: translateY(6px);
+  transform: translate(-50%, 10px);
   transition: opacity 0.18s ease, transform 0.18s ease;
   pointer-events: none;
 }
+html[data-theme="dark"] .spectre-toast {
+  background: #e9ebef;
+  color: #16181c;
+  border-color: transparent;
+}
 .spectre-toast.visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate(-50%, 0);
 }
 .spectre-toast-success {
   border-left: 3px solid var(--color-success, #10b981);
@@ -118,6 +144,13 @@ app-root.focus-mode workspace-sidebar {
 }
 .spectre-toast-info {
   border-left: 3px solid var(--accent-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 
 /* Print-only cover page (injected temporarily by PDF export) */
@@ -142,8 +175,8 @@ app-root.focus-mode workspace-sidebar {
   }
   
   /* Hide UI elements except the Previewer Panel */
-  app-header,
-  app-footer,
+  activity-rail,
+  tab-bar,
   .folder-tree-col,
   .editor-col,
   .splitter-col,
@@ -152,6 +185,7 @@ app-root.focus-mode workspace-sidebar {
   .no-print,
   format-toolbar,
   workspace-sidebar,
+  .drawer-backdrop,
   .spectre-toast {
     display: none !important;
   }

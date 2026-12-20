@@ -54,36 +54,47 @@ export class ToolBar extends LitElement {
     :host {
       display: flex;
       align-items: center;
-      gap: 5px;
-      padding: 0 10px !important;
-      background: var(--bg-secondary);
-      border-bottom: 1px solid var(--border-color);
-      height: var(--tabbar-height);
+      gap: 4px;
+      padding: 0 6px 0 10px !important;
+      background: var(--bg-chrome, #f7f8fa);
+      border-bottom: 1px solid var(--border, #e3e6ea);
+      height: var(--strip-h, 32px);
       user-select: none;
       flex-shrink: 0;
       width: 100%;
       min-width: 0;
       box-sizing: border-box;
       container-type: inline-size;
+      font-family: var(--font-sans);
+      color: var(--text, #1c2026);
+    }
+
+    .format-glyph {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 15px;
+      height: 15px;
     }
 
     .filename {
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--text, #1c2026);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       flex: 1;
       min-width: 0;
+      letter-spacing: -0.005em;
     }
 
     .dbml-breadcrumb {
       display: flex;
       align-items: center;
-      font-size: 0.78rem;
+      font-size: 11.5px;
       font-weight: 500;
-      color: var(--text-secondary);
+      color: var(--text-2, #5b6471);
       gap: 5px;
       flex: 1;
       min-width: 0;
@@ -96,57 +107,26 @@ export class ToolBar extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    
-    .dbml-breadcrumb-item {
       cursor: pointer;
-      color: var(--text-secondary);
+      color: var(--text-2, #5b6471);
       transition: color 0.15s;
     }
     
     .dbml-breadcrumb-item:hover {
-      color: var(--text-primary);
+      color: var(--text, #1c2026);
       text-decoration: underline;
     }
 
     .dbml-breadcrumb-item.active {
-      color: var(--text-primary);
-      font-weight: 600;
+      color: var(--text, #1c2026);
+      font-weight: 650;
       cursor: default;
       text-decoration: none;
     }
 
     .dbml-breadcrumb-sep {
-      color: var(--border-color);
+      color: var(--text-3, #8a93a0);
       user-select: none;
-    }
-
-    .format-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      height: 22px;
-      padding: 0 8px;
-      border: none;
-      border-radius: 6px;
-      background: var(--bg-tertiary);
-      background: color-mix(in srgb, var(--format-color, var(--accent-color)) 13%, transparent);
-      color: var(--format-color, var(--accent-color));
-      font-family: var(--font-sans);
-      font-size: 0.63rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      white-space: nowrap;
-      flex-shrink: 0;
-      box-sizing: border-box;
-      position: relative;
-      cursor: default;
-    }
-
-    .format-chip > span {
-      line-height: 1.2;
-      display: inline-block;
     }
 
     .format-icon {
@@ -216,50 +196,50 @@ export class ToolBar extends LitElement {
     .structured-tools {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex: 0 1 auto;
       min-width: 0;
       margin-right: 2px;
       padding-right: 4px;
-      border-right: 1px solid var(--border-color);
+      border-right: 1px solid var(--border, #e3e6ea);
     }
 
     .structured-count {
       font-family: var(--font-sans);
-      font-size: 0.66rem;
+      font-size: 10.5px;
       font-weight: 500;
-      color: var(--text-secondary);
+      color: var(--text-3, #8a93a0);
       white-space: nowrap;
       flex-shrink: 0;
       font-variant-numeric: tabular-nums;
+      padding-left: 2px;
     }
 
     .structured-filter {
-      flex: 0 1 210px;
-      width: 210px;
+      flex: 0 1 138px;
+      width: 138px;
       min-width: 64px;
-      max-width: 240px;
+      max-width: 180px;
       height: 24px;
-      padding: 0 9px;
-      border: 1px solid var(--border-color);
+      padding: 0 7px;
+      border: 1px solid var(--border, #e3e6ea);
       border-radius: 6px;
-      background: var(--bg-primary);
-      color: var(--text-primary);
+      background: var(--bg-input, #ffffff);
+      color: var(--text, #1c2026);
       font-family: var(--font-sans);
-      font-size: 0.72rem;
+      font-size: 11px;
       outline: none;
       box-sizing: border-box;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
 
     .structured-filter::placeholder {
-      color: var(--text-secondary);
-      opacity: 0.78;
+      color: var(--text-3, #8a93a0);
     }
 
     .structured-filter:focus {
-      border-color: var(--accent-color);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 18%, transparent);
+      border-color: var(--accent, #0ea5b4);
+      box-shadow: 0 0 0 2px var(--accent-ring, rgba(14, 165, 180, 0.26));
     }
 
     .structured-detail-btn svg {
@@ -299,35 +279,33 @@ export class ToolBar extends LitElement {
     .diagram-actions {
       display: inline-flex;
       align-items: center;
-      gap: 1px;
+      gap: 2px;
       flex-shrink: 0;
       margin-right: 2px;
       padding-right: 4px;
-      border-right: 1px solid var(--border-color);
+      border-right: 1px solid var(--border, #e3e6ea);
     }
 
     .diagram-zoom-btn {
       height: 24px;
-      min-width: 48px;
-      padding: 0 6px;
-      border: 1px solid var(--border-color);
-      border-radius: 5px;
-      background: var(--bg-primary);
-      color: var(--text-secondary);
+      min-width: 42px;
+      padding: 0 4px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2, #5b6471);
       font-family: var(--font-sans);
-      font-size: 0.68rem;
-      font-weight: 500;
+      font-size: 10.5px;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
-      letter-spacing: 0.01em;
       cursor: pointer;
       white-space: nowrap;
-      transition: border-color 0.15s, color 0.15s, background 0.15s;
+      transition: color 0.15s, background 0.15s;
     }
 
     .diagram-zoom-btn:hover {
-      border-color: var(--accent-color);
-      color: var(--accent-color);
-      background: var(--bg-tertiary);
+      color: var(--text, #1c2026);
+      background: var(--bg-hover, #ebeef2);
     }
 
     .style-popover {
@@ -335,29 +313,28 @@ export class ToolBar extends LitElement {
       top: 100%;
       right: 0;
       margin-top: 4px;
-      width: 236px;
-      padding: 8px 10px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-color);
-      border-radius: var(--border-radius-md, 8px);
-      box-shadow: var(--glass-shadow);
+      width: 244px;
+      padding: 9px 10px;
+      background: var(--bg-raised, #ffffff);
+      border: 1px solid var(--border-strong, #cfd4db);
+      border-radius: 11px;
+      box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
       display: flex;
       flex-direction: column;
       gap: 6px;
       z-index: 9999;
       font-family: var(--font-sans);
-      color: var(--text-primary);
+      color: var(--text, #1c2026);
       animation: os-slide-down 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .style-title {
-      font-size: 0.62rem;
+      font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--text-secondary);
-      padding-bottom: 2px;
-      border-bottom: 1px solid var(--border-color);
+      color: var(--text-3, #8a93a0);
+      padding: 1px 2px 6px;
     }
 
     .style-row {
@@ -365,24 +342,26 @@ export class ToolBar extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      font-size: 0.74rem;
-      color: var(--text-secondary);
+      padding: 5px 2px;
+      font-size: 11.5px;
+      color: var(--text-2, #5b6471);
     }
 
     .style-row select {
-      max-width: 130px;
-      padding: 2px 4px;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      font-size: 0.7rem;
+      max-width: 124px;
+      height: 24px;
+      padding: 0 5px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 6px;
+      background: var(--bg-input, #ffffff);
+      color: var(--text, #1c2026);
+      font-size: 11px;
       font-family: var(--font-sans);
       outline: none;
     }
 
     .style-row select:focus {
-      border-color: var(--accent-color);
+      border-color: var(--accent, #0ea5b4);
     }
 
     .tint-color-control {
@@ -429,34 +408,33 @@ export class ToolBar extends LitElement {
 
     .os-toolbar-btn {
       background: none;
-      border: 1px solid transparent;
+      border: 0;
       border-radius: 6px;
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      color: var(--text-secondary);
-      font-size: 14px;
+      color: var(--text-2, #5b6471);
+      font-size: 13px;
       padding: 0;
       flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      transition: background 0.15s, color 0.15s;
     }
 
     .os-toolbar-btn:hover,
     .os-toolbar-btn.active {
-      background: var(--bg-tertiary);
-      border-color: var(--border-color);
-      color: var(--text-primary);
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
 
     .os-toolbar-btn svg {
-      width: 17px;
-      height: 17px;
+      width: 15px;
+      height: 15px;
       padding: 0;
       display: block;
-      stroke-width: 2.1;
+      stroke-width: 1.8;
     }
 
     .os-export-menu {
@@ -464,11 +442,11 @@ export class ToolBar extends LitElement {
       top: 100%;
       right: 0;
       margin-top: 4px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-color);
-      border-radius: var(--border-radius-md);
-      box-shadow: var(--glass-shadow);
-      min-width: 150px;
+      background: var(--bg-raised, #ffffff);
+      border: 1px solid var(--border-strong, #cfd4db);
+      border-radius: 11px;
+      box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
+      min-width: 180px;
       padding: 5px;
       animation: os-slide-down 0.15s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 9999;
@@ -479,21 +457,23 @@ export class ToolBar extends LitElement {
       align-items: center;
       gap: 8px;
       width: 100%;
-      padding: 7px 11px;
+      height: 29px;
+      padding: 0 8px;
       background: none;
       border: none;
       border-radius: 7px;
-      color: var(--text-primary);
-      font-size: 0.78rem;
-      font-family: inherit;
+      color: var(--text, #1c2026);
+      font-size: 11.5px;
+      font-family: var(--font-sans);
       text-align: left;
+      white-space: nowrap;
       cursor: pointer;
       transition: background 0.12s, color 0.12s;
     }
 
     .os-export-item:hover {
-      background: var(--bg-tertiary);
-      color: var(--accent-color);
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
     }
 
     .os-export-item svg {
@@ -503,48 +483,26 @@ export class ToolBar extends LitElement {
     }
 
     .view-switcher {
-      --switcher-accent: #8b5cf6;
       position: relative;
       display: inline-flex;
       align-items: center;
-      height: 26px;
+      height: 24px;
       padding: 2px;
-      margin-left: 3px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-secondary));
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-color) 50%, transparent);
+      gap: 1px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--text, #1c2026) 6%, var(--bg-chrome, #f7f8fa));
+      border: 1px solid color-mix(in srgb, var(--border, #e3e6ea) 70%, transparent);
       box-sizing: border-box;
       flex-shrink: 0;
       isolation: isolate;
     }
 
     .toolbar-divider {
-      width: 1px;
-      height: 18px;
-      background: var(--border-color);
-      flex-shrink: 0;
-      margin: 0 1px;
-      opacity: 0.8;
+      display: none;
     }
 
     .view-switcher-thumb {
-      position: absolute;
-      top: 2px;
-      bottom: 2px;
-      left: 2px;
-      width: calc(50% - 2px);
-      border-radius: 6px;
-      background: color-mix(in srgb, var(--switcher-accent) 14%, var(--bg-primary));
-      box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--switcher-accent) 26%, transparent),
-        0 1px 2px rgba(15, 23, 42, 0.08);
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .view-switcher.is-erd .view-switcher-thumb {
-      transform: translateX(100%);
+      display: none;
     }
 
     .view-switcher-btn {
@@ -554,16 +512,15 @@ export class ToolBar extends LitElement {
       align-items: center;
       justify-content: center;
       width: 26px;
-      height: 22px;
+      height: 18px;
       background: transparent;
       border: none;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 0;
       font-family: var(--font-sans);
       font-size: 0.65rem;
       font-weight: 600;
-      letter-spacing: 0.02em;
-      color: var(--text-secondary);
+      color: var(--text-2, #5b6471);
       cursor: pointer;
       line-height: 1;
       white-space: nowrap;
@@ -577,31 +534,69 @@ export class ToolBar extends LitElement {
     }
 
     .view-switcher-btn svg {
-      width: 15px;
-      height: 15px;
+      width: 14px;
+      height: 14px;
       flex-shrink: 0;
       display: block;
     }
 
     .view-switcher-btn:hover {
-      color: var(--text-primary);
-      background: color-mix(in srgb, var(--bg-primary) 40%, transparent);
+      color: var(--text, #1c2026);
     }
 
     .view-switcher-btn.active,
     .view-switcher-btn.active:hover {
-      background: transparent;
-      color: color-mix(in srgb, var(--switcher-accent) 78%, var(--text-primary));
+      background: var(--bg-raised, #ffffff);
+      color: var(--text, #1c2026);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
     }
 
     .view-switcher-btn:focus-visible {
-      outline: 2px solid color-mix(in srgb, var(--switcher-accent) 55%, transparent);
+      outline: 2px solid var(--accent, #0ea5b4);
       outline-offset: 1px;
     }
 
     @keyframes os-slide-down {
       from { opacity: 0; transform: translateY(-6px); }
       to { opacity: 1; transform: none; }
+    }
+
+    @media (max-width: 720px) {
+      :host {
+        height: 40px;
+        padding: 0 4px 0 8px !important;
+        gap: 4px;
+      }
+      .filename {
+        font-size: 12px;
+      }
+      .structured-tools {
+        display: none;
+      }
+      .os-toolbar-btn {
+        width: 30px;
+        height: 30px;
+      }
+      .os-toolbar-btn svg {
+        width: 16px;
+        height: 16px;
+      }
+      .diagram-zoom-btn {
+        height: 28px;
+        min-width: 40px;
+        font-size: 11px;
+      }
+      .view-switcher {
+        height: 28px;
+      }
+      .view-switcher-btn {
+        width: 30px;
+        height: 22px;
+      }
+      .view-switcher-btn svg {
+        width: 15px;
+        height: 15px;
+      }
     }
 
     @media print {
@@ -891,18 +886,18 @@ export class ToolBar extends LitElement {
 
   getFormatMeta(): { label: string; color: string } {
     const formats: Record<string, { label: string; color: string }> = {
-      markdown: { label: 'MARKDOWN', color: '#3b82f6' },
-      swagger: { label: 'OPENAPI', color: '#10b981' },
-      yaml: { label: 'YAML', color: '#f59e0b' },
-      json: { label: 'JSON', color: '#eab308' },
-      dbml: { label: 'DBML', color: '#8b5cf6' },
-      mermaid: { label: 'MERMAID', color: '#14b8a6' },
-      plantuml: { label: 'PLANTUML', color: '#f97316' },
-      html: { label: 'HTML', color: '#ef4444' }
+      markdown: { label: 'MARKDOWN', color: 'var(--fmt-markdown, #3b82f6)' },
+      swagger: { label: 'OPENAPI', color: 'var(--fmt-openapi, #10b981)' },
+      yaml: { label: 'YAML', color: 'var(--fmt-yaml, #d97706)' },
+      json: { label: 'JSON', color: 'var(--fmt-json, #eab308)' },
+      dbml: { label: 'DBML', color: 'var(--fmt-dbml, #8b5cf6)' },
+      mermaid: { label: 'MERMAID', color: 'var(--fmt-mermaid, #0d9488)' },
+      plantuml: { label: 'PLANTUML', color: 'var(--fmt-plantuml, #ea580c)' },
+      html: { label: 'HTML', color: 'var(--fmt-html, #ef4444)' }
     };
     return formats[this.contentType] || {
       label: this.contentType.toUpperCase(),
-      color: 'var(--text-secondary)'
+      color: 'var(--text-3, #8a93a0)'
     };
   }
 
@@ -997,6 +992,15 @@ export class ToolBar extends LitElement {
 
     const options = this.getExportOptions();
     const format = this.getFormatMeta();
+    const formatGlyph = html`
+      <span
+        class="format-glyph"
+        role="img"
+        title="Document format: ${format.label}"
+        aria-label="Document format: ${format.label}"
+        style="--format-color: ${format.color}"
+      >${this.getFormatIcon(this.contentType)}</span>
+    `;
 
     let titleContent;
     if (this.contentType === 'dbml' && this.breadcrumb) {
@@ -1020,10 +1024,11 @@ export class ToolBar extends LitElement {
         </div>
       `;
     } else {
-      titleContent = html`<span class="filename">${this.filename}</span>`;
+      titleContent = html`<span class="filename" title=${this.filename}>${this.filename}</span>`;
     }
 
     return html`
+      ${formatGlyph}
       ${titleContent}
 
       ${this.isStructuredViewer() ? this.renderStructuredControls() : ''}
@@ -1123,10 +1128,6 @@ export class ToolBar extends LitElement {
           </div>
         ` : ''}
       </div>
-
-      <span class="format-chip" data-tooltip="Document format: ${format.label.toUpperCase()}" style="--format-color: ${format.color}">
-        ${this.getFormatIcon(this.contentType)}<span>${format.label.toUpperCase()}</span>
-      </span>
     `;
   }
 }

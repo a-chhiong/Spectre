@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spectre · Workspace chrome concepts</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <style>
+    /* ── Tokens ─────────────────────────────────────────────── */
+    :root {
+      --paper: #f2f0ea;
+      --paper-2: #ebe8e0;
+      --card: #fbfaf7;
+      --ink: #17191e;
+      --ink-2: #4f5663;
+      --ink-3: #7d8490;
+      --line: #ddd9d0;
+      --line-2: #cbc6bb;
+      --teal: #0e97a5;
+      --teal-d: #087985;
+      --teal-soft: #e1f2f3;
+      --amber: #b45309;
+      --font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background-color: var(--paper);
+      background-image: radial-gradient(rgba(23, 25, 30, 0.075) 0.8px, transparent 0.8px);
+      background-size: 18px 18px;
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    .page { max-width: 1240px; margin: 0 auto; padding: 0 32px 72px; }
+
+    /* ── Hero ───────────────────────────────────────────────── */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.42fr) minmax(0, 0.9fr);
+      gap: 48px;
+      align-items: end;
+      padding: 64px 0 46px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--teal-d);
+    }
+    .eyebrow::before { content: ""; width: 22px; height: 1.5px; background: var(--teal); }
+    h1 {
+      margin: 18px 0 20px;
+      font-size: clamp(38px, 5.1vw, 62px);
+      line-height: 1.02;
+      letter-spacing: -0.048em;
+      font-weight: 760;
+      max-width: 760px;
+    }
+    h1 em { font-style: normal; color: var(--teal-d); }
+    .lede { margin: 0; max-width: 650px; font-size: 15.5px; line-height: 1.68; color: var(--ink-2); }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 26px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 650;
+      text-decoration: none;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--ink); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: #f5f3ee; }
+    .btn.primary:hover { background: var(--teal-d); border-color: var(--teal-d); }
+    .btn .arrow { font-size: 14px; transform: translateY(-0.5px); }
+    .hero-note { font-size: 11.5px; color: var(--ink-3); margin-left: 4px; }
+
+    .verdict {
+      position: relative;
+      overflow: hidden;
+      padding: 26px 26px 24px;
+      border-radius: 20px;
+      background: #17191d;
+      color: #f2f1ec;
+      box-shadow: 0 24px 48px -22px rgba(15, 20, 28, 0.45);
+    }
+    .verdict::after {
+      content: "";
+      position: absolute;
+      right: -58px;
+      top: -64px;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(25, 205, 220, 0.3), transparent 68%);
+      pointer-events: none;
+    }
+    .verdict-label { font-size: 10px; font-weight: 750; letter-spacing: 0.13em; text-transform: uppercase; color: #63dbe4; }
+    .verdict h2 { margin: 10px 0 10px; font-size: 28px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 740; }
+    .verdict p { margin: 0; color: #b9bfc7; font-size: 13px; line-height: 1.65; max-width: 370px; }
+    .verdict-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; padding-top: 17px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+    .verdict-stats strong { display: block; font-size: 22px; line-height: 1.1; letter-spacing: -0.03em; color: #f5f4ef; font-weight: 720; }
+    .verdict-stats span { display: block; margin-top: 5px; font-size: 10px; line-height: 1.4; color: #8f98a4; }
+
+    /* ── Sections ───────────────────────────────────────────── */
+    section { margin-top: 48px; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
+    .kicker { font-size: 10px; font-weight: 750; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+    .section-head h2 { margin: 6px 0 0; font-size: 25px; line-height: 1.15; letter-spacing: -0.03em; font-weight: 750; }
+    .section-head p { margin: 0; max-width: 500px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); text-align: right; }
+
+    /* ── Concept cards ──────────────────────────────────────── */
+    .board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+    .concept {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--card);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) inset;
+    }
+    .concept.featured {
+      border-color: color-mix(in srgb, var(--teal) 52%, var(--line));
+      box-shadow: 0 20px 44px -28px rgba(8, 121, 133, 0.4), 0 1px 0 rgba(255, 255, 255, 0.65) inset;
+    }
+    .concept-head { display: flex; align-items: flex-start; gap: 12px; }
+    .concept-index {
+      flex: 0 0 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .concept.featured .concept-index { background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 35%, var(--line)); color: var(--teal-d); }
+    .concept-title { flex: 1; min-width: 0; }
+    .concept-title h3 { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: -0.025em; font-weight: 740; }
+    .concept-title span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+    .badge {
+      flex: 0 0 auto;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 8px;
+      border-radius: 6px;
+      background: var(--paper-2);
+      color: var(--ink-2);
+      font-size: 9.5px;
+      font-weight: 750;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge.teal { background: var(--teal-soft); color: var(--teal-d); }
+    .badge.amber { background: #f7ead8; color: var(--amber); }
+    .concept-desc { margin: 0; font-size: 13px; line-height: 1.62; color: var(--ink-2); }
+    .spec-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
+    .spec {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 23px;
+      padding: 0 8px;
+      border-radius: 6px;
+      background: #f0ede6;
+      color: var(--ink-2);
+      font-size: 10.5px;
+      font-weight: 550;
+      white-space: nowrap;
+    }
+    .spec b { color: var(--ink); font-weight: 700; }
+    .spec.good { background: var(--teal-soft); color: var(--teal-d); }
+    .spec.good b { color: var(--teal-d); }
+    .tradeoffs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .tradeoffs div { display: flex; align-items: flex-start; gap: 7px; }
+    .sign {
+      flex: 0 0 17px;
+      width: 17px;
+      height: 17px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      margin-top: 1px;
+    }
+    .sign.plus { background: var(--teal-soft); color: var(--teal-d); }
+    .sign.minus { background: #f0ede6; color: var(--ink-3); }
+    .tradeoffs p { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
+
+    .scope-keyline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px 16px;
+      margin: -2px 0 16px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--card) 72%, transparent);
+      color: var(--ink-2);
+      font-size: 11.5px;
+    }
+    .scope-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .scope-chip b { width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 5px; color: #fff; font-size: 10px; font-weight: 750; }
+    .scope-chip.e b { background: #0f9d76; }
+    .scope-chip.t b { background: #3b82f6; }
+    .scope-chip.n b { background: #8b5cf6; }
+    .scope-note { margin-left: auto; color: var(--ink-3); font-size: 10.5px; }
+    .scope-note strong { color: var(--ink-2); font-weight: 650; }
+
+    /* ── Wireframes ─────────────────────────────────────────── */
+    .mock {
+      --m-bg: #ffffff;
+      --m-chrome: #f7f5f1;
+      --m-line: #e6e2d9;
+      --m-ink: #252a33;
+      --m-mut: #7b828e;
+      --m-soft: #efebe4;
+      --m-teal: #0e97a5;
+      --m-teal-soft: #dff2f3;
+      --m-blue: #3b82f6;
+      --m-amber: #d97706;
+      position: relative;
+      height: 272px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line-2);
+      border-radius: 12px;
+      background: var(--m-bg);
+      color: var(--m-ink);
+      font-family: var(--font);
+      font-size: 8px;
+      line-height: 1.3;
+      box-shadow: 0 10px 26px -14px rgba(20, 22, 28, 0.25);
+      user-select: none;
+    }
+    .mock b { font-weight: 650; color: var(--m-ink); }
+    .m-spacer { flex: 1; }
+    .m-topbar {
+      flex: 0 0 28px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      background: var(--m-chrome);
+      border-bottom: 1px solid var(--m-line);
+      font-size: 8px;
+      color: var(--m-mut);
+    }
+    .m-topbar b { font-size: 9px; letter-spacing: -0.02em; }
+    .m-logo {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 15px;
+      border-radius: 4px;
+      background: linear-gradient(140deg, #109aa8, #22c4cf);
+      position: relative;
+    }
+    .m-logo::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 4px;
+      width: 0;
+      height: 0;
+      border-top: 3.5px solid transparent;
+      border-bottom: 3.5px solid transparent;
+      border-left: 5px solid #fff;
+      opacity: 0.92;
+    }
+    .m-box { width: 14px; height: 13px; border: 1px solid #d6d2c9; border-radius: 3px; background: #fff; }
+    .m-box.on { border-color: var(--m-teal); background: var(--m-teal-soft); }
+    .m-cols { flex: 1; min-height: 0; display: grid; }
+    .m-cols.three { grid-template-columns: 25% 0.9fr 1.1fr; }
+    .m-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; border-right: 1px solid var(--m-line); background: var(--m-bg); }
+    .m-col:last-child { border-right: 0; }
+    .m-col.m-explorer { background: var(--m-chrome); }
+    .m-bar {
+      flex: 0 0 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 7px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--m-line);
+      background: var(--m-chrome);
+      color: #626975;
+      font-size: 7.5px;
+      white-space: nowrap;
+    }
+    .m-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 14px;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: #ece9e2;
+      color: #5e6571;
+      font-size: 6.5px;
+      font-weight: 650;
+      line-height: 1;
+    }
+    .m-chip.blue { background: color-mix(in srgb, var(--m-blue) 13%, transparent); color: #2563eb; }
+    .m-chip.teal { background: var(--m-teal-soft); color: #0b7b87; }
+    .m-chip.violet { background: #efe8fb; color: #6d28d9; }
+    .m-chip.green { background: #e2f4e8; color: #15803d; }
+    .m-chip.orange { background: #fcebdc; color: #c2410c; }
+    .m-tab { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 4px; border-radius: 3px; font-size: 7.5px; color: #6b7280; }
+    .m-tab.on { background: #fff; border: 1px solid var(--m-line); color: var(--m-ink); font-weight: 650; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04); }
+    .m-tab .d { width: 4px; height: 4px; border-radius: 50%; background: var(--m-amber); display: inline-block; }
+    .m-tree { flex: 1; min-height: 0; overflow: hidden; padding: 6px 5px; display: flex; flex-direction: column; gap: 2px; }
+    .m-row { display: flex; align-items: center; gap: 4px; height: 15px; padding: 0 4px; border-radius: 3px; color: #626975; font-size: 7.5px; white-space: nowrap; }
+    .m-row.ind1 { padding-left: 11px; }
+    .m-row.ind2 { padding-left: 20px; }
+    .m-row.active { background: var(--m-teal-soft); color: var(--m-ink); font-weight: 650; box-shadow: inset 2px 0 0 var(--m-teal); }
+    .m-fic { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 2px; background: #a3a8b1; }
+    .m-fic.f-blue { background: #60a5fa; }
+    .m-fic.f-green { background: #34d399; }
+    .m-fic.f-violet { background: #a78bfa; }
+    .m-fic.f-teal { background: #2dd4bf; }
+    .m-fic.f-orange { background: #fb923c; }
+    .m-fic.f-folder { background: transparent; border: 1px solid #a3a8b1; border-radius: 1px 2px 2px 2px; position: relative; }
+    .m-fic.f-folder::before { content: ""; position: absolute; left: -1px; top: -2px; width: 4px; height: 2px; border: 1px solid #a3a8b1; border-bottom: 0; border-radius: 1px 1px 0 0; background: var(--m-chrome); }
+    .m-dot { width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: var(--m-amber); margin-left: auto; }
+    .m-tree-caret { width: 6px; flex: 0 0 6px; color: #a1a6af; font-size: 5px; text-align: center; }
+
+    .m-code {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      padding: 6px 7px;
+      font-family: var(--mono);
+      font-size: 7.2px;
+      line-height: 1.78;
+      color: #515866;
+    }
+    .m-code .ln { display: inline-block; width: 11px; margin-right: 6px; text-align: right; color: #b4b8c0; }
+    .m-code .hl { background: color-mix(in srgb, var(--m-teal) 8%, transparent); display: block; border-radius: 2px; }
+    .m-code .h { color: #1d4ed8; font-weight: 700; }
+    .m-code .k { color: #0e7490; }
+    .m-code .s { color: #b45309; }
+    .m-code .r { color: var(--m-teal); text-decoration: underline; text-underline-offset: 1px; }
+    .m-code .p { color: #a0a6b0; }
+    .m-code .q { color: #0e7490; }
+
+    .m-doc { flex: 1; min-height: 0; overflow: hidden; padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; }
+    .m-h1 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 14px; line-height: 1.15; font-weight: 760; letter-spacing: -0.035em; }
+    .m-pill { display: inline-flex; align-items: center; height: 10px; padding: 0 4px; border-radius: 99px; background: #7c899b; color: #fff; font-size: 5.5px; font-weight: 700; letter-spacing: 0; }
+    .m-pill.green { background: #84cc16; color: #1a2e05; }
+    .m-line { height: 4px; border-radius: 2px; background: #e6e8ed; }
+    .m-line.w95 { width: 95%; } .m-line.w88 { width: 88%; } .m-line.w76 { width: 76%; } .m-line.w64 { width: 64%; } .m-line.w52 { width: 52%; } .m-line.w40 { width: 40%; }
+    .m-line.dark { background: #d3d7de; }
+    .m-h2 { margin-top: 4px; font-size: 9.5px; font-weight: 740; letter-spacing: -0.02em; }
+    .m-callout { display: flex; align-items: flex-start; gap: 5px; padding: 5px 6px; border: 1px solid #dbeafe; border-radius: 5px; background: #eff6ff; }
+    .m-callout .ci { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; border: 1px solid #3b82f6; color: #2563eb; display: grid; place-items: center; font-size: 5px; font-weight: 800; line-height: 1; margin-top: 1px; }
+    .m-callout .ct { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .m-callout .ci-line { height: 5px; width: 24px; border-radius: 2px; background: #93c5fd; }
+    .m-callout .m-line { background: #cfe3fb; }
+    .m-table { border: 1px solid var(--m-line); border-radius: 5px; overflow: hidden; }
+    .m-tr { display: grid; grid-template-columns: 1fr 0.7fr 1.3fr; gap: 4px; align-items: center; padding: 4px 5px; border-bottom: 1px solid var(--m-line); }
+    .m-tr:last-child { border-bottom: 0; }
+    .m-th { background: #f6f5f1; }
+    .m-cell { height: 4px; border-radius: 2px; background: #dfe2e8; }
+    .m-th .m-cell { background: #cbcfd7; height: 3px; }
+    .m-tag { display: inline-flex; align-items: center; justify-content: center; height: 9px; border-radius: 2px; font-family: var(--mono); font-size: 5.5px; font-weight: 700; }
+    .m-tag.get { background: #dff3e8; color: #0f766e; }
+    .m-tag.post { background: #e4edfd; color: #2563eb; }
+
+    .m-footer {
+      flex: 0 0 19px;
+      height: 19px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 7px;
+      border-top: 1px solid var(--m-line);
+      background: var(--m-chrome);
+      color: #7b828e;
+      font-size: 6.5px;
+      white-space: nowrap;
+    }
+    .m-footer b { font-size: 6.5px; }
+    .m-status-dot { width: 5px; height: 5px; border-radius: 50%; background: #10b981; flex: 0 0 5px; }
+    .m-status-dot.amber { background: var(--m-amber); }
+    .m-status-dot.hollow { background: transparent; border: 1px solid #8a919d; }
+
+    /* Quiet Rails mock */
+    .mock.mock-rails { flex-direction: row; }
+    .m-rail {
+      flex: 0 0 29px;
+      width: 29px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 0 5px;
+      background: #f0ede7;
+      border-right: 1px solid var(--m-line);
+    }
+    .m-rail-btn { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: #7a818c; font-size: 8px; line-height: 1; }
+    .m-rail-btn.on { background: var(--m-teal-soft); color: #0b7b87; box-shadow: inset 2px 0 0 var(--m-teal); }
+    .m-rail-rule { width: 14px; height: 1px; background: var(--m-line); margin: 2px 0; }
+    .m-viewswitch { display: flex; flex-direction: column; gap: 2px; padding: 2px; margin: 1px 0; border: 1px solid var(--m-line); border-radius: 5px; background: #e9e6df; }
+    .m-viewswitch i { display: block; width: 13px; height: 8px; border-radius: 2px; border: 1px solid #aeb3bc; background: transparent; }
+    .m-viewswitch i.on { background: var(--m-teal-soft); border-color: var(--m-teal); }
+    .m-rail-gear { position: relative; font-size: 9px; }
+    .m-rail-gear i { position: absolute; top: 1px; right: 1px; width: 4px; height: 4px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 1px #f0ede7; }
+    .m-cols.rails { grid-template-columns: 25% 0.95fr 1.05fr; }
+    .m-proj {
+      width: 13px;
+      height: 13px;
+      flex: 0 0 13px;
+      border-radius: 4px;
+      background: var(--m-teal-soft);
+      color: #0b7b87;
+      display: grid;
+      place-items: center;
+      font-size: 6px;
+    }
+    .m-action { color: #8b919c; font-size: 7px; }
+    .m-exfoot {
+      flex: 0 0 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 7px;
+      border-top: 1px solid var(--m-line);
+      color: #707784;
+      font-size: 6.5px;
+      white-space: nowrap;
+    }
+    .m-float-palette {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      top: 26px;
+      z-index: 3;
+      padding: 4px 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      border: 1px solid #d3cfc6;
+      border-radius: 6px;
+      background: #fff;
+      box-shadow: 0 6px 16px rgba(20, 22, 28, 0.16);
+    }
+    .m-fp-row { display: flex; align-items: center; gap: 3px; color: #5c6370; font-size: 6.8px; white-space: nowrap; overflow: hidden; }
+    .m-fp-row span { display: inline-flex; align-items: center; justify-content: center; height: 12px; min-width: 12px; padding: 0 2px; border-radius: 3px; }
+    .m-fp-row span.on { background: var(--m-teal-soft); color: #0b7b87; font-weight: 650; }
+    .m-fp-row .m-fp-sep { width: 1px; min-width: 1px; height: 8px; padding: 0; background: var(--m-line); border-radius: 0; margin: 0 1px; }
+    .m-fp-row b { font-size: 7.6px; }
+
+    /* Command Deck mock */
+    .m-deckbar {
+      flex: 0 0 29px;
+      height: 29px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      background: #f0ede7;
+      border-bottom: 1px solid var(--m-line);
+      color: #68707c;
+      font-size: 7.5px;
+      white-space: nowrap;
+    }
+    .m-deckbar b { font-size: 9px; letter-spacing: -0.02em; }
+    .m-vr { width: 1px; height: 13px; background: #d9d5cc; flex: 0 0 1px; }
+    .m-pill-btn { display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border: 1px solid var(--m-line); border-radius: 4px; background: #fff; color: var(--m-ink); font-size: 7.2px; font-weight: 600; }
+    .m-seg { display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 2px; border-radius: 5px; background: #e7e3dc; }
+    .m-seg i { font-style: normal; display: inline-flex; align-items: center; height: 14px; padding: 0 6px; border-radius: 3px; font-size: 6.8px; font-weight: 600; color: #6c7380; }
+    .m-seg i.on { background: #fff; color: var(--m-ink); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08); }
+
+    /* Canvas Chrome mock */
+    .mock.mock-canvas { background: #f6f4ef; }
+    .m-canvas-bg { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1.06fr; }
+    .m-canvas-pane { min-width: 0; padding: 30px 12px 34px 38px; overflow: hidden; }
+    .m-canvas-pane.right { border-left: 1px solid var(--m-line); background: #fff; padding: 30px 14px 34px 16px; }
+    .m-float {
+      position: absolute;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid rgba(210, 205, 196, 0.9);
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 8px 20px rgba(20, 22, 28, 0.13);
+      backdrop-filter: blur(10px);
+    }
+    .m-float.pill { height: 23px; padding: 0 8px; border-radius: 8px; font-size: 7.5px; color: #5d6470; white-space: nowrap; }
+    .m-float.tl { left: 34px; top: 12px; }
+    .m-float.tr { right: 12px; top: 12px; gap: 6px; }
+    .m-float.bc {
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      height: 25px;
+      padding: 0 8px;
+      gap: 4px;
+      border-radius: 9px;
+      font-size: 7px;
+      color: #5b626e;
+      white-space: nowrap;
+    }
+    .m-float.bc b { font-size: 7.8px; }
+    .m-float.bc span.on { background: var(--m-teal-soft); color: #0b7b87; border-radius: 3px; padding: 2px 4px; font-weight: 650; }
+    .m-float-panel {
+      left: 12px;
+      top: 45px;
+      bottom: 46px;
+      width: 30%;
+      border-radius: 11px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      padding: 0;
+      overflow: hidden;
+      background: rgba(250, 249, 246, 0.88);
+    }
+    .m-float-panel .m-bar { background: transparent; border-bottom-color: rgba(214, 210, 201, 0.65); }
+    .m-float-panel .m-tree { padding: 7px 6px; }
+    .m-bl { left: 12px; bottom: 12px; height: 21px; padding: 0 7px; border-radius: 7px; font-size: 7px; color: #5f6672; }
+
+    /* ── Mapping table ──────────────────────────────────────── */
+    .map-card { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+    .map-table { width: 100%; border-collapse: collapse; }
+    .map-table th {
+      padding: 13px 18px;
+      text-align: left;
+      background: #f0ede6;
+      border-bottom: 1px solid var(--line);
+      font-size: 9.5px;
+      font-weight: 750;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    .map-table td { padding: 14px 18px; vertical-align: top; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+    .map-table tr:last-child td { border-bottom: 0; }
+    .map-table td:first-child { width: 27%; color: var(--ink); font-weight: 600; }
+    .map-table td:nth-child(2) { width: 31%; color: var(--ink); font-weight: 600; }
+    .map-table code { font-family: var(--mono); font-size: 10.5px; background: #efebe4; color: var(--ink); padding: 2px 5px; border-radius: 4px; white-space: nowrap; }
+    .map-table td:nth-child(2) code { background: var(--teal-soft); color: var(--teal-d); }
+    .map-table small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--ink-3); }
+
+    /* ── Principles ─────────────────────────────────────────── */
+    .principles { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    .principle { padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+    .principle.steal { border-color: color-mix(in srgb, var(--teal) 36%, var(--line)); }
+    .principle h3 { margin: 0 0 4px; font-size: 17px; letter-spacing: -0.02em; font-weight: 740; }
+    .principle .sub { margin: 0 0 16px; font-size: 12px; color: var(--ink-3); }
+    .principle ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .principle li { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+    .principle li strong { color: var(--ink); font-weight: 650; }
+    .bullet {
+      flex: 0 0 18px;
+      width: 18px;
+      height: 18px;
+      margin-top: 1px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .principle.steal .bullet { background: var(--teal-soft); color: var(--teal-d); }
+    .principle.leave .bullet { background: #edeae3; color: var(--ink-3); }
+
+    /* ── Try it footer ──────────────────────────────────────── */
+    .try {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 28px;
+      align-items: center;
+      margin-top: 48px;
+      padding: 28px 30px;
+      border-radius: 20px;
+      background: #17191d;
+      color: #f1f0eb;
+    }
+    .try .kicker { color: #63dbe4; }
+    .try h2 { margin: 8px 0 8px; font-size: 24px; letter-spacing: -0.03em; line-height: 1.15; font-weight: 740; }
+    .try p { margin: 0; max-width: 640px; font-size: 12.5px; line-height: 1.65; color: #b4bbc4; }
+    .try-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+    .try-list span { display: inline-flex; align-items: center; height: 25px; padding: 0 9px; border-radius: 7px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.09); color: #ccd2d9; font-size: 10.5px; white-space: nowrap; }
+    .try .btn.primary { background: #f2f1ec; border-color: #f2f1ec; color: #17191d; white-space: nowrap; }
+    .try .btn.primary:hover { background: #63dbe4; border-color: #63dbe4; color: #0b2a2e; }
+    .try .btn.ghost { background: transparent; border-color: rgba(255, 255, 255, 0.18); color: #e7e9ed; margin-top: 9px; width: 100%; justify-content: center; }
+    .try .btn.ghost:hover { border-color: #63dbe4; color: #63dbe4; }
+    .try-actions { display: flex; flex-direction: column; align-items: stretch; min-width: 210px; }
+    .page-foot { margin-top: 26px; display: flex; justify-content: space-between; gap: 16px; font-size: 11px; color: var(--ink-3); }
+
+    /* ── Responsive ─────────────────────────────────────────── */
+    @media (max-width: 1020px) {
+      .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 42px; }
+      .verdict { max-width: 640px; }
+      .board-grid, .principles { grid-template-columns: 1fr; }
+      .section-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .section-head p { text-align: left; }
+      .try { grid-template-columns: 1fr; }
+      .try-actions { flex-direction: row; gap: 10px; }
+      .try .btn.ghost { margin-top: 0; width: auto; }
+    }
+    @media (max-width: 640px) {
+      .page { padding: 0 18px 48px; }
+      .hero { padding-top: 32px; }
+      .concept { padding: 15px; }
+      .tradeoffs { grid-template-columns: 1fr; }
+      .mock { height: 250px; }
+      .m-cols.three { grid-template-columns: 27% 0.9fr 1.1fr; }
+      .map-card { overflow-x: auto; }
+      .map-table { min-width: 680px; }
+      .try { padding: 22px 20px; }
+      .try-actions { flex-direction: column; }
+      .page-foot { flex-direction: column; gap: 4px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- ══════════════ Hero ══════════════ -->
+    <header class="hero">
+      <div>
+        <div class="eyebrow">Spectre · UI/UX exploration · 20 Dec 2026</div>
+        <h1>Give the work <em>the top</em> of the window.</h1>
+        <p class="lede">The current shell works, but its top edge is a stack of unrelated bars: a 38px header, a 22px footer, 30px column strips, and a second 30px formatting row above the editor. This board compares three ways to quiet that chrome — and adapts Figma's “canvas first” habits to Spectre's local-first, multi-format workspace rather than copying Figma wholesale.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="index.html">Open the Quiet Rails prototype <span class="arrow">→</span></a>
+          <a class="btn" href="index.html?theme=dark">Dark preview</a>
+          <span class="hero-note">Prototype tags: <b>E</b> existing · <b>T</b> minor tweak · <b>N</b> nice to have</span>
+        </div>
+      </div>
+      <aside class="verdict">
+        <div class="verdict-label">Recommendation</div>
+        <h2>Quiet Rails</h2>
+        <p>Remove the global header and footer. Anchor navigation in a 46px rail, align every pane to one 32px strip, and let formatting appear where you type — optionally pinned.</p>
+        <div class="verdict-stats">
+          <div><strong>−60px</strong><span>global chrome removed from every screen</span></div>
+          <div><strong>32px</strong><span>single pane-strip height everywhere</span></div>
+          <div><strong>0</strong><span>permanent formatting bars</span></div>
+        </div>
+      </aside>
+    </header>
+
+    <!-- ══════════════ Concepts ══════════════ -->
+    <section>
+      <div class="section-head">
+        <div>
+          <div class="kicker">Three directions, one baseline</div>
+          <h2>Where should the chrome live?</h2>
+        </div>
+        <p>Each wireframe shows the same demo project. The difference is how much of the window is reserved for chrome versus files, source, and rendered output. <strong>This stage is plastic surgery on existing UX</strong> — new entries are optional proposals.</p>
+      </div>
+
+      <div class="scope-keyline">
+        <span class="scope-chip e"><b>E</b> existing in codebase — relocated/restyled</span>
+        <span class="scope-chip t"><b>T</b> existing feature + minor tweak</span>
+        <span class="scope-chip n"><b>N</b> nice to have — proposal only, not required now</span>
+        <span class="scope-note">In the interactive prototype, <strong>Tags</strong> mark the UI and <strong>Scope map</strong> lists every entry.</span>
+      </div>
+
+      <div class="board-grid">
+        <!-- 01 Current -->
+        <article class="concept">
+          <div class="concept-head">
+            <span class="concept-index">01</span>
+            <div class="concept-title">
+              <h3>Current · Three-column stack</h3>
+              <span>As shipped in v0.0.7</span>
+            </div>
+            <span class="badge">Baseline</span>
+          </div>
+
+          <div class="mock mock-current" aria-hidden="true">
+            <div class="m-topbar">
+              <span class="m-logo"></span><b>Spectre</b>
+              <span class="m-spacer"></span>
+              <span class="m-box"></span><span class="m-box on"></span><span class="m-box on"></span><span class="m-box"></span><span class="m-box"></span><span class="m-box"></span>
+            </div>
+            <div class="m-cols three">
+              <div class="m-col m-explorer">
+                <div class="m-bar"><span>Files</span><span>Outline</span></div>
+                <div class="m-bar"><b>Spectre Sample</b><span>▾</span><span class="m-spacer"></span><span>＋</span><span>▢</span><span>◻</span></div>
+                <div class="m-tree">
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>openapi</div>
+                  <div class="m-row ind1"><span class="m-fic f-green"></span>openapi.yaml<span class="m-dot"></span></div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>markdown</div>
+                  <div class="m-row ind1 active"><span class="m-fic f-blue"></span>description.md</div>
+                  <div class="m-row ind1"><span class="m-fic f-blue"></span>guide.md</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>dbml</div>
+                  <div class="m-row ind1"><span class="m-fic f-violet"></span>ecommerce.dbml</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>mermaid</div>
+                  <div class="m-row ind1"><span class="m-fic f-teal"></span>sequence.mmd</div>
+                </div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><span class="m-tab on">description.md</span><span class="m-tab">openapi.yaml <i class="d"></i></span><span class="m-spacer"></span><span>≡</span></div>
+                <div class="m-bar"><span class="m-chip">H</span><span>B</span><span>I</span><span>S</span><span>&lt;&gt;</span><span>↗</span><span>•</span><span>1.</span><span>☑</span><span>▦</span><span class="m-spacer"></span><span class="m-chip teal">Rich</span><span>Format</span></div>
+                <div class="m-code">
+                  <div class="hl"><span class="ln">1</span><span class="h"># Spectre API</span></div>
+                  <div><span class="ln">2</span></div>
+                  <div><span class="ln">3</span>A focused example API for exploring</div>
+                  <div><span class="ln">4</span>multi-file OpenAPI specifications.</div>
+                  <div><span class="ln">5</span></div>
+                  <div><span class="ln">6</span><span class="q">&gt; [!NOTE]</span></div>
+                  <div><span class="ln">7</span><span class="q">&gt; Everything runs locally.</span></div>
+                  <div><span class="ln">8</span></div>
+                  <div><span class="ln">9</span><span class="h">## Overview</span></div>
+                  <div><span class="ln">10</span></div>
+                  <div><span class="ln">11</span><span class="p">|</span> Endpoint <span class="p">|</span> Method <span class="p">|</span> Summary <span class="p">|</span></div>
+                  <div><span class="ln">12</span><span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span></div>
+                  <div><span class="ln">13</span><span class="p">|</span> /users <span class="p">|</span> GET <span class="p">|</span> List users <span class="p">|</span></div>
+                  <div><span class="ln">14</span></div>
+                </div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><b>description.md</b><span class="m-chip blue">MARKDOWN</span><span class="m-spacer"></span><span>⚙</span><span>⧉</span><span>↑</span></div>
+                <div class="m-doc">
+                  <div class="m-h1">Spectre API <span class="m-pill">1.0.0</span><span class="m-pill green">OAS 3.1</span></div>
+                  <div class="m-line w95"></div>
+                  <div class="m-line w76"></div>
+                  <div class="m-callout"><span class="ci">i</span><div class="ct"><span class="ci-line"></span><span class="m-line w88"></span><span class="m-line w64"></span></div></div>
+                  <div class="m-h2">Overview</div>
+                  <div class="m-table">
+                    <div class="m-tr m-th"><span class="m-cell"></span><span class="m-cell"></span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag get">GET</span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag post">POST</span><span class="m-cell"></span></div>
+                  </div>
+                  <div class="m-h2">Quick start</div>
+                  <div class="m-line w64"></div>
+                </div>
+              </div>
+            </div>
+            <div class="m-footer">
+              <span class="m-status-dot hollow"></span><span><b>Sandbox: Default Project</b> · Read-only</span>
+              <span class="m-spacer"></span><span>A− A+ ABC</span><span>Saved in browser</span><span>v0.0.7</span>
+            </div>
+          </div>
+
+          <p class="concept-desc">The three-column model is fine; the problem is the horizontal bands wrapped around it. Brand + panel toggles own a full-width header, the sidebar has two stacked bars, the editor has two (three when formatting), and the footer repeats project/status information. Every strip is individually reasonable, but together they push content down and make the top edge feel like unrelated toolbars.</p>
+          <div class="spec-row">
+            <span class="spec"><b>38px</b> global header</span>
+            <span class="spec"><b>22px</b> global footer</span>
+            <span class="spec"><b>2–3 × 30px</b> editor strips</span>
+            <span class="spec"><b>2 × 30px</b> sidebar strips</span>
+          </div>
+          <div class="tradeoffs">
+            <div><span class="sign plus">+</span><p>Conventional, discoverable, panel toggles are always visible.</p></div>
+            <div><span class="sign minus">−</span><p>68px of global chrome; editor content starts up to 98px down; controls are far from their panes.</p></div>
+          </div>
+        </article>
+
+        <!-- 02 Quiet Rails -->
+        <article class="concept featured">
+          <div class="concept-head">
+            <span class="concept-index">02</span>
+            <div class="concept-title">
+              <h3>Quiet Rails</h3>
+              <span>Edge-to-edge · pane-local chrome</span>
+            </div>
+            <span class="badge teal">Recommended</span>
+          </div>
+
+          <div class="mock mock-rails" aria-hidden="true">
+            <div class="m-rail">
+              <span class="m-logo"></span>
+              <span class="m-rail-rule"></span>
+              <span class="m-rail-btn on">▤</span>
+              <span class="m-rail-btn">⌕</span>
+              <span class="m-rail-btn">☰</span>
+              <span class="m-spacer"></span>
+              <span class="m-viewswitch"><i class="on"></i><i></i><i></i></span>
+              <span class="m-rail-btn">☾</span>
+              <span class="m-rail-btn m-rail-gear">⚙<i></i></span>
+            </div>
+            <div class="m-cols rails">
+              <div class="m-col m-explorer">
+                <div class="m-bar"><span class="m-proj">▢</span><b>Spectre Sample</b><span>▾</span><span class="m-spacer"></span><span class="m-action">＋</span><span class="m-action">▢</span><span class="m-action">◻</span></div>
+                <div class="m-tree">
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>openapi</div>
+                  <div class="m-row ind1"><span class="m-fic f-green"></span>openapi.yaml<span class="m-dot"></span></div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>markdown</div>
+                  <div class="m-row ind1 active"><span class="m-fic f-blue"></span>description.md</div>
+                  <div class="m-row ind1"><span class="m-fic f-blue"></span>guide.md</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>dbml</div>
+                  <div class="m-row ind1"><span class="m-fic f-violet"></span>ecommerce.dbml</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>mermaid</div>
+                  <div class="m-row ind1"><span class="m-fic f-teal"></span>sequence.mmd</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>plantuml</div>
+                  <div class="m-row ind1"><span class="m-fic f-orange"></span>architecture.puml</div>
+                </div>
+                <div class="m-exfoot"><span class="m-status-dot"></span><b>Sandbox</b><span>· Saved in browser</span></div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><span class="m-tab on">description.md</span><span class="m-tab">openapi.yaml <i class="d"></i></span><span class="m-spacer"></span><span class="m-chip teal">Aa ▾</span></div>
+                <div class="m-code">
+                  <div class="hl"><span class="ln">1</span><span class="h"># Spectre API</span></div>
+                  <div><span class="ln">2</span></div>
+                  <div><span class="ln">3</span>A focused example API for exploring</div>
+                  <div><span class="ln">4</span>multi-file OpenAPI specifications.</div>
+                  <div><span class="ln">5</span></div>
+                  <div><span class="ln">6</span><span class="q">&gt; [!NOTE]</span></div>
+                  <div><span class="ln">7</span><span class="q">&gt; Everything runs locally.</span></div>
+                  <div><span class="ln">8</span></div>
+                  <div><span class="ln">9</span><span class="h">## Overview</span></div>
+                  <div><span class="ln">10</span></div>
+                  <div><span class="ln">11</span><span class="p">|</span> Endpoint <span class="p">|</span> Method <span class="p">|</span> Summary <span class="p">|</span></div>
+                  <div><span class="ln">12</span><span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span></div>
+                  <div><span class="ln">13</span><span class="p">|</span> /users <span class="p">|</span> GET <span class="p">|</span> List users <span class="p">|</span></div>
+                  <div><span class="ln">14</span></div>
+                </div>
+                <div class="m-float-palette">
+                  <div class="m-fp-row"><span>H1 ▾</span><span class="m-fp-sep"></span><span><b>B</b></span><span><i>I</i></span><span>S</span><span>&lt;&gt;</span><span>↗</span><span class="m-fp-sep"></span><span>•</span><span>1.</span><span>☑</span><span>❝</span><span>&lt;/&gt;</span><span>!</span></div>
+                  <div class="m-fp-row"><span>▦ Table ▾</span><span>▧</span><span>Insert ▾</span><span>TOC</span><span class="on">Rich</span><span>Format</span><span class="m-spacer"></span><span>⚲</span></div>
+                </div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><span class="m-fic f-blue"></span><b>description.md</b><span class="m-spacer"></span><span>⚙</span><span>⧉</span><span>↑</span></div>
+                <div class="m-doc">
+                  <div class="m-h1">Spectre API <span class="m-pill">1.0.0</span><span class="m-pill green">OAS 3.1</span></div>
+                  <div class="m-line w95"></div>
+                  <div class="m-line w76"></div>
+                  <div class="m-callout"><span class="ci">i</span><div class="ct"><span class="ci-line"></span><span class="m-line w88"></span><span class="m-line w64"></span></div></div>
+                  <div class="m-h2">Overview</div>
+                  <div class="m-line w88"></div>
+                  <div class="m-line w64"></div>
+                  <div class="m-table">
+                    <div class="m-tr m-th"><span class="m-cell"></span><span class="m-cell"></span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag get">GET</span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag post">POST</span><span class="m-cell"></span></div>
+                  </div>
+                  <div class="m-h2">Quick start</div>
+                  <div class="m-line w64"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="concept-desc">Delete the global header and footer. A 46px activity rail holds the Spectre mark, Explorer / Search / Outline, an icon-only <b>3-segment view switch</b> (Split / Write / Read — active segment = current state, no caption or popover), theme, and a plain Preferences gear (no badge). Every visible pane gets exactly one 32px strip: project + file actions, open tabs + word count, format glyph + filename + preview actions. Formatting floats under the <code>Aa ▾</code> disclosure and can be pinned. The gear opens a settings-only Preferences panel on one 30px row grammar: header/version + Editor rows (grouped font-size stepper, full-row switches for line numbers, spellcheck, scroll sync) — label-left / control-right, no Workspace/Save duplicate, no Help/About second stage, no Hybrid row, no ABC chip. Project operations (open / new / import / export / delete vs close) live only in the Projects popover — compact 248px panel with one contiguous top icon row (New / Load-Open / Import / Export / Delete-Close adjacent), always-visible search + scroll-capped list, auto-hiding tooltips, and confirmation dialog. On &lt;=720px phones a container-driven single-pane shell takes over: rail becomes a top bar, Explorer slides over as a sheet, Write|Read only, formatting palette becomes a bottom sheet, and dialogs/toasts stay inside the frame — previewable via the prototype’s Device: Phone toggle.</p>
+          <div class="spec-row">
+            <span class="spec good"><b>0px</b> global header</span>
+            <span class="spec good"><b>0px</b> global footer</span>
+            <span class="spec good"><b>46px</b> activity rail</span>
+            <span class="spec good"><b>32px</b> pane strips</span>
+            <span class="spec good"><b>1px</b> splitters</span>
+          </div>
+          <div class="tradeoffs">
+            <div><span class="sign plus">+</span><p>Content starts at 32px in every pane. The top edge reads as one calm row; controls live next to what they affect, and every command has one home.</p></div>
+            <div><span class="sign minus">−</span><p>View switch owns Editor vs Preview only (Split / Write / Read); Explorer is independent. Focus mode folds into Write + collapsed Explorer — no duplicate. <code>Aa ▾</code> costs one click per formatting session; pin stays a preference, not a discoverability fix.</p></div>
+          </div>
+        </article>
+
+        <!-- 03 Command Deck -->
+        <article class="concept">
+          <div class="concept-head">
+            <span class="concept-index">03</span>
+            <div class="concept-title">
+              <h3>Command Deck</h3>
+              <span>One top bar, minimal disruption</span>
+            </div>
+            <span class="badge amber">Fallback</span>
+          </div>
+
+          <div class="mock mock-deck" aria-hidden="true">
+            <div class="m-deckbar">
+              <span class="m-logo"></span><b>Spectre</b>
+              <span class="m-vr"></span>
+              <span class="m-pill-btn">▢ Spectre Sample ▾</span>
+              <span class="m-spacer"></span>
+              <span class="m-seg"><i>Split</i><i class="on">Write</i><i>Read</i></span>
+              <span class="m-vr"></span>
+              <span><span class="m-status-dot"></span> Saved</span>
+              <span>☾</span>
+              <span>⋯</span>
+            </div>
+            <div class="m-cols three">
+              <div class="m-col m-explorer">
+                <div class="m-bar"><span class="m-tab on">Files</span><span class="m-tab">Outline</span><span class="m-spacer"></span><span>＋</span><span>◻</span></div>
+                <div class="m-tree">
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>openapi</div>
+                  <div class="m-row ind1"><span class="m-fic f-green"></span>openapi.yaml<span class="m-dot"></span></div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>markdown</div>
+                  <div class="m-row ind1 active"><span class="m-fic f-blue"></span>description.md</div>
+                  <div class="m-row ind1"><span class="m-fic f-blue"></span>guide.md</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>dbml</div>
+                  <div class="m-row ind1"><span class="m-fic f-violet"></span>ecommerce.dbml</div>
+                  <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>mermaid</div>
+                  <div class="m-row ind1"><span class="m-fic f-teal"></span>sequence.mmd</div>
+                </div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><span class="m-tab on">description.md</span><span class="m-tab">openapi.yaml <i class="d"></i></span><span class="m-spacer"></span><span class="m-chip teal">Aa</span></div>
+                <div class="m-code">
+                  <div class="hl"><span class="ln">1</span><span class="h"># Spectre API</span></div>
+                  <div><span class="ln">2</span></div>
+                  <div><span class="ln">3</span>A focused example API for exploring</div>
+                  <div><span class="ln">4</span>multi-file OpenAPI specifications.</div>
+                  <div><span class="ln">5</span></div>
+                  <div><span class="ln">6</span><span class="q">&gt; [!NOTE]</span></div>
+                  <div><span class="ln">7</span><span class="q">&gt; Everything runs locally.</span></div>
+                  <div><span class="ln">8</span></div>
+                  <div><span class="ln">9</span><span class="h">## Overview</span></div>
+                  <div><span class="ln">10</span></div>
+                  <div><span class="ln">11</span><span class="p">|</span> Endpoint <span class="p">|</span> Method <span class="p">|</span> Summary <span class="p">|</span></div>
+                  <div><span class="ln">12</span><span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span></div>
+                  <div><span class="ln">13</span><span class="p">|</span> /users <span class="p">|</span> GET <span class="p">|</span> List users <span class="p">|</span></div>
+                  <div><span class="ln">14</span></div>
+                </div>
+              </div>
+              <div class="m-col">
+                <div class="m-bar"><span class="m-fic f-blue"></span><b>description.md</b><span class="m-chip blue">MARKDOWN</span><span class="m-spacer"></span><span>⚙</span><span>⧉</span><span>↑</span></div>
+                <div class="m-doc">
+                  <div class="m-h1">Spectre API <span class="m-pill">1.0.0</span><span class="m-pill green">OAS 3.1</span></div>
+                  <div class="m-line w95"></div>
+                  <div class="m-line w76"></div>
+                  <div class="m-callout"><span class="ci">i</span><div class="ct"><span class="ci-line"></span><span class="m-line w88"></span><span class="m-line w64"></span></div></div>
+                  <div class="m-h2">Overview</div>
+                  <div class="m-table">
+                    <div class="m-tr m-th"><span class="m-cell"></span><span class="m-cell"></span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag get">GET</span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag post">POST</span><span class="m-cell"></span></div>
+                  </div>
+                  <div class="m-h2">Quick start</div>
+                  <div class="m-line w64"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="concept-desc">A safer middle ground: replace the current header and footer with one 34px command bar holding brand, project switcher, a Layout preset control, theme, and storage status. Keep the three-column layout and collapse the sidebar’s two bars into one; drop the permanent format toolbar like Quiet Rails. One obvious place for workspace-level actions, less component surgery.</p>
+          <div class="spec-row">
+            <span class="spec"><b>34px</b> global command bar</span>
+            <span class="spec"><b>0px</b> footer</span>
+            <span class="spec"><b>32px</b> pane strips</span>
+            <span class="spec"><b>3-col</b> layout kept</span>
+          </div>
+          <div class="tradeoffs">
+            <div><span class="sign plus">+</span><p>Lowest migration risk. Workspace actions (switch folder, layout, theme, save) stay in one predictable bar.</p></div>
+            <div><span class="sign minus">−</span><p>Still a full-width top band; the bar doesn’t align with pane content, so the top edge remains “app chrome + three columns”.</p></div>
+          </div>
+        </article>
+
+        <!-- 04 Canvas Chrome -->
+        <article class="concept">
+          <div class="concept-head">
+            <span class="concept-index">04</span>
+            <div class="concept-title">
+              <h3>Canvas Chrome</h3>
+              <span>Floating controls · presentation mode</span>
+            </div>
+            <span class="badge">Experimental</span>
+          </div>
+
+          <div class="mock mock-canvas" aria-hidden="true">
+            <div class="m-canvas-bg">
+              <div class="m-canvas-pane">
+                <div class="m-code" style="padding:0">
+                  <div class="hl"><span class="ln">1</span><span class="h"># Spectre API</span></div>
+                  <div><span class="ln">2</span></div>
+                  <div><span class="ln">3</span>A focused example API for exploring</div>
+                  <div><span class="ln">4</span>multi-file OpenAPI specifications.</div>
+                  <div><span class="ln">5</span></div>
+                  <div><span class="ln">6</span><span class="q">&gt; [!NOTE]</span></div>
+                  <div><span class="ln">7</span><span class="q">&gt; Everything runs locally.</span></div>
+                  <div><span class="ln">8</span></div>
+                  <div><span class="ln">9</span><span class="h">## Overview</span></div>
+                  <div><span class="ln">10</span></div>
+                  <div><span class="ln">11</span><span class="p">|</span> Endpoint <span class="p">|</span> Method <span class="p">|</span> Summary <span class="p">|</span></div>
+                  <div><span class="ln">12</span><span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span> --- <span class="p">|</span></div>
+                  <div><span class="ln">13</span><span class="p">|</span> /users <span class="p">|</span> GET <span class="p">|</span> List users <span class="p">|</span></div>
+                  <div><span class="ln">14</span></div>
+                  <div><span class="ln">15</span></div>
+                  <div><span class="ln">16</span><span class="h">## Quick start</span></div>
+                </div>
+              </div>
+              <div class="m-canvas-pane right">
+                <div class="m-doc" style="padding:0">
+                  <div class="m-h1">Spectre API <span class="m-pill">1.0.0</span><span class="m-pill green">OAS 3.1</span></div>
+                  <div class="m-line w95"></div>
+                  <div class="m-line w76"></div>
+                  <div class="m-callout"><span class="ci">i</span><div class="ct"><span class="ci-line"></span><span class="m-line w88"></span><span class="m-line w64"></span></div></div>
+                  <div class="m-h2">Overview</div>
+                  <div class="m-line w88"></div>
+                  <div class="m-line w64"></div>
+                  <div class="m-table">
+                    <div class="m-tr m-th"><span class="m-cell"></span><span class="m-cell"></span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag get">GET</span><span class="m-cell"></span></div>
+                    <div class="m-tr"><span class="m-cell"></span><span class="m-tag post">POST</span><span class="m-cell"></span></div>
+                  </div>
+                  <div class="m-h2">Quick start</div>
+                  <div class="m-line w64"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="m-float-panel m-float">
+              <div class="m-bar"><span class="m-proj">▢</span><b>Spectre Sample</b><span>▾</span><span class="m-spacer"></span><span>＋</span></div>
+              <div class="m-tree">
+                <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>openapi</div>
+                <div class="m-row ind1"><span class="m-fic f-green"></span>openapi.yaml<span class="m-dot"></span></div>
+                <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>markdown</div>
+                <div class="m-row ind1 active"><span class="m-fic f-blue"></span>description.md</div>
+                <div class="m-row ind1"><span class="m-fic f-blue"></span>guide.md</div>
+                <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>dbml</div>
+                <div class="m-row ind1"><span class="m-fic f-violet"></span>ecommerce.dbml</div>
+                <div class="m-row"><span class="m-tree-caret">▾</span><span class="m-fic f-folder"></span>mermaid</div>
+                <div class="m-row ind1"><span class="m-fic f-teal"></span>sequence.mmd</div>
+              </div>
+            </div>
+
+            <div class="m-float pill tl"><span class="m-logo"></span><b>Spectre</b><span>·</span><span>Spectre Sample ▾</span></div>
+            <div class="m-float pill tr"><span>⚙</span><span>⧉</span><span>↑</span><span>☾</span></div>
+            <div class="m-float pill m-bl"><span class="m-status-dot"></span><span>Saved</span></div>
+            <div class="m-float bc"><b>B</b><span>I</span><span>S</span><span class="on">&lt;&gt;</span><span>↗</span><span>•</span><span>Table ▾</span><span class="m-spacer"></span><span class="on">Rich</span><span>Format</span></div>
+          </div>
+
+          <p class="concept-desc">Push the Figma instinct furthest: no persistent rail or pane strips. The editor and preview bleed to the window edge, while project switching, explorer, formatting, export, and status become floating glass pills anchored to corners. It looks striking in a demo, and makes the canvas feel enormous.</p>
+          <div class="spec-row">
+            <span class="spec"><b>0px</b> persistent chrome</span>
+            <span class="spec"><b>100%</b> canvas reach</span>
+            <span class="spec"><b>5</b> floating control clusters</span>
+          </div>
+          <div class="tradeoffs">
+            <div><span class="sign plus">+</span><p>Maximum canvas area and the strongest visual “Figma-ness”. Great for screenshots and presentation mode.</p></div>
+            <div><span class="sign minus">−</span><p>Floating pills cover source or preview, increase pointer travel, and weaken discoverability. Better as an optional Presentation mode than the default workspace.</p></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ══════════════ Mapping table ══════════════ -->
+    <section>
+      <div class="section-head">
+        <div>
+          <div class="kicker">Quiet Rails anatomy</div>
+          <h2>What moves where</h2>
+        </div>
+        <p>A component-by-component migration map from the current Lit shell to Quiet Rails. Nothing is thrown away — every control gets a more contextual home.</p>
+      </div>
+      <div class="map-card">
+        <table class="map-table">
+          <thead>
+            <tr><th>Today</th><th>Quiet Rails</th><th>Why</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>app-header</code> · 38px<small>Brand, 3 panel toggles, fullscreen, theme, hamburger menu</small></td>
+              <td><code>activity rail</code> · 46px<small>Brand mark, Files, Search, Outline, icon-only view switch, theme, plain Preferences gear (no status badge)</small></td>
+              <td>Global chrome becomes navigation instead of a banner. Project operations move to the Projects popover; a gear opens settings-only Preferences; storage status/Save stay in the Explorer status foot.</td>
+            </tr>
+            <tr>
+              <td><code>panel-toggles</code><small>Three boxed icons for tree / editor / preview</small></td>
+              <td><code>rail views + view switch</code><small>3 icon segments: Split · Write · Read for Editor/Preview only; Explorer independent; Focus folded into Write</small></td>
+              <td>The three plain stacked icon buttons show current state through the active segment's accent wash — no outer pill/track, caption, popover, or custom state. Closing Explorer cannot desync it because Explorer is outside view layout. This entry is T: pane visibility already exists; only its control shape changes.</td>
+            </tr>
+            <tr>
+              <td><code>workspace-sidebar</code> tabs · 30px + <code>folder-header</code> · 30px<small>Files / Outline tabs; project dropdown already lists multiple projects, plus CRUD row</small></td>
+              <td><code>explorer strip</code> · 32px<small>Existing multi-project switcher + project actions + new file/folder + lock; rail switches Files / Search / Outline</small></td>
+              <td>Two stacked 30px rows collapse into one 32px strip. Multi-project is already in the codebase (one active at a time; many stored or registered folders); this relocates the existing dropdown and folds project actions into one structured Projects popover. It scales to 10+ projects: compact 248px panel with one contiguous top icon row (New / Load-Open folder / Import ZIP / Export ZIP / Delete-Close adjacent), then always-visible filter + ~7-row scroll-capped list with count and active check. Every action icon has a hover/focus tooltip that auto-hides; only the list scrolls so height stays fixed. There is no bottom footer. Remove/Close opens a confirmation dialog; Web <code>Delete project</code> clears IndexedDB sandbox data, Tauri becomes a neutral folder-with-X <code>Close folder</code> that leaves files on disk untouched.</td>
+            </tr>
+            <tr>
+              <td><code>tab-bar</code> · 30px + <code>format-toolbar</code> · 30px<small>Open tabs, line-number toggle, then a permanent rich-text toolbar</small></td>
+              <td><code>editor strip</code> · 32px + <code>format palette</code><small>Tabs left; word count stats + <code>Aa ▾</code> right. Writing settings move to the Preferences gear; palette floats on demand or pins.</small></td>
+              <td>The editor regains 30–60px of vertical space. <code>Aa ▾</code> looks like a disclosure control and shows open/pinned state; pin remains available for heavy mouse users.</td>
+            </tr>
+            <tr>
+              <td><code>tool-bar</code> · 30px (preview)<small>Filename left; style, copy, export and format chip on the right</small></td>
+              <td><code>preview strip</code> · 32px<small>Format glyph + filename on the left; contextual controls on the right; duplicate text badge removed</small></td>
+              <td>All three panes share one strip height. The format glyph + filename already identify the document, so the <code>MARKDOWN</code> / <code>OPENAPI</code> pill is removed rather than relocated.</td>
+            </tr>
+            <tr>
+              <td><code>app-footer</code> · 22px<small>Project / mode, document stats, A−/A+, spellcheck, save state, version</small></td>
+              <td><code>explorer foot</code> + <code>Document stats</code> + <code>Preferences</code><small>Storage status + Save under the tree; words/chars/lines behind the chip; settings-only gear panel on one row grammar: header/version + Editor rows (grouped stepper, full-row switches)</small></td>
+              <td>A full-width footer disappears. The gear is a settings-only single-stage panel (label-left / control-right everywhere, 30px rows, right-aligned 24px controls, no nested card / no second-stage links): Workspace status/Save are not duplicated there, Hybrid Markdown stays in the formatting palette (<code>Rich</code>), and About/help links are removed. Import/export/open/new stay in the Projects popover only.</td>
+            </tr>
+            <tr>
+              <td><b>4px gray splitters</b><small>Tree divider + editor/preview divider</small></td>
+              <td><b>1px hairlines, 8px hit area</b><small>Accent line on hover/drag; double-click still collapses</small></td>
+              <td>Same drag affordance with far less visual weight; accent color signals interactivity instead of permanent gray bars.</td>
+            </tr>
+            <tr>
+              <td><b>Boxed header buttons</b><small>Borders on every icon, accent outline for active</small></td>
+              <td><b>Flat icon buttons + accent wash</b><small>Hover surfaces; teal reserved for active, selected, and focus</small></td>
+              <td>Fewer competing outlines make the window feel calmer and let the active state actually stand out.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ══════════════ Principles ══════════════ -->
+    <section>
+      <div class="section-head">
+        <div>
+          <div class="kicker">Steal the thinking, not the pixels</div>
+          <h2>What transfers from Figma — and what doesn’t</h2>
+        </div>
+        <p>Figma works because its chrome is dense, quiet, and attached to the canvas. Spectre is a keyboard-first text and preview workspace, so the adaptation should be selective.</p>
+      </div>
+      <div class="principles">
+        <div class="principle steal">
+          <h3>Worth stealing</h3>
+          <p class="sub">Habits that make a tool feel “pro” without copying its layout</p>
+          <ul>
+            <li><span class="bullet">↗</span><p><strong>Canvas first, chrome recedes.</strong> One neutral chrome surface, one accent, hairline dividers, and icons that wait for hover. Content is the brightest thing on screen.</p></li>
+            <li><span class="bullet">↗</span><p><strong>Contextual controls live beside their object.</strong> Preview style / copy / export belong to the preview strip. Paragraph formatting belongs at the editor edge, not in a global bar.</p></li>
+            <li><span class="bullet">↗</span><p><strong>One rail, one panel at a time.</strong> Files, Search, and Outline share a single left slot instead of stacking tabs, project headers, and trees.</p></li>
+            <li><span class="bullet">↗</span><p><strong>Dense strips, forgiving hit areas.</strong> 32px strips and 24–27px controls stay calm while remaining comfortable targets. Popovers carry the long tail.</p></li>
+            <li><span class="bullet">↗</span><p><strong>Progressive disclosure with honest triggers.</strong> Collapsed is not hidden: <code>Aa ▾</code> shows open/pinned state and a chevron; the icon-only view switch shows the active arrangement through its selected segment; the gear clearly says “Preferences”, not “miscellaneous”.</p></li>
+          </ul>
+        </div>
+        <div class="principle leave">
+          <h3>Not worth copying</h3>
+          <p class="sub">Figma-specific patterns that would fight Spectre’s workflow</p>
+          <ul>
+            <li><span class="bullet">×</span><p><strong>A right-hand properties inspector.</strong> Spectre is not a direct-manipulation canvas; typing, snippets, and an on-demand format palette are faster than a permanent inspector.</p></li>
+            <li><span class="bullet">×</span><p><strong>A bottom-center tool pill for primary tools.</strong> Figma’s floating toolbar sits over the canvas; over source code it would cover the lines you are editing. Anchor the palette to the editor strip instead.</p></li>
+            <li><span class="bullet">×</span><p><strong>Icon-only everything.</strong> Developer tools need discoverability: keep tooltips, command palette (<code>⌘⇧P</code>), and visible labels on infrequent or destructive actions.</p></li>
+            <li><span class="bullet">×</span><p><strong>Floating chrome everywhere by default.</strong> Overlays occlude text and complicate focus order. Floating works best as a deliberate Presentation mode, not the everyday shell.</p></li>
+            <li><span class="bullet">×</span><p><strong>Multiplayer / account chrome.</strong> Spectre is local-first. Storage status (Sandbox vs disk, saved vs unsaved) is the important presence signal, not avatars.</p></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ Try it ══════════════ -->
+    <section class="try">
+      <div>
+        <div class="kicker">Interactive prototype</div>
+        <h2>Try Quiet Rails in the browser</h2>
+        <p>The prototype is plain HTML, CSS, and vanilla JS — no build step, no dependencies. It opens with <strong>E/T/N scope tags</strong> and a bottom-right <strong>Scope map</strong> (toggle tags off for a clean view). It includes light/dark themes, resizable 1px splitters, the icon-only Split/Write/Read view switch, a compact 248px 12-project Projects popover (one contiguous top icon row for create/open/import/export/delete-close + tooltips, search, scroll-capped list + confirmation dialog), a phone breakpoint preview (Device: Phone at 390px: top-bar rail, slide-over Explorer, single-pane Write|Read, bottom-sheet palette, framed dialogs/toasts), search, outline, Markdown/Swagger/DBML/Mermaid/YAML previews, and the optional floating formatting palette.</p>
+        <div class="try-list">
+          <span>Use the <b>3-icon view switch</b> → Split / Write / Read</span>
+          <span>Toggle <b>Tags</b> / open <b>Scope map</b></span>
+          <span>Toggle <b>Mode: Sandbox ↔ Tauri</b> → Delete project vs Close folder</span>
+          <span>Click <b>Aa ▾</b> → formatting palette</span>
+          <span>Pin the palette into a bar</span>
+          <span>Open the <b>Projects popover</b> → compact 248px, adjacent top icons with tooltips, 12 projects, search + scroll</span>
+          <span>Toggle <b>Device: Phone</b> → 390px single-pane phone shell in a device frame</span>
+          <span>Open the <b>gear</b> → settings-only Preferences (Editor rows, one row grammar)</span>
+          <span>Click the word count → stats</span>
+          <span>Close Explorer · active view stays</span>
+          <span>Try DBML · ERD / Doc</span>
+          <span>Open sequence.mmd</span>
+          <span>Drag / double-click splitters</span>
+        </div>
+      </div>
+      <div class="try-actions">
+        <a class="btn primary" href="index.html">Open prototype <span class="arrow">→</span></a>
+        <a class="btn ghost" href="index.html?theme=dark">Open in dark theme</a>
+      </div>
+    </section>
+
+    <div class="page-foot">
+      <span>Spectre · Workspace chrome exploration · 20 Dec 2026</span>
+      <span>Prototype files: <code>labs/ui-ux/index.html</code> · <code>concepts.html</code> · <code>README.md</code></span>
+    </div>
+  </div>
+</body>
+</html>

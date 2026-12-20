@@ -58,57 +58,82 @@ export class AppDialog extends LitElement {
       z-index: 9999;
     }
     .dialog-box {
-      background: var(--bg-secondary, #ffffff);
-      border: 1px solid var(--border-color, #ccc);
-      border-radius: var(--border-radius-md, 8px);
-      width: 440px;
-      max-width: 90%;
-      padding: 1.5rem;
-      box-shadow: var(--glass-shadow, 0 10px 25px rgba(0,0,0,0.15));
+      background: var(--bg-raised, var(--bg-secondary, #ffffff));
+      border: 1px solid var(--border-strong, var(--border-color, #ccc));
+      border-radius: 12px;
+      width: 380px;
+      max-width: 92%;
+      padding: 16px;
+      box-shadow: var(--shadow-pop, var(--glass-shadow, 0 10px 25px rgba(0,0,0,0.15)));
       display: flex;
       flex-direction: column;
-      gap: 1rem;
+      gap: 10px;
+      font-family: var(--font-sans, sans-serif);
+      color: var(--text, var(--text-primary));
+      box-sizing: border-box;
     }
-    h3 { margin: 0; color: var(--text-primary); font-size: 1.15rem; }
-    p { margin: 0; color: var(--text-primary); opacity: 0.85; font-size: 0.95rem; line-height: 1.4; }
+    h3 { margin: 0; color: var(--text, var(--text-primary)); font-size: 13px; font-weight: 700; letter-spacing: -0.01em; }
+    p { margin: 0; color: var(--text-2, var(--text-primary)); font-size: 11.5px; line-height: 1.5; white-space: pre-line; }
     
     input {
-      padding: 8px 12px;
-      border: 1px solid var(--border-color);
-      border-radius: var(--border-radius-sm, 4px);
-      background: var(--bg-primary);
-      color: var(--text-primary);
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--border, var(--border-color));
+      border-radius: 6px;
+      background: var(--bg-input, var(--bg-primary));
+      color: var(--text, var(--text-primary));
+      font-family: var(--font-sans, sans-serif);
+      font-size: 12px;
+      outline: none;
+      box-sizing: border-box;
+    }
+    input:focus {
+      border-color: var(--accent, var(--accent-color));
+      box-shadow: 0 0 0 2px var(--accent-ring, transparent);
     }
     
     .actions {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
-      margin-top: 0.5rem;
+      margin-top: 4px;
     }
     
     button {
-      padding: 6px 14px;
-      border-radius: var(--border-radius-sm, 4px);
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 7px;
       cursor: pointer;
-      font-weight: 500;
-      font-size: 0.85rem;
       font-family: var(--font-sans, sans-serif);
+      font-weight: 600;
+      font-size: 11px;
+      box-sizing: border-box;
     }
     .btn-secondary {
-      background: var(--bg-primary, #f5f5f5);
-      border: 1px solid var(--border-color, #ccc);
-      color: var(--text-primary);
+      background: transparent;
+      border: 1px solid var(--border, var(--border-color, #ccc));
+      color: var(--text-2, var(--text-primary));
+    }
+    .btn-secondary:hover {
+      color: var(--text, var(--text-primary));
+      border-color: var(--border-strong, var(--border-color, #ccc));
+      background: var(--bg-hover, var(--bg-tertiary));
     }
     .btn-primary {
-      background: var(--accent-color, #007acc);
-      border: 1px solid var(--accent-color, #007acc);
-      color: white;
+      background: var(--accent-soft, var(--accent-color, #007acc));
+      border: 1px solid color-mix(in srgb, var(--accent, var(--accent-color, #007acc)) 35%, var(--border, var(--border-color, #ccc)));
+      color: var(--accent-fg, var(--accent-color, #007acc));
+    }
+    .btn-primary:hover {
+      border-color: color-mix(in srgb, var(--accent, var(--accent-color, #007acc)) 52%, var(--border, var(--border-color, #ccc)));
     }
     .btn-danger {
-      background: var(--color-error, #dc3545);
-      border: 1px solid var(--color-error, #dc3545);
+      background: var(--danger, var(--color-error, #dc3545));
+      border: 1px solid transparent;
       color: white;
+    }
+    .btn-danger:hover {
+      background: color-mix(in srgb, var(--danger, var(--color-error, #dc3545)) 88%, #000);
     }
     .choices {
       display: flex;
