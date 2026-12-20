@@ -23,6 +23,10 @@ dbml-viewer {
   overflow: hidden;
 }
 
+.dbml-viewer-main[hidden] {
+  display: none !important;
+}
+
 .dbml-main-content {
   flex: 1;
   overflow-y: auto;

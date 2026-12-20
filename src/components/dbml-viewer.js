@@ -1,9 +1,138 @@
 import { LitElement, html } from 'lit';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { skip } from 'rxjs/operators';
+import { settingsService } from '../services/settings';
 import { highlightCodeBlock } from '../utils/hljs-core';
 import { htmlToFragment } from '../utils/dom-safe';
-import { compileDbmlToMarkdown, compileDbmlToMermaid } from '../utils/dbml-converter.js';
+import {
+  compileDbmlToMarkdown,
+  compileDbmlToPlantUml
+} from '../utils/dbml-converter.js';
+
+function cssVar(name) {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
+  try {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  } catch {
+    return '';
+  }
+}
+
+function parseRgbColor(value) {
+  const match = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(
+    String(value || '').trim()
+  );
+  if (!match) return null;
+  return [match[1], match[2], match[3]].map((part) =>
+    Math.max(0, Math.min(255, Math.round(Number(part))))
+  );
+}
+
+function parseCssColor(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const rgb = parseRgbColor(raw);
+  if (rgb) return rgb;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(raw);
+  if (hex) {
+    let digits = hex[1];
+    if (digits.length <= 4) {
+      digits = digits
+        .split('')
+        .map((char) => char + char)
+        .join('');
+    }
+    return [
+      parseInt(digits.slice(0, 2), 16),
+      parseInt(digits.slice(2, 4), 16),
+      parseInt(digits.slice(4, 6), 16)
+    ];
+  }
+  const hsl = /^hsla?\(\s*([-\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%/i.exec(raw);
+  if (hsl) {
+    const hue = ((Number(hsl[1]) % 360) + 360) % 360;
+    const saturation = Math.max(0, Math.min(100, Number(hsl[2]))) / 100;
+    const lightness = Math.max(0, Math.min(100, Number(hsl[3]))) / 100;
+    const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+    const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = lightness - chroma / 2;
+    let rp = 0;
+    let gp = 0;
+    let bp = 0;
+    if (hue < 60) [rp, gp, bp] = [chroma, x, 0];
+    else if (hue < 120) [rp, gp, bp] = [x, chroma, 0];
+    else if (hue < 180) [rp, gp, bp] = [0, chroma, x];
+    else if (hue < 240) [rp, gp, bp] = [0, x, chroma];
+    else if (hue < 300) [rp, gp, bp] = [x, 0, chroma];
+    else [rp, gp, bp] = [chroma, 0, x];
+    return [rp, gp, bp].map((channel) => Math.round((channel + m) * 255));
+  }
+  return null;
+}
+
+function resolveThemeColor(raw, fallback) {
+  if (typeof document !== 'undefined' && document.body && raw) {
+    try {
+      const probe = document.createElement('span');
+      probe.style.position = 'fixed';
+      probe.style.left = '-9999px';
+      probe.style.top = '0';
+      probe.style.visibility = 'hidden';
+      probe.style.color = raw;
+      document.body.appendChild(probe);
+      const computed = getComputedStyle(probe).color;
+      probe.remove();
+      const rgb = parseRgbColor(computed) || parseCssColor(computed);
+      if (rgb) return rgb;
+    } catch {
+      // fall back to parsing the raw value
+    }
+  }
+  return parseCssColor(raw) || fallback;
+}
+
+function rgbToHex(rgb) {
+  return (
+    '#' +
+    rgb
+      .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixRgb(base, tint, amount) {
+  return [0, 1, 2].map((index) => base[index] + (tint[index] - base[index]) * amount);
+}
+
+function getPlantUmlTheme(isDark) {
+  const surface = resolveThemeColor(
+    cssVar('--viewer-surface-raised'),
+    isDark ? [42, 44, 49] : [255, 255, 255]
+  );
+  const border = resolveThemeColor(
+    cssVar('--viewer-border'),
+    isDark ? [55, 58, 66] : [226, 230, 236]
+  );
+  const text = resolveThemeColor(
+    cssVar('--text-primary'),
+    isDark ? [227, 230, 236] : [28, 36, 48]
+  );
+  const muted = resolveThemeColor(
+    cssVar('--text-secondary'),
+    isDark ? [154, 163, 178] : [102, 112, 133]
+  );
+  const accent = resolveThemeColor(
+    cssVar('--accent-color'),
+    isDark ? [26, 212, 230] : [15, 174, 189]
+  );
+  return {
+    entityBackground: rgbToHex(mixRgb(surface, accent, isDark ? 0.18 : 0.12)),
+    entityBorder: rgbToHex(mixRgb(border, accent, 0.75)),
+    textColor: rgbToHex(text),
+    lineColor: rgbToHex(mixRgb(muted, border, 0.2))
+  };
+}
 
 let cachedDbmlParser = null;
 async function getDbmlParser() {
@@ -24,6 +153,21 @@ import './dbml-viewer.css';
 
 // Incrementing ID for unique scroll spy observers
 let _scrollSpyCounter = 0;
+
+/**
+ * Yields until the browser has had a chance to paint the pending loader frame.
+ * A resolved-promise await only drains microtasks, so it never paints; rAF +
+ * setTimeout guarantees the next task runs after the frame is presented.
+ */
+function yieldToPaint() {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    requestAnimationFrame(() => setTimeout(resolve, 0));
+  });
+}
 
 export class DbmlViewer extends LitElement {
   static properties = {
@@ -51,16 +195,64 @@ export class DbmlViewer extends LitElement {
     this.activeEntityPath = null;
     this.groupingMode = 'schema';
     this._scrollToElementId = null;
+    this._docClean = false;
+    this._renderToken = 0;
+    this._settingsSubs = [];
+    this._tintTimer = null;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._settingsSubs.push(
+      settingsService.tintColor$.pipe(skip(1)).subscribe(() => {
+        if (this._tintTimer) clearTimeout(this._tintTimer);
+        this._tintTimer = setTimeout(() => {
+          this._tintTimer = null;
+          this.refreshDiagramTheme();
+        }, 150);
+      })
+    );
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._settingsSubs.forEach((sub) => sub.unsubscribe());
+    this._settingsSubs = [];
+    if (this._tintTimer) {
+      clearTimeout(this._tintTimer);
+      this._tintTimer = null;
+    }
+    // Invalidate any in-flight async render when the viewer is removed.
+    this._renderToken += 1;
+  }
+
+  refreshDiagramTheme() {
+    this._docClean = false;
+    if (this.viewMode === 'document') {
+      this.renderContent();
+    } else {
+      this.requestUpdate();
+    }
   }
 
   updated(changedProperties) {
-    // Re-render when file, theme, or viewMode changes to document
-    if (
+    const viewModeChanged = changedProperties.has('viewMode');
+    const contentChanged =
       changedProperties.has('activeFile') ||
       changedProperties.has('files') ||
-      changedProperties.has('theme') ||
-      (changedProperties.has('viewMode') && this.viewMode === 'document')
-    ) {
+      changedProperties.has('theme');
+
+    if (viewModeChanged && this.viewMode === 'diagram') {
+      // Cancel an in-flight document render and clear its loader so the ERD
+      // view is never covered by a stale overlay.
+      this._renderToken += 1;
+      this.hideLoaderOverlay(this.renderRoot.querySelector('.dbml-viewer-layout'));
+    }
+
+    const needsDocumentRender =
+      viewModeChanged && this.viewMode === 'document' && !this._docClean;
+
+    if (contentChanged || needsDocumentRender) {
       this.renderContent();
     }
   }
@@ -126,12 +318,27 @@ export class DbmlViewer extends LitElement {
     if (!this.activeFile) return;
 
     const mainContainer = this.renderRoot.querySelector('.dbml-main-content');
-    if (!mainContainer) return;
+    const layout = this.renderRoot.querySelector('.dbml-viewer-layout');
+    if (!mainContainer || !layout) return;
+
+    const token = ++this._renderToken;
+    const renderDocument = this.viewMode !== 'diagram';
+    // Any input change marks the document stale until a full document render
+    // completes; in ERD mode that render is deferred until Doc is shown.
+    this._docClean = false;
 
     try {
-      this.showLoaderOverlay(this.renderRoot.querySelector('.dbml-viewer-layout'));
+      if (renderDocument) {
+        this.showLoaderOverlay(layout);
+        // Let the browser paint the loader before the synchronous parse/sanitize
+        // work; awaiting a cached promise would only yield a microtask.
+        await yieldToPaint();
+        if (token !== this._renderToken) return;
+      }
 
       const Parser = await getDbmlParser();
+      if (token !== this._renderToken) return;
+
       const parser = new Parser();
       
       // Register all virtual workspace files
@@ -151,13 +358,14 @@ export class DbmlViewer extends LitElement {
 
       // Look for parent index.dbml in workspace
       const parentFile = this.files.find(f => f.type === 'file' && f.path.toLowerCase().endsWith('index.dbml'));
-      const hasIndexFile = !!parentFile;
       let compilePath = activeAbsPath;
       if (parentFile) {
         compilePath = parentFile.path.startsWith('/') ? parentFile.path : '/' + parentFile.path;
       }
 
-      this.database = parser.parseDbmlProject(compilePath);
+      const database = parser.parseDbmlProject(compilePath);
+      if (token !== this._renderToken) return;
+      this.database = database;
       
       // Notify sidebar of update if it exists
       const sidebar = this.querySelector('dbml-menu') || this.renderRoot?.querySelector('dbml-menu');
@@ -167,8 +375,17 @@ export class DbmlViewer extends LitElement {
       }
       
       this._emitBreadcrumb(); // Make sure breadcrumb reflects initial/updated project state
+
+      // ERD mode only needs the refreshed database/sidebar; the hidden Doc DOM
+      // is rebuilt lazily when the user switches back to Doc.
+      if (!renderDocument) {
+        return;
+      }
       
-      const markdownContent = compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, { hasIndexFile, groupingMode: this.groupingMode });
+      const markdownContent = compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, {
+        groupingMode: this.groupingMode,
+        plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
+      });
       
       // Store raw DBML content for Raw view mode
       this._rawContent = markdownContent;
@@ -181,13 +398,17 @@ export class DbmlViewer extends LitElement {
       mainContainer.replaceChildren(previewContainer);
       
       mainContainer.querySelectorAll('.markdown-preview pre code').forEach((block) => {
-        if (!block.classList.contains('language-mermaid')) {
+        if (
+          !block.classList.contains('language-plantuml') &&
+          !block.classList.contains('language-puml')
+        ) {
           highlightCodeBlock(block);
         }
       });
 
       const isDark = this.theme === 'dark';
       await renderDiagrams(mainContainer.querySelector('.markdown-preview'), isDark, { enableZoom: true });
+      if (token !== this._renderToken) return;
 
       // Handle scrolling: scroll to target table if navigating from a reference, otherwise scroll to top (original)
       let scrolled = false;
@@ -205,17 +426,23 @@ export class DbmlViewer extends LitElement {
       if (!scrolled) {
         mainContainer.scrollTop = 0;
       }
+      this._docClean = true;
 
     } catch (err) {
       console.error(err);
-      const errorEl = document.createElement('div');
-      errorEl.style.padding = '2rem';
-      errorEl.style.color = 'var(--color-error)';
-      errorEl.style.fontFamily = 'monospace';
-      errorEl.textContent = `Error compiling DBML: ${err?.message || String(err)}`;
-      mainContainer.replaceChildren(errorEl);
+      if (token !== this._renderToken) return;
+      if (renderDocument) {
+        const errorEl = document.createElement('div');
+        errorEl.style.padding = '2rem';
+        errorEl.style.color = 'var(--color-error)';
+        errorEl.style.fontFamily = 'monospace';
+        errorEl.textContent = `Error compiling DBML: ${err?.message || String(err)}`;
+        mainContainer.replaceChildren(errorEl);
+      }
     } finally {
-      this.hideLoaderOverlay(this.renderRoot.querySelector('.dbml-viewer-layout'));
+      if (renderDocument && token === this._renderToken) {
+        this.hideLoaderOverlay(layout);
+      }
     }
   }
 
@@ -347,6 +574,16 @@ export class DbmlViewer extends LitElement {
     return `view-mode-${this.viewMode || 'document'}`;
   }
 
+  getExportMarkdown() {
+    if (!this.database) return '';
+    const filename = this.activeFile ? this.activeFile.path.split('/').pop() : 'schema.dbml';
+    return compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, {
+      groupingMode: this.groupingMode,
+      isExport: true,
+      plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
+    });
+  }
+
   async getExportHtml() {
     if (this.viewMode === 'diagram') {
       const diagramViewer = this.renderRoot?.querySelector('diagram-viewer') || this.querySelector('diagram-viewer');
@@ -356,12 +593,8 @@ export class DbmlViewer extends LitElement {
       }
       return '';
     } else {
-      if (!this.database) return '';
-      const filename = this.activeFile ? this.activeFile.path.split('/').pop() : 'schema.dbml';
-      const md = compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, {
-        groupingMode: this.groupingMode,
-        isExport: true
-      });
+      const md = this.getExportMarkdown();
+      if (!md) return '';
       
       const tempDiv = document.createElement('div');
       tempDiv.className = 'markdown-preview dbml-preview';
@@ -371,12 +604,15 @@ export class DbmlViewer extends LitElement {
       );
       
       tempDiv.querySelectorAll('pre code').forEach((block) => {
-        if (!block.classList.contains('language-mermaid')) {
+        if (
+          !block.classList.contains('language-plantuml') &&
+          !block.classList.contains('language-puml')
+        ) {
           highlightCodeBlock(block);
         }
       });
 
-      // Render Mermaid diagrams to inline SVG so the exported HTML is self-contained/offline.
+      // Render PlantUML diagrams to inline SVG so the exported HTML is self-contained/offline.
       tempDiv.style.position = 'fixed';
       tempDiv.style.left = '-99999px';
       tempDiv.style.top = '0';
@@ -394,11 +630,11 @@ export class DbmlViewer extends LitElement {
   }
 
   render() {
-    // Apply view mode class to main content
-    const mainContentClass = this.viewMode === 'diagram' ? 'dbml-main-content diagram-view' : 'dbml-main-content';
-    
-    // Project Name from dbml
-    const projectName = this.database && this.database.name ? this.database.name : 'Project';
+    const diagramCode = this.database
+      ? compileDbmlToPlantUml(this.database, this.activeEntityPath, this.groupingMode, {
+          plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
+        })
+      : '';
 
     return html`
       <div class="dbml-viewer-layout" style="position: relative;">
@@ -409,20 +645,19 @@ export class DbmlViewer extends LitElement {
           @node-click=${this.handleSidebarNodeClick}
           @grouping-mode-change=${this.handleGroupingModeChange}
         ></dbml-menu>
+        <div class="dbml-viewer-main" ?hidden=${this.viewMode === 'diagram'}>
+          <div class="dbml-main-content" id="main-content-dbml" @click=${this._handleContentClick}></div>
+        </div>
         ${this.viewMode === 'diagram'
           ? html`
               <diagram-viewer
                 class="dbml-diagram-viewer"
-                .code=${this.database ? compileDbmlToMermaid(this.database, this.activeEntityPath, this.groupingMode) : ''}
-                .type=${'mermaid'}
+                .code=${diagramCode}
+                .type=${'plantuml'}
                 .theme=${this.theme}
               ></diagram-viewer>
             `
-          : html`
-              <div class="dbml-viewer-main">
-                <div class="${mainContentClass}" id="main-content-dbml" @click=${this._handleContentClick}></div>
-              </div>
-            `
+          : ''
         }
       </div>
     `;

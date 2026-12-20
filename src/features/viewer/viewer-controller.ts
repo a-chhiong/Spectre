@@ -3,7 +3,7 @@ import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
 import { resolverService } from '../../utils/spec-resolver.js';
 import { exporterService, extractExportableContent } from '../../utils/file-exporter.js';
-import { copyRichHtml } from '../../utils/clipboard';
+import { copyPlainText, copyRichHtml } from '../../utils/clipboard';
 import { showToast } from '../../utils/toast';
 import { classifyStructuredDocument } from '../../utils/structured-document';
 import type { WorkspaceFile } from '../../types/workspace';
@@ -266,18 +266,43 @@ export class ViewerController implements ReactiveController {
     await exporterService.exportDiagramPNG(projectName, this.host.activeFile, svg);
   }
 
+  async handleCopyMarkdown(): Promise<void> {
+    if (!this.host.activeFile) return;
+    const container = this.host.querySelector('#previewer-target');
+    const dbmlViewer = (container?.querySelector('#active-dbml-viewer') ||
+      container?.querySelector('dbml-viewer')) as { getExportMarkdown?: () => string } | null;
+    const markdown = dbmlViewer?.getExportMarkdown?.() || '';
+    if (!markdown) {
+      showToast('Nothing to copy', 'error');
+      return;
+    }
+    const ok = await copyPlainText(markdown);
+    showToast(ok ? 'Copied preview as Markdown' : 'Copy failed', ok ? 'success' : 'error');
+  }
+
   async handleCopyRichText(): Promise<void> {
     if (!this.host.activeFile) return;
     const container = this.host.querySelector('#previewer-target');
     if (!container) return;
-    const target =
-      (container.querySelector('.markdown-preview') as HTMLElement | null) ||
-      (container.querySelector('.dbml-main-content') as HTMLElement | null) ||
-      (container.querySelector('.swagger-ui') as HTMLElement | null) ||
-      (container.querySelector('.yaml-json-content') as HTMLElement | null) ||
-      (container.querySelector('.yjv-viewer') as HTMLElement | null) ||
-      (container.querySelector('.diagram-viewer-canvas') as HTMLElement | null) ||
-      (container as HTMLElement);
+    const selectors = [
+      '.markdown-preview',
+      '.dbml-main-content',
+      '.swagger-ui',
+      '.yaml-json-content',
+      '.yjv-viewer',
+      '.diagram-viewer-canvas'
+    ];
+    let target: HTMLElement | null = null;
+    for (const selector of selectors) {
+      const candidate = Array.from(container.querySelectorAll<HTMLElement>(selector)).find(
+        (el) => !el.closest('[hidden]')
+      );
+      if (candidate) {
+        target = candidate;
+        break;
+      }
+    }
+    target = target || (container as HTMLElement);
     const clone = target.cloneNode(true) as HTMLElement;
     clone.querySelectorAll('.render-loader-overlay, .inline-diagram-toolbar, .mermaid-zoom-reset-btn, .copy-btn').forEach((el) => el.remove());
     const html = clone.innerHTML;

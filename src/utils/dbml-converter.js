@@ -1,15 +1,6 @@
 import { marked } from 'marked';
 
 /**
- * Helper to clean database type names for Mermaid schema validation
- */
-function cleanMermaidType(typeName) {
-  if (!typeName) return 'varchar';
-  // Strip parentheses and spaces (e.g., varchar(255) -> varchar)
-  return typeName.replace(/[^a-zA-Z0-9]/g, '');
-}
-
-/**
  * Helper to extract a plain text preview from markdown/text
  */
 function getNotePreview(noteText, limit = 40) {
@@ -29,26 +20,267 @@ function getNotePreview(noteText, limit = 40) {
 }
 
 /**
- * Map DBML endpoint relations to Mermaid ER cardinality notation
+ * Map DBML endpoint relations to PlantUML crow's-foot cardinality symbols.
  */
-function getMermaidRelation(rel1, rel2) {
+function getRelationSymbol(rel1, rel2) {
   if (rel1 === '1' && rel2 === '1') return '||--||';
   if (rel1 === '1' && rel2 === '*') return '||--o{';
   if (rel1 === '*' && rel2 === '1') return '}o--||';
   return '}o--o{';
 }
 
-/**
- * Returns a mermaid-safe entity label for a table.
- * When a schemaName is defined, returns the quoted form "schema.table"
- * (double-quotes required because dots are not valid in bare mermaid identifiers).
- * When no schema is defined, returns just the plain tableName.
- * @param {string|null} schemaName
- * @param {string} tableName
- * @returns {string}
- */
-function mermaidEntityLabel(schemaName, tableName) {
-  return schemaName ? `"${schemaName}.${tableName}"` : tableName;
+function sanitizePlantUmlColor(color) {
+  if (typeof color !== 'string') return '';
+  const value = color.trim();
+  if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value)) {
+    return value;
+  }
+  if (/^[a-zA-Z]{3,20}$/.test(value)) return value;
+  return '';
+}
+
+function escapePlantUmlLabel(value) {
+  return String(value ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/"/g, "'")
+    .replace(/[{}]/g, '')
+    .trim();
+}
+
+function escapePlantUmlMemberName(value) {
+  return String(value ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[:{}]/g, '_')
+    .replace(/"/g, "'")
+    .trim();
+}
+
+function escapePlantUmlType(value) {
+  return String(value ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[<>{}]/g, '')
+    .trim();
+}
+
+function buildPlantUmlThemeLines(theme) {
+  const lines = ['skinparam backgroundColor transparent'];
+  if (!theme || typeof theme !== 'object') return lines;
+  const background = sanitizePlantUmlColor(theme.entityBackground);
+  const border = sanitizePlantUmlColor(theme.entityBorder);
+  const text = sanitizePlantUmlColor(theme.textColor);
+  const line = sanitizePlantUmlColor(theme.lineColor);
+  const entries = [];
+  if (background) entries.push(`  BackgroundColor ${background}`);
+  if (border) entries.push(`  BorderColor ${border}`);
+  if (text) {
+    entries.push(`  FontColor ${text}`);
+    entries.push(`  AttributeFontColor ${text}`);
+  }
+  if (line) {
+    entries.push(`  ArrowColor ${line}`);
+    entries.push(`  ArrowFontColor ${line}`);
+  }
+  if (entries.length > 0) {
+    lines.push('skinparam class {', ...entries, '}');
+  }
+  return lines;
+}
+
+function buildPlantUmlErd(tables, refs, isForeignKey, theme) {
+  const lines = [
+    '@startuml',
+    'hide circle',
+    'skinparam linetype ortho',
+    'skinparam shadowing false',
+    ...buildPlantUmlThemeLines(theme)
+  ];
+  const entries = [];
+  const aliasByQualified = new Map();
+  const aliasesByName = new Map();
+
+  tables.forEach((table, index) => {
+    const alias = `t${index}`;
+    const schemaName = table.schemaName || 'public';
+    const label = escapePlantUmlLabel(`${schemaName}.${table.name}`);
+    const color = sanitizePlantUmlColor(table.headerColor);
+    entries.push({ table, alias, schemaName, name: table.name });
+    aliasByQualified.set(`${schemaName}.${table.name}`, alias);
+    if (!aliasesByName.has(table.name)) aliasesByName.set(table.name, []);
+    aliasesByName.get(table.name).push(alias);
+
+    lines.push(`entity "${label}" as ${alias}${color ? ` ${color}` : ''} {`);
+    for (const field of table.fields || []) {
+      const fieldName = escapePlantUmlMemberName(field.name);
+      const typeName = escapePlantUmlType(field.type?.type_name);
+      const stereotypes = [];
+      if (field.pk) stereotypes.push('PK');
+      if (isForeignKey(schemaName, table.name, field.name)) stereotypes.push('FK');
+      const stereotypeSuffix = stereotypes.length ? ` <<${stereotypes.join(', ')}>>` : '';
+      lines.push(
+        typeName
+          ? `  ${fieldName} : ${typeName}${stereotypeSuffix}`
+          : `  ${fieldName}${stereotypeSuffix}`
+      );
+    }
+    lines.push('}');
+  });
+
+  const resolveAlias = (endpoint) => {
+    const endpointSchema = endpoint.schemaName || null;
+    const endpointName = endpoint.tableName;
+    if (endpointSchema) {
+      const qualified = aliasByQualified.get(`${endpointSchema}.${endpointName}`);
+      if (qualified) return qualified;
+    }
+    if (endpointSchema) {
+      const exact = entries.find(
+        (entry) => entry.name === endpointName && entry.schemaName === endpointSchema
+      );
+      if (exact) return exact.alias;
+    }
+    const matches = aliasesByName.get(endpointName);
+    return matches && matches.length > 0 ? matches[0] : null;
+  };
+
+  for (const ref of refs || []) {
+    const ep1 = ref.endpoints?.[0];
+    const ep2 = ref.endpoints?.[1];
+    if (!ep1 || !ep2) continue;
+    const alias1 = resolveAlias(ep1);
+    const alias2 = resolveAlias(ep2);
+    if (!alias1 || !alias2) continue;
+    const relation = getRelationSymbol(ep1.relation, ep2.relation);
+    const labelFields =
+      ep1.relation === '*'
+        ? ep1.fieldNames
+        : ep2.relation === '*'
+          ? ep2.fieldNames
+          : ep1.fieldNames;
+    const label = (labelFields || [])
+      .map((name) => escapePlantUmlLabel(name))
+      .filter(Boolean)
+      .join(', ');
+    lines.push(`${alias1} ${relation} ${alias2}${label ? ` : "${label}"` : ''}`);
+  }
+
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+function buildPlantUmlEnum(enumDef, theme) {
+  const name = escapePlantUmlLabel(enumDef.name || 'Enum');
+  const alias = (String(enumDef.name || 'Enum').replace(/[^A-Za-z0-9_.-]/g, '_') || 'Enum');
+  const lines = [
+    '@startuml',
+    'hide circle',
+    'skinparam shadowing false',
+    ...buildPlantUmlThemeLines(theme),
+    `enum "${name}" as ${alias} {`
+  ];
+  for (const value of enumDef.values || []) {
+    lines.push(`  ${escapePlantUmlMemberName(value.name)}`);
+  }
+  lines.push('}');
+  lines.push('@enduml');
+  return lines.join('\n');
+}
+
+function extractDiagramContext(database) {
+  const exported = database.export();
+  const allTables = [];
+  const allEnums = [];
+  const allTableGroups = [];
+  const refs = [];
+
+  for (const schema of exported.schemas || []) {
+    const schemaName = schema.name || 'public';
+    if (schema.tables) {
+      schema.tables.forEach((table) => {
+        table.schemaName = schemaName;
+        allTables.push(table);
+      });
+    }
+    if (schema.enums) {
+      schema.enums.forEach((enumDef) => {
+        enumDef.schemaName = schemaName;
+        allEnums.push(enumDef);
+      });
+    }
+    if (schema.tableGroups) {
+      schema.tableGroups.forEach((group) => {
+        group.schemaName = schemaName;
+        allTableGroups.push(group);
+      });
+    }
+    if (schema.refs) {
+      schema.refs.forEach((ref) => {
+        ref.schemaName = schemaName;
+        refs.push(ref);
+      });
+    }
+  }
+  return { allTables, allEnums, allTableGroups, refs };
+}
+
+function selectDiagramTables(allTables, allTableGroups, refs, activeNodePath = null) {
+  let tables = [];
+  if (!activeNodePath) {
+    tables = allTables;
+  } else if (activeNodePath.startsWith('schema-')) {
+    const schemaName = activeNodePath.replace('schema-', '');
+    tables = allTables.filter((table) => table.schemaName === schemaName);
+  } else if (activeNodePath.startsWith('tablegroup-')) {
+    const parts = activeNodePath.split('-');
+    const schemaName = parts[1];
+    const groupName = parts.slice(2).join('-');
+    const group = allTableGroups.find(
+      (candidate) => candidate.name === groupName && candidate.schemaName === schemaName
+    );
+    if (group) {
+      const groupTableNames = (group.tables || []).map((table) => table.tableName || table.name);
+      tables = allTables.filter((table) => groupTableNames.includes(table.name));
+    }
+  } else if (activeNodePath.startsWith('table-')) {
+    const parts = activeNodePath.split('-');
+    const schemaName = parts[1];
+    const tableName = parts.slice(2).join('-');
+    const targetTable =
+      allTables.find((table) => table.name === tableName && table.schemaName === schemaName) ||
+      allTables.find((table) => table.name === tableName);
+    if (targetTable) {
+      const tableNamesToInclude = new Set([targetTable.name]);
+      for (const ref of refs) {
+        const ep1 = ref.endpoints[0];
+        const ep2 = ref.endpoints[1];
+        const ep1Matches =
+          ep1.tableName === targetTable.name &&
+          (!ep1.schemaName || ep1.schemaName === targetTable.schemaName);
+        const ep2Matches =
+          ep2.tableName === targetTable.name &&
+          (!ep2.schemaName || ep2.schemaName === targetTable.schemaName);
+        if (ep1Matches) tableNamesToInclude.add(ep2.tableName);
+        if (ep2Matches) tableNamesToInclude.add(ep1.tableName);
+      }
+      tables = allTables.filter((table) => tableNamesToInclude.has(table.name));
+    }
+  } else if (activeNodePath.startsWith('enum-')) {
+    tables = [];
+  }
+  return tables;
+}
+
+function makeForeignKeyChecker(refs) {
+  return (schemaName, tableName, columnName) =>
+    refs.some(
+      (ref) =>
+        ref.endpoints.some(
+          (ep) =>
+            (!ep.schemaName || ep.schemaName === schemaName) &&
+            ep.tableName === tableName &&
+            ep.fieldNames.includes(columnName) &&
+            ep.relation === '*'
+        )
+    );
 }
 
 /**
@@ -83,12 +315,14 @@ function renderHtmlTable(headers, rows) {
  * @param {string} entrypointName Filename of the compiled entrypoint (e.g. "index.dbml")
  * @param {string|null} [activeNodePath] Optional path to filter tables by
  * @param {Object} [options] Rendering options
+ * @param {string} [options.groupingMode] Grouping mode ("schema" or "tableGroup")
+ * @param {Object} [options.plantUmlTheme] PlantUML theme colors
  * @returns {string} Compiled markdown string
  */
 export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, options = {}) {
   if (!database) return '# Error: Compiled database schema is empty.';
 
-  const { groupingMode = 'schema', isExport = false } = options;
+  const { groupingMode = 'schema', isExport = false, plantUmlTheme = null } = options;
   const exported = database.export();
   
   // Consolidate all tables, enums, tablegroups, and refs from all schemas
@@ -284,43 +518,13 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
 
           const schemaTables = tables.filter(t => (t.schemaName || 'public') === sName);
           const schemaTableNames = schemaTables.map(t => t.name);
-          
-          const schemaHeaderTables = schemaTables.filter(t => t.headerColor);
-
-          if (schemaHeaderTables.length > 0) {
-            md += '```mermaid\n---\nconfig:\n  themeCSS: |\n';
-            for (const table of schemaHeaderTables) {
-              md += `    [id|="entity-${table.name}"] rect:first-of-type {\n      fill: ${table.headerColor} !important;\n    }\n`;
-            }
-            md += '---\nerDiagram\n';
-          } else {
-            md += '```mermaid\nerDiagram\n';
-          }
-
-          for (const table of schemaTables) {
-            md += `    ${mermaidEntityLabel(table.schemaName, table.name)} {\n`;
-            for (const field of table.fields) {
-              const typeName = cleanMermaidType(field.type.type_name);
-              const pkAttr = field.pk ? ' PK' : '';
-              const fkAttr = isForeignKey(table.schemaName, table.name, field.name) ? ' FK' : '';
-              md += `        ${typeName} ${field.name}${pkAttr}${fkAttr}\n`;
-            }
-            md += `    }\n\n`;
-          }
-
-          for (const ref of refs) {
+          const schemaRefs = refs.filter(ref => {
             const ep1 = ref.endpoints[0];
             const ep2 = ref.endpoints[1];
-            if (schemaTableNames.includes(ep1.tableName) && (ep1.schemaName || 'public') === sName &&
-                schemaTableNames.includes(ep2.tableName) && (ep2.schemaName || 'public') === sName) {
-              const relSym = getMermaidRelation(ep1.relation, ep2.relation);
-              const t1 = schemaTables.find(t => t.name === ep1.tableName);
-              const t2 = schemaTables.find(t => t.name === ep2.tableName);
-              md += `    ${mermaidEntityLabel(t1?.schemaName, ep1.tableName)} ${relSym} ${mermaidEntityLabel(t2?.schemaName, ep2.tableName)} : ""\n`;
-            }
-          }
-
-          md += '```\n';
+            return schemaTableNames.includes(ep1.tableName) && (ep1.schemaName || 'public') === sName &&
+              schemaTableNames.includes(ep2.tableName) && (ep2.schemaName || 'public') === sName;
+          });
+          md += '```plantuml\n' + buildPlantUmlErd(schemaTables, schemaRefs, isForeignKey, plantUmlTheme) + '\n```\n';
           md += '</div>\n\n---\n\n';
         }
       }
@@ -364,46 +568,15 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
         }
         const allERDTableNames = [...groupTableNames, ...relatedTableNames];
 
-        const groupHeaderTables = groupTableNames
+        const erdTables = allERDTableNames
           .map(name => allTables.find(t => t.name === name))
-          .filter(t => t && t.headerColor);
-
-        if (groupHeaderTables.length > 0) {
-          md += '```mermaid\n---\nconfig:\n  themeCSS: |\n';
-          for (const table of groupHeaderTables) {
-            md += `    [id|="entity-${table.name}"] rect:first-of-type {\n      fill: ${table.headerColor} !important;\n    }\n`;
-          }
-          md += '---\nerDiagram\n';
-        } else {
-          md += '```mermaid\nerDiagram\n';
-        }
-
-        for (const tableName of allERDTableNames) {
-          const table = allTables.find(t => t.name === tableName);
-          if (table) {
-            md += `    ${mermaidEntityLabel(table.schemaName, table.name)} {\n`;
-            for (const field of table.fields) {
-              const typeName = cleanMermaidType(field.type.type_name);
-              const pkAttr = field.pk ? ' PK' : '';
-              const fkAttr = isForeignKey(table.schemaName, table.name, field.name) ? ' FK' : '';
-              md += `        ${typeName} ${field.name}${pkAttr}${fkAttr}\n`;
-            }
-            md += `    }\n\n`;
-          }
-        }
-
-        for (const ref of refs) {
+          .filter((table, index, arr) => table && arr.indexOf(table) === index);
+        const erdRefs = refs.filter(ref => {
           const ep1 = ref.endpoints[0];
           const ep2 = ref.endpoints[1];
-          if (allERDTableNames.includes(ep1.tableName) && allERDTableNames.includes(ep2.tableName)) {
-            const relSym = getMermaidRelation(ep1.relation, ep2.relation);
-            const t1 = allTables.find(t => t.name === ep1.tableName);
-            const t2 = allTables.find(t => t.name === ep2.tableName);
-            md += `    ${mermaidEntityLabel(t1?.schemaName, ep1.tableName)} ${relSym} ${mermaidEntityLabel(t2?.schemaName, ep2.tableName)} : ""\n`;
-          }
-        }
-
-        md += '```\n';
+          return allERDTableNames.includes(ep1.tableName) && allERDTableNames.includes(ep2.tableName);
+        });
+        md += '```plantuml\n' + buildPlantUmlErd(erdTables, erdRefs, isForeignKey, plantUmlTheme) + '\n```\n';
         md += '</div>\n\n---\n\n';
       }
     }
@@ -418,9 +591,14 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
       
       md += `### Table: ${targetTable.name}\n\n`;
 
-      const singleTableMermaid = compileDbmlToMermaid(database, `table-${sName}-${targetTable.name}`, groupingMode);
-      if (singleTableMermaid) {
-        md += '```mermaid\n' + singleTableMermaid + '\n```\n\n';
+      const singleTableDiagram = compileDbmlToPlantUml(
+        database,
+        `table-${sName}-${targetTable.name}`,
+        groupingMode,
+        { plantUmlTheme }
+      );
+      if (singleTableDiagram) {
+        md += '```plantuml\n' + singleTableDiagram + '\n```\n\n';
       }
     }
     
@@ -586,15 +764,7 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
       const targetEnum = enums[0];
       md += `### Enum: ${targetEnum.name}\n\n`;
 
-      let enumMermaid = 'classDiagram\n';
-      enumMermaid += `  class ${targetEnum.name} {\n`;
-      enumMermaid += `    <<enumeration>>\n`;
-      const values = targetEnum.values || [];
-      for (const val of values) {
-        enumMermaid += `    ${val.name}\n`;
-      }
-      enumMermaid += `  }\n`;
-      md += '```mermaid\n' + enumMermaid + '```\n\n';
+      md += '```plantuml\n' + buildPlantUmlEnum(targetEnum, plantUmlTheme) + '\n```\n\n';
       md += '## Data Dictionary\n\n';
     } else if (tables.length === 0) {
       // If there are enums but NO tables, the "Data Dictionary" header was never printed.
@@ -635,146 +805,32 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
 }
 
 /**
- * Compiles a database AST to a Mermaid ER diagram code string representing the entire schema.
+ * Compiles a database AST to an offline PlantUML IE (crow's-foot) ER diagram.
  * @param {Object} database The parsed Database object
  * @param {string|null} [activeNodePath] Optional node path to filter the diagram by
  * @param {string} [groupingMode] Grouping mode (e.g. "schema" or "tableGroup")
- * @returns {string} Mermaid ER diagram code
+ * @param {Object} [options] Diagram options
+ * @param {Object} [options.plantUmlTheme] PlantUML theme colors
+ * @returns {string} PlantUML diagram source
  */
-export function compileDbmlToMermaid(database, activeNodePath = null, groupingMode = 'schema') {
+export function compileDbmlToPlantUml(database, activeNodePath = null, groupingMode = 'schema', options = {}) {
   if (!database) return '';
-  const exported = database.export();
-  
-  const allTables = [];
-  const refs = [];
-  const allTableGroups = [];
+  const plantUmlTheme = options.plantUmlTheme || null;
+  const { allTables, allEnums, allTableGroups, refs } = extractDiagramContext(database);
 
-  for (const schema of exported.schemas || []) {
-    const schemaName = schema.name || 'public';
-    if (schema.tables) {
-      schema.tables.forEach(t => {
-        t.schemaName = schemaName;
-        allTables.push(t);
-      });
-    }
-    if (schema.tableGroups) {
-      schema.tableGroups.forEach(tg => {
-        tg.schemaName = schemaName;
-        allTableGroups.push(tg);
-      });
-    }
-    if (schema.refs) {
-      schema.refs.forEach(r => {
-        r.schemaName = schemaName;
-        refs.push(r);
-      });
-    }
-  }
-
-  let tables = [];
-  if (!activeNodePath) {
-    tables = allTables;
-  } else if (activeNodePath.startsWith('schema-')) {
-    const sName = activeNodePath.replace('schema-', '');
-    tables = allTables.filter(t => t.schemaName === sName);
-  } else if (activeNodePath.startsWith('tablegroup-')) {
+  if (activeNodePath && activeNodePath.startsWith('enum-')) {
     const parts = activeNodePath.split('-');
-    const sName = parts[1];
-    const gName = parts.slice(2).join('-');
-    const group = allTableGroups.find(g => g.name === gName && g.schemaName === sName);
-    if (group) {
-      const gTableNames = (group.tables || []).map(t => t.tableName || t.name);
-      tables = allTables.filter(t => gTableNames.includes(t.name));
-    }
-  } else if (activeNodePath.startsWith('table-')) {
-    const parts = activeNodePath.split('-');
-    const sName = parts[1];
-    const tName = parts.slice(2).join('-');
-    
-    // For single table, we include its neighbors in the ERD
-    // Defensive fallback: if schema name doesn't match exactly, try by table name alone
-    const targetTable = allTables.find(t => t.name === tName && t.schemaName === sName)
-      || allTables.find(t => t.name === tName);
-    if (targetTable) {
-      const actualName = targetTable.name;
-      const actualSchema = targetTable.schemaName;
-      const tableNamesToInclude = new Set([actualName]);
-
-      for (const ref of refs) {
-        const ep1 = ref.endpoints[0];
-        const ep2 = ref.endpoints[1];
-
-        // A ref endpoint matches the target if the table name matches AND either:
-        //   (a) the endpoint carries an explicit schema that matches, OR
-        //   (b) the endpoint has NO explicit schema (unqualified ref — the common case in DBML)
-        const ep1Matches = ep1.tableName === actualName &&
-          (!ep1.schemaName || ep1.schemaName === actualSchema);
-        const ep2Matches = ep2.tableName === actualName &&
-          (!ep2.schemaName || ep2.schemaName === actualSchema);
-
-        if (ep1Matches) tableNamesToInclude.add(ep2.tableName);
-        if (ep2Matches) tableNamesToInclude.add(ep1.tableName);
-      }
-      tables = allTables.filter(t => tableNamesToInclude.has(t.name));
-    }
-  } else if (activeNodePath.startsWith('enum-')) {
-    tables = [];
+    const schemaName = parts[1];
+    const enumName = parts.slice(2).join('-');
+    const enumDef =
+      allEnums.find((candidate) => candidate.name === enumName && candidate.schemaName === schemaName) ||
+      allEnums.find((candidate) => candidate.name === enumName);
+    return enumDef ? buildPlantUmlEnum(enumDef, plantUmlTheme) : '';
   }
 
-  // Local helper to check if a column is a foreign key
-  const isForeignKey = (schemaName, tableName, columnName) => {
-    return refs.some(ref =>
-      ref.endpoints.some(ep =>
-        // Match unqualified refs (no schemaName on endpoint) OR refs with matching schema
-        (!ep.schemaName || ep.schemaName === schemaName) &&
-        ep.tableName === tableName &&
-        ep.fieldNames.includes(columnName) &&
-        ep.relation === '*'
-      )
-    );
-  };
-
-  let mermaidCode = '';
-  const hasHeaderColors = tables.some(t => t.headerColor);
-  if (hasHeaderColors) {
-    mermaidCode += '---\nconfig:\n  themeCSS: |\n';
-    for (const table of tables) {
-      if (table.headerColor) {
-        mermaidCode += `    [id|="entity-${table.name}"] rect:first-of-type {\n      fill: ${table.headerColor} !important;\n    }\n`;
-      }
-    }
-    mermaidCode += '---\nerDiagram\n';
-  } else {
-    mermaidCode += 'erDiagram\n';
-  }
-
-  // 1. Table columns
-  for (const table of tables) {
-    mermaidCode += `    ${mermaidEntityLabel(table.schemaName, table.name)} {\n`;
-    for (const field of table.fields) {
-      const typeName = cleanMermaidType(field.type.type_name);
-      const pkAttr = field.pk ? ' PK' : '';
-      const fkAttr = isForeignKey(table.schemaName, table.name, field.name) ? ' FK' : '';
-      mermaidCode += `        ${typeName} ${field.name}${pkAttr}${fkAttr}\n`;
-    }
-    mermaidCode += '    }\n\n';
-  }
-
-  // 2. Table relationships — use schema-qualified labels on both endpoints
-  const tableNames = tables.map(t => t.name);
-  for (const ref of refs) {
-    const ep1 = ref.endpoints[0];
-    const ep2 = ref.endpoints[1];
-
-    // Only include refs where BOTH endpoints are in the current `tables` list
-    if (tableNames.includes(ep1.tableName) && tableNames.includes(ep2.tableName)) {
-      const relSym = getMermaidRelation(ep1.relation, ep2.relation);
-      const t1 = tables.find(t => t.name === ep1.tableName);
-      const t2 = tables.find(t => t.name === ep2.tableName);
-      mermaidCode += `    ${mermaidEntityLabel(t1?.schemaName, ep1.tableName)} ${relSym} ${mermaidEntityLabel(t2?.schemaName, ep2.tableName)} : ""\n`;
-    }
-  }
-
-  return mermaidCode;
+  const tables = selectDiagramTables(allTables, allTableGroups, refs, activeNodePath);
+  if (tables.length === 0) return '';
+  const isForeignKey = makeForeignKeyChecker(refs);
+  return buildPlantUmlErd(tables, refs, isForeignKey, plantUmlTheme);
 }
 

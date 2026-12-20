@@ -2,7 +2,7 @@ import { LitElement, html, type TemplateResult } from 'lit';
 import type { WorkspaceFile } from '../../../src/types/workspace';
 import { exporterService, extractExportableContent } from '../../../src/utils/file-exporter.js';
 import { resolverService } from '../../../src/utils/spec-resolver.js';
-import { copyRichHtml } from '../../../src/utils/clipboard';
+import { copyPlainText, copyRichHtml } from '../../../src/utils/clipboard';
 import { showToast } from '../../../src/utils/toast';
 import {
   classifyStructuredDocument,
@@ -548,18 +548,47 @@ export class SpectrePreviewApp extends LitElement {
     void this.copyRichText();
   };
 
+  private handleCopyMarkdown = (): void => {
+    void this.copyMarkdown();
+  };
+
+  private async copyMarkdown(): Promise<void> {
+    if (!this.activeFile) return;
+    const container = this.querySelector('#previewer-target');
+    const dbmlViewer = (container?.querySelector('#active-dbml-viewer') ||
+      container?.querySelector('dbml-viewer')) as { getExportMarkdown?: () => string } | null;
+    const markdown = dbmlViewer?.getExportMarkdown?.() || '';
+    if (!markdown) {
+      showToast('Nothing to copy', 'error');
+      return;
+    }
+    const ok = await copyPlainText(markdown);
+    showToast(ok ? 'Copied preview as Markdown' : 'Copy failed', ok ? 'success' : 'error');
+  }
+
   private async copyRichText(): Promise<void> {
     if (!this.activeFile) return;
     const container = this.querySelector('#previewer-target');
     if (!container) return;
-    const target =
-      (container.querySelector('.markdown-preview') as HTMLElement | null) ||
-      (container.querySelector('.dbml-main-content') as HTMLElement | null) ||
-      (container.querySelector('.swagger-ui') as HTMLElement | null) ||
-      (container.querySelector('.yaml-json-content') as HTMLElement | null) ||
-      (container.querySelector('.yjv-viewer') as HTMLElement | null) ||
-      (container.querySelector('.diagram-viewer-canvas') as HTMLElement | null) ||
-      (container as HTMLElement);
+    const selectors = [
+      '.markdown-preview',
+      '.dbml-main-content',
+      '.swagger-ui',
+      '.yaml-json-content',
+      '.yjv-viewer',
+      '.diagram-viewer-canvas'
+    ];
+    let target: HTMLElement | null = null;
+    for (const selector of selectors) {
+      const candidate = Array.from(container.querySelectorAll<HTMLElement>(selector)).find(
+        (el) => !el.closest('[hidden]')
+      );
+      if (candidate) {
+        target = candidate;
+        break;
+      }
+    }
+    target = target || (container as HTMLElement);
     const clone = target.cloneNode(true) as HTMLElement;
     clone
       .querySelectorAll('.render-loader-overlay, .inline-diagram-toolbar, .mermaid-zoom-reset-btn, .copy-btn')
@@ -756,6 +785,7 @@ export class SpectrePreviewApp extends LitElement {
           @export-svg=${this.handleExportSVG}
           @export-png=${this.handleExportPNG}
           @copy-rich=${this.handleCopyRich}
+          @copy-markdown=${this.handleCopyMarkdown}
           @diagram-zoom-in=${this.handleDiagramZoomIn}
           @diagram-zoom-out=${this.handleDiagramZoomOut}
           @diagram-reset-zoom=${this.handleDiagramResetZoom}

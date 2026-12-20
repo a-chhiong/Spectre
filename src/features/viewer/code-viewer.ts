@@ -229,7 +229,9 @@ export class CodeViewer extends LitElement {
       '.html-viewer-host'
     ];
     for (const selector of candidates) {
-      const el = target.querySelector(selector) as HTMLElement | null;
+      const el = Array.from(target.querySelectorAll<HTMLElement>(selector)).find(
+        (candidate) => !candidate.closest('[hidden]')
+      );
       if (el) return el;
     }
     return target as HTMLElement;
@@ -300,6 +302,10 @@ export class CodeViewer extends LitElement {
 
   handleCopyRich = (): void => {
     void this.viewerController.handleCopyRichText();
+  };
+
+  handleCopyMarkdown = (): void => {
+    void this.viewerController.handleCopyMarkdown();
   };
 
   /**
@@ -418,6 +424,7 @@ export class CodeViewer extends LitElement {
             @export-svg=${this.handleExportSVG}
             @export-png=${this.handleExportPNG}
             @copy-rich=${this.handleCopyRich}
+            @copy-markdown=${this.handleCopyMarkdown}
             @diagram-zoom-in=${this.handleDiagramZoomIn}
             @diagram-zoom-out=${this.handleDiagramZoomOut}
             @diagram-reset-zoom=${this.handleDiagramResetZoom}

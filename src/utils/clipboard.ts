@@ -34,6 +34,33 @@ export function htmlToMarkdown(html: string): string {
   }
 }
 
+export async function copyPlainText(text: string): Promise<boolean> {
+  const value = String(text ?? '');
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch (err) {
+    console.warn('Clipboard write failed, falling back:', err);
+  }
+
+  try {
+    const area = document.createElement('textarea');
+    area.value = value;
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch (err) {
+    console.error('Copy failed:', err);
+    return false;
+  }
+}
+
 export async function copyRichHtml(html: string, plainText: string): Promise<boolean> {
   try {
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {

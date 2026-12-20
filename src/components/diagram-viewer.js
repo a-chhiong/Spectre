@@ -75,6 +75,10 @@ export class DiagramViewer extends LitElement {
     super.disconnectedCallback();
     this._settingsSubs.forEach((s) => s.unsubscribe());
     this._settingsSubs = [];
+    // Invalidate any in-flight render so a detached viewer cannot mutate DOM
+    // or keep rendering after the user switched away.
+    this._renderToken += 1;
+    this._renderRequested = false;
   }
 
   updated(changedProperties) {

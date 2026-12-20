@@ -518,6 +518,15 @@ export class ToolBar extends LitElement {
       isolation: isolate;
     }
 
+    .toolbar-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-color);
+      flex-shrink: 0;
+      margin: 0 1px;
+      opacity: 0.8;
+    }
+
     .view-switcher-thumb {
       position: absolute;
       top: 2px;
@@ -642,7 +651,18 @@ export class ToolBar extends LitElement {
       this.dispatchViewerEvent('copy-formatted');
       return;
     }
+    if (this.contentType === 'dbml') {
+      this.dispatchViewerEvent('copy-markdown');
+      return;
+    }
     this.handleCopyRich();
+  }
+
+  private getCopyButtonLabel(): string {
+    if (this.isStandaloneDiagram()) return 'Copy diagram source';
+    if (this.isStructuredViewer()) return 'Copy formatted document';
+    if (this.contentType === 'dbml') return 'Copy preview as Markdown';
+    return 'Copy preview as rich text';
   }
 
   private renderStructuredControls(): TemplateResult {
@@ -895,8 +915,7 @@ export class ToolBar extends LitElement {
     const fitLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
     const showMermaid =
       this.contentType === 'markdown' ||
-      this.contentType === 'mermaid' ||
-      (this.contentType === 'dbml' && this.viewMode === 'diagram');
+      this.contentType === 'mermaid';
     const tint = settingsService.tintColor$.value;
     return html`
       <div class="style-popover" @click=${(e: Event) => e.stopPropagation()}>
@@ -1011,6 +1030,35 @@ export class ToolBar extends LitElement {
 
       ${this.isStandaloneDiagram() ? this.renderDiagramActions() : ''}
 
+      ${this.contentType === 'dbml' ? html`
+        <div
+          class="view-switcher ${this.viewMode === 'diagram' ? 'is-erd' : 'is-doc'}"
+          role="group"
+          aria-label="DBML view mode"
+        >
+          <span class="view-switcher-thumb" aria-hidden="true"></span>
+          <button
+            class="view-switcher-btn ${this.viewMode !== 'diagram' ? 'active' : ''}"
+            @click=${() => this.setViewMode('document')}
+            data-tooltip="Document view"
+            aria-label="Document view"
+            aria-pressed=${this.viewMode !== 'diagram'}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          </button>
+          <button
+            class="view-switcher-btn ${this.viewMode === 'diagram' ? 'active' : ''}"
+            @click=${() => this.setViewMode('diagram')}
+            data-tooltip="ERD diagram view"
+            aria-label="ERD diagram view"
+            aria-pressed=${this.viewMode === 'diagram'}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="9" height="7" rx="1.6"/><path d="M3 7.2h9"/><rect x="12" y="13" width="9" height="7" rx="1.6"/><path d="M12 16.2h9"/><path d="M12 7.5h2a2 2 0 0 1 2 2v3.5"/></svg>
+          </button>
+        </div>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+      ` : ''}
+
       ${this.showStyleButton()
         ? html`
             <div class="style-container" @click=${(e: Event) => e.stopPropagation()}>
@@ -1032,16 +1080,8 @@ export class ToolBar extends LitElement {
 
       <button
         class="os-toolbar-btn"
-        data-tooltip=${this.isStandaloneDiagram()
-          ? 'Copy diagram source'
-          : this.isStructuredViewer()
-            ? 'Copy formatted document'
-            : 'Copy preview as rich text'}
-        aria-label=${this.isStandaloneDiagram()
-          ? 'Copy diagram source'
-          : this.isStructuredViewer()
-            ? 'Copy formatted document'
-            : 'Copy preview as rich text'}
+        data-tooltip=${this.getCopyButtonLabel()}
+        aria-label=${this.getCopyButtonLabel()}
         @click=${() => {
           if (this.isStandaloneDiagram()) {
             this.dispatchDiagramEvent('diagram-copy-source');
@@ -1083,34 +1123,6 @@ export class ToolBar extends LitElement {
           </div>
         ` : ''}
       </div>
-
-      ${this.contentType === 'dbml' ? html`
-        <div
-          class="view-switcher ${this.viewMode === 'diagram' ? 'is-erd' : 'is-doc'}"
-          role="group"
-          aria-label="DBML view mode"
-        >
-          <span class="view-switcher-thumb" aria-hidden="true"></span>
-          <button
-            class="view-switcher-btn ${this.viewMode !== 'diagram' ? 'active' : ''}"
-            @click=${() => this.setViewMode('document')}
-            data-tooltip="Document view"
-            aria-label="Document view"
-            aria-pressed=${this.viewMode !== 'diagram'}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-          </button>
-          <button
-            class="view-switcher-btn ${this.viewMode === 'diagram' ? 'active' : ''}"
-            @click=${() => this.setViewMode('diagram')}
-            data-tooltip="ERD diagram view"
-            aria-label="ERD diagram view"
-            aria-pressed=${this.viewMode === 'diagram'}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="9" height="7" rx="1.6"/><path d="M3 7.2h9"/><rect x="12" y="13" width="9" height="7" rx="1.6"/><path d="M12 16.2h9"/><path d="M12 7.5h2a2 2 0 0 1 2 2v3.5"/></svg>
-          </button>
-        </div>
-      ` : ''}
 
       <span class="format-chip" data-tooltip="Document format: ${format.label.toUpperCase()}" style="--format-color: ${format.color}">
         ${this.getFormatIcon(this.contentType)}<span>${format.label.toUpperCase()}</span>
