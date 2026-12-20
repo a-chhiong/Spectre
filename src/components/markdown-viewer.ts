@@ -9,6 +9,7 @@ import {
   renderDiagrams
 } from '../utils/diagram-processor.js';
 import { MARKDOWN_ADD_ATTR, renderMarkdownToHtml } from '../utils/markdown-render';
+import { htmlToFragment } from '../utils/dom-safe';
 import { resolvePlantUmlFences } from '../utils/plantuml-includes';
 import { settingsService, type MermaidFitMode } from '../services/settings';
 import type { WorkspaceFile } from '../types/workspace';
@@ -86,6 +87,9 @@ export class MarkdownViewer extends LitElement {
       }),
       settingsService.mermaidFit$.pipe(skip(1)).subscribe((fit) => {
         this.applyDiagramFit(fit);
+      }),
+      settingsService.plantumlMaxSvgSize$.pipe(skip(1)).subscribe(() => {
+        void this.renderContent();
       })
     );
   }
@@ -283,7 +287,8 @@ export class MarkdownViewer extends LitElement {
   private renderEmptyPlaceholder(host: HTMLElement): void {
     this.teardownTableObservers();
     this._previewEl = null;
-    host.innerHTML = `
+    host.replaceChildren(
+      htmlToFragment(`
       <div class="markdown-viewer-placeholder">
         <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -292,7 +297,8 @@ export class MarkdownViewer extends LitElement {
         </svg>
         <span>No active preview. Select a document.</span>
       </div>
-    `;
+    `, host.ownerDocument)
+    );
   }
 
   async renderContent(): Promise<void> {
@@ -316,12 +322,14 @@ export class MarkdownViewer extends LitElement {
       const tableStyle = settingsService.tableStyle$.value;
       const mermaidLight = settingsService.mermaidLightTheme$.value;
       const mermaidDark = settingsService.mermaidDarkTheme$.value;
+      const plantumlMaxSvgSize = settingsService.plantumlMaxSvgSize$.value;
       const signature = [
         renderPath,
         this.theme,
         tableStyle,
         mermaidLight,
         mermaidDark,
+        plantumlMaxSvgSize,
         resolvedMarkdown
       ].join('\u0000');
 
@@ -356,7 +364,7 @@ export class MarkdownViewer extends LitElement {
 
       const isDark = this.theme === 'dark';
       const incoming = document.createElement('div');
-      incoming.innerHTML = htmlContent;
+      incoming.replaceChildren(htmlToFragment(htmlContent, host.ownerDocument));
       this.computeRenderKeys(incoming, isDark);
 
       if (previewEl.childNodes.length === 0) {
@@ -378,11 +386,10 @@ export class MarkdownViewer extends LitElement {
       this.teardownTableObservers();
       this._previewEl = null;
       const message = err instanceof Error ? err.message : String(err);
-      host.innerHTML = `
-        <div class="markdown-viewer-error">
-          Error rendering Markdown document: ${message}
-        </div>
-      `;
+      const errorEl = document.createElement('div');
+      errorEl.className = 'markdown-viewer-error';
+      errorEl.textContent = `Error rendering Markdown document: ${message}`;
+      host.replaceChildren(errorEl);
     }
   }
 

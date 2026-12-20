@@ -79,7 +79,15 @@ function resolveContentType(files: WorkspaceFile[], file: WorkspaceFile | null):
   if (!file) return '';
   const path = file.path.toLowerCase();
   if (path.endsWith('.md') || path.endsWith('.markdown')) return 'markdown';
-  if (path.endsWith('.puml') || path.endsWith('.plantuml') || path.endsWith('.pu')) return 'plantuml';
+  if (
+    path.endsWith('.puml') ||
+    path.endsWith('.plantuml') ||
+    path.endsWith('.wsd') ||
+    path.endsWith('.pu') ||
+    path.endsWith('.iuml')
+  ) {
+    return 'plantuml';
+  }
   if (path.endsWith('.mermaid') || path.endsWith('.mmd')) return 'mermaid';
   if (path.endsWith('.yaml') || path.endsWith('.yml') || path.endsWith('.json')) {
     return classifyStructuredDocument(files, file);
@@ -435,7 +443,12 @@ export class SpectrePreviewApp extends LitElement {
     if (!this.activeFile) return;
     const path = this.activeFile.path.toLowerCase();
     const isMarkdown = path.endsWith('.md') || path.endsWith('.markdown');
-    const isPuml = path.endsWith('.puml') || path.endsWith('.plantuml') || path.endsWith('.pu');
+    const isPuml =
+      path.endsWith('.puml') ||
+      path.endsWith('.plantuml') ||
+      path.endsWith('.wsd') ||
+      path.endsWith('.pu') ||
+      path.endsWith('.iuml');
     const isMermaid = path.endsWith('.mermaid') || path.endsWith('.mmd');
     const isHtml = path.endsWith('.html') || path.endsWith('.htm');
     const isDbml = path.endsWith('.dbml');

@@ -282,6 +282,42 @@ markdown-viewer {
   white-space: pre;
 }
 
+/* Diff code blocks: explicit line-level add/remove/hunk treatment */
+.markdown-preview pre.spectre-diff {
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--viewer-border);
+  border-radius: 3px;
+  background: var(--viewer-code-bg);
+}
+
+.markdown-preview pre.spectre-diff code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.markdown-preview .spectre-diff-add,
+.markdown-preview .spectre-diff-del,
+.markdown-preview .spectre-diff-hunk,
+.markdown-preview .spectre-diff-context {
+  display: block;
+  min-height: 1.357em;
+}
+
+.markdown-preview .spectre-diff-add {
+  background: rgba(46, 160, 67, 0.22);
+}
+
+.markdown-preview .spectre-diff-del {
+  background: rgba(248, 81, 73, 0.22);
+}
+
+.markdown-preview .spectre-diff-hunk {
+  color: var(--text-secondary);
+}
+
 .markdown-preview kbd {
   display: inline-block;
   padding: 3px 5px;

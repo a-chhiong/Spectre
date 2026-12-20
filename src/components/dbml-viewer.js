@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { highlightCodeBlock } from '../utils/hljs-core';
+import { htmlToFragment } from '../utils/dom-safe';
 import { compileDbmlToMarkdown, compileDbmlToMermaid } from '../utils/dbml-converter.js';
 
 let cachedDbmlParser = null;
@@ -174,7 +175,10 @@ export class DbmlViewer extends LitElement {
       
       const rawHtml = marked.parse(markdownContent || '');
       const htmlContent = DOMPurify.sanitize(String(rawHtml), DBML_SANITIZE_OPTIONS);
-      mainContainer.innerHTML = `<div class="markdown-preview dbml-preview">${htmlContent}</div>`;
+      const previewContainer = document.createElement('div');
+      previewContainer.className = 'markdown-preview dbml-preview';
+      previewContainer.replaceChildren(htmlToFragment(htmlContent, mainContainer.ownerDocument));
+      mainContainer.replaceChildren(previewContainer);
       
       mainContainer.querySelectorAll('.markdown-preview pre code').forEach((block) => {
         if (!block.classList.contains('language-mermaid')) {
@@ -204,7 +208,12 @@ export class DbmlViewer extends LitElement {
 
     } catch (err) {
       console.error(err);
-      mainContainer.innerHTML = `<div style="padding: 2rem; color: var(--color-error); font-family: monospace;">Error compiling DBML: ${err.message}</div>`;
+      const errorEl = document.createElement('div');
+      errorEl.style.padding = '2rem';
+      errorEl.style.color = 'var(--color-error)';
+      errorEl.style.fontFamily = 'monospace';
+      errorEl.textContent = `Error compiling DBML: ${err?.message || String(err)}`;
+      mainContainer.replaceChildren(errorEl);
     } finally {
       this.hideLoaderOverlay(this.renderRoot.querySelector('.dbml-viewer-layout'));
     }
@@ -215,7 +224,8 @@ export class DbmlViewer extends LitElement {
     this.hideLoaderOverlay(container);
     const overlay = document.createElement('div');
     overlay.className = 'render-loader-overlay';
-    overlay.innerHTML = `
+    overlay.replaceChildren(
+      htmlToFragment(`
       <svg class="spinner" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="12" y1="2" x2="12" y2="6"></line>
         <line x1="12" y1="18" x2="12" y2="22"></line>
@@ -227,7 +237,8 @@ export class DbmlViewer extends LitElement {
         <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
       </svg>
       <div class="render-loader-text">Rendering...</div>
-    `;
+    `, container.ownerDocument)
+    );
     container.style.position = 'relative';
     container.appendChild(overlay);
   }
@@ -269,15 +280,15 @@ export class DbmlViewer extends LitElement {
     const btn = e.target.closest('.copy-btn');
     if (btn && btn.dataset.copyText) {
       const text = btn.dataset.copyText;
-      const originalInner = btn.innerHTML;
+      const originalLabel = btn.textContent || '';
       btn.classList.add('copied');
-      btn.innerHTML = '✓ Copied';
+      btn.textContent = '✓ Copied';
       
       this.copyToClipboard(text);
       
       setTimeout(() => {
         btn.classList.remove('copied');
-        btn.innerHTML = originalInner;
+        btn.textContent = originalLabel;
       }, 2000);
       return;
     }
@@ -355,7 +366,9 @@ export class DbmlViewer extends LitElement {
       const tempDiv = document.createElement('div');
       tempDiv.className = 'markdown-preview dbml-preview';
       const rawHtml = marked.parse(md || '');
-      tempDiv.innerHTML = DOMPurify.sanitize(String(rawHtml), DBML_SANITIZE_OPTIONS);
+      tempDiv.replaceChildren(
+        htmlToFragment(DOMPurify.sanitize(String(rawHtml), DBML_SANITIZE_OPTIONS), document)
+      );
       
       tempDiv.querySelectorAll('pre code').forEach((block) => {
         if (!block.classList.contains('language-mermaid')) {

@@ -1,6 +1,7 @@
 import type { Subscription } from 'rxjs';
 import {
   settingsService,
+  normalizePlantUmlMaxSvgSize,
   normalizeTintColor,
   MERMAID_FIT_MODES,
   MERMAID_THEME_CHOICES,
@@ -15,12 +16,15 @@ export interface SpectreSettingsPayload {
   mermaidLightTheme?: string;
   mermaidDarkTheme?: string;
   mermaidFit?: string;
+  plantumlMaxSvgSize?: number | string;
   tintColor?: string;
 }
 
+type SettingValue = string | number;
+
 interface SyncEntry {
-  subscribe: (next: (value: string) => void) => Subscription;
-  apply: (value: string) => void;
+  subscribe: (next: (value: SettingValue) => void) => Subscription;
+  apply: (value: SettingValue) => void;
   section: string;
 }
 
@@ -83,6 +87,16 @@ export function initSettingsSync(): SettingsSync {
       }
     },
     {
+      section: 'plantuml.maxSvgSize',
+      subscribe: (next) => settingsService.plantumlMaxSvgSize$.subscribe(next),
+      apply: (value) => {
+        const next = normalizePlantUmlMaxSvgSize(value);
+        if (settingsService.plantumlMaxSvgSize$.value !== next) {
+          settingsService.setPlantUmlMaxSvgSize(next);
+        }
+      }
+    },
+    {
       section: 'appearance.tintColor',
       subscribe: (next) => settingsService.tintColor$.subscribe(next),
       apply: (value) => {
@@ -125,8 +139,11 @@ export function initSettingsSync(): SettingsSync {
         if (payload.mermaidFit !== undefined) {
           entries[3].apply(payload.mermaidFit);
         }
+        if (payload.plantumlMaxSvgSize !== undefined) {
+          entries[4].apply(payload.plantumlMaxSvgSize);
+        }
         if (payload.tintColor !== undefined) {
-          entries[4].apply(payload.tintColor);
+          entries[5].apply(payload.tintColor);
         }
       } finally {
         applyingFromHost = false;

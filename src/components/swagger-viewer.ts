@@ -1,7 +1,21 @@
 import { LitElement, html, type PropertyValues } from 'lit';
 import { resolverService, sanitizeSpec } from '../utils/spec-resolver.js';
+import { htmlToFragment } from '../utils/dom-safe';
 import type { WorkspaceFile } from '../types/workspace';
 import './swagger-viewer.css';
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => {
+    const map: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    };
+    return map[ch] || ch;
+  });
+}
 
 type SwaggerFactory = (config: Record<string, unknown>) => {
   preauthorizeApiKey?: () => void;
@@ -94,7 +108,9 @@ export class SwaggerViewer extends LitElement {
 
     if (!this.activeFile) {
       this.cleanupSwagger();
-      host.innerHTML = `
+      host.replaceChildren(
+        htmlToFragment(
+          `
         <div class="swagger-viewer-placeholder">
           <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -103,7 +119,10 @@ export class SwaggerViewer extends LitElement {
           </svg>
           <span>No active preview. Select a spec or document.</span>
         </div>
-      `;
+      `,
+          host.ownerDocument
+        )
+      );
       return;
     }
 
@@ -122,7 +141,10 @@ export class SwaggerViewer extends LitElement {
             rootResult.resolvedFiles.has(this.activeFile.path)) {
           // This is a child fragment — show placeholder
           this.cleanupSwagger();
-          host.innerHTML = `
+          const parentName = rootFile.path.split('/').pop() || '';
+          host.replaceChildren(
+            htmlToFragment(
+              `
             <div class="swagger-viewer-placeholder">
               <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
@@ -132,14 +154,17 @@ export class SwaggerViewer extends LitElement {
               </svg>
               <h3>Child Reference YAML</h3>
               <p>
-                This file (<code>${filename}</code>) is a fragment referenced by the main OpenAPI specification.
+                This file (<code>${escapeHtml(filename)}</code>) is a fragment referenced by the main OpenAPI specification.
                 It is not a standalone Swagger root document.
               </p>
               <button class="btn-primary" id="open-parent-btn">
-                Open Parent Swagger (${rootFile.path.split('/').pop()})
+                Open Parent Swagger (${escapeHtml(parentName)})
               </button>
             </div>
-          `;
+          `,
+              host.ownerDocument
+            )
+          );
           const btn = host.querySelector('#open-parent-btn');
           if (btn) {
             btn.addEventListener('click', () => {
@@ -167,16 +192,21 @@ export class SwaggerViewer extends LitElement {
 
     if (!isValidSpec) {
       this.cleanupSwagger();
-      host.innerHTML = `
+      host.replaceChildren(
+        htmlToFragment(
+          `
         <div class="swagger-viewer-placeholder">
           <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
             <polyline points="14 2 14 8 20 8"></polyline>
             <line x1="9" y1="15" x2="15" y2="15"></line>
           </svg>
-          <span>No preview available for "${filename}".</span>
+          <span>No preview available for "${escapeHtml(filename)}".</span>
         </div>
-      `;
+      `,
+          host.ownerDocument
+        )
+      );
       return;
     }
 
@@ -186,7 +216,7 @@ export class SwaggerViewer extends LitElement {
         <div style="background-color: var(--vscode-inputValidation-warningBackground, #fff3cd); color: var(--vscode-inputValidation-warningForeground, #856404); padding: 10px 15px; border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #ffeeba); font-family: var(--vscode-font-family, sans-serif); font-size: 13px;">
           <strong style="display: block; margin-bottom: 5px;">Spec Resolution Warnings:</strong>
           <ul style="margin: 0; padding-left: 20px;">
-            ${resolvedResult.errors.map(e => `<li style="margin-bottom: 3px;">${e}</li>`).join('')}
+            ${resolvedResult.errors.map(e => `<li style="margin-bottom: 3px;">${escapeHtml(e)}</li>`).join('')}
           </ul>
         </div>
       `;
@@ -201,11 +231,16 @@ export class SwaggerViewer extends LitElement {
       if (seq !== this._renderSeq) return;
       const message = err instanceof Error ? err.message : String(err);
       this.cleanupSwagger();
-      host.innerHTML = `
+      host.replaceChildren(
+        htmlToFragment(
+          `
         <div class="swagger-viewer-placeholder">
-          <span>Failed to render Swagger UI: ${message}</span>
+          <span>Failed to render Swagger UI: ${escapeHtml(message)}</span>
         </div>
-      `;
+      `,
+          host.ownerDocument
+        )
+      );
       return;
     }
 
@@ -214,10 +249,15 @@ export class SwaggerViewer extends LitElement {
       if (seq !== this._renderSeq || this.activeFile?.path !== entrypoint) return;
       this.cleanupSwagger();
 
-      host.innerHTML = `
+      host.replaceChildren(
+        htmlToFragment(
+          `
         ${errorBanner}
         <div id="swagger-ui"></div>
-      `;
+      `,
+          host.ownerDocument
+        )
+      );
 
       this.swaggerInstance = SwaggerUI({
         spec: sanitizedSpec,
@@ -228,11 +268,16 @@ export class SwaggerViewer extends LitElement {
       if (seq !== this._renderSeq) return;
       const message = err instanceof Error ? err.message : String(err);
       this.cleanupSwagger();
-      host.innerHTML = `
+      host.replaceChildren(
+        htmlToFragment(
+          `
         <div class="swagger-viewer-placeholder">
-          <span>Failed to render Swagger UI: ${message}</span>
+          <span>Failed to render Swagger UI: ${escapeHtml(message)}</span>
         </div>
-      `;
+      `,
+          host.ownerDocument
+        )
+      );
     }
   }
 

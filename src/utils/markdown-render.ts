@@ -2,6 +2,7 @@ import { Marked, Renderer, type Token, type Tokens } from 'marked';
 import markedFootnote from 'marked-footnote';
 import emojiMap from 'markdown-it-emoji/lib/data/full.mjs';
 import { replaceTocMarker, slugifyHeading, stripInlineMarkdown } from './markdown-toc';
+import { renderDiffBlock } from './diff-plugin';
 
 export type TableStyle = 'unified' | 'github' | 'striped' | 'bordered' | 'minimal';
 export const TABLE_STYLES: TableStyle[] = ['unified', 'github', 'striped', 'bordered', 'minimal'];
@@ -128,6 +129,9 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
       }
       if (lang === 'plantuml' || lang === 'puml') {
         return `<div class="plantuml-svg-container plantuml puml" data-diagram-kind="plantuml" data-source="${encodedSource}">Rendering PlantUML\u2026</div>\n`;
+      }
+      if (lang === 'diff') {
+        return renderDiffBlock(code);
       }
       return defaultRenderer.code(code, infostring, escaped);
     },

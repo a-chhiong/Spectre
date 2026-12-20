@@ -1,8 +1,10 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const manifestPath = fileURLToPath(new URL('../package.json', import.meta.url));
+const extensionRoot = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
   contributes: {
     commands: { command: string }[];
@@ -12,6 +14,16 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       priority?: string;
     }[];
     menus: { 'editor/title': { command: string; when?: string }[] };
+    languages?: { id?: string; configuration?: string; extensions?: string[] }[];
+    grammars?: {
+      language?: string;
+      scopeName?: string;
+      path?: string;
+      injectTo?: string[];
+    }[];
+    configuration?: {
+      properties: Record<string, { default?: unknown; minimum?: number }>;
+    };
   };
 };
 
@@ -40,5 +52,102 @@ describe('VSIX manifest coexistence with Markdown Preview Kit', () => {
     expect(manifest.contributes.commands.some((entry) => entry.command === 'spectre.openPreview')).toBe(
       true
     );
+  });
+});
+
+describe('PlantUML/Mermaid syntax highlighting contributions', () => {
+  it('ships valid language configurations and TextMate grammars', () => {
+    const plantumlLanguage = manifest.contributes.languages?.find((lang) => lang.id === 'plantuml');
+    expect(plantumlLanguage?.configuration).toBe('./languages/plantuml/language-configuration.json');
+    expect(plantumlLanguage?.extensions).toEqual(
+      expect.arrayContaining(['.puml', '.plantuml', '.wsd', '.pu', '.iuml'])
+    );
+
+    const plantumlConfig = JSON.parse(
+      fs.readFileSync(
+        path.join(extensionRoot, 'languages/plantuml/language-configuration.json'),
+        'utf8'
+      )
+    ) as {
+      comments?: { lineComment?: string };
+      folding?: { markers?: { start?: string; end?: string } };
+    };
+    expect(plantumlConfig.comments?.lineComment).toBe("'");
+    expect(new RegExp(plantumlConfig.folding!.markers!.start!)).toBeInstanceOf(RegExp);
+    expect(new RegExp(plantumlConfig.folding!.markers!.end!)).toBeInstanceOf(RegExp);
+
+    const mermaidLanguage = manifest.contributes.languages?.find((lang) => lang.id === 'mermaid');
+    expect(mermaidLanguage?.configuration).toBe('./languages/mermaid/language-configuration.json');
+    expect(mermaidLanguage?.extensions).toEqual(expect.arrayContaining(['.mmd', '.mermaid']));
+    const mermaidConfig = JSON.parse(
+      fs.readFileSync(
+        path.join(extensionRoot, 'languages/mermaid/language-configuration.json'),
+        'utf8'
+      )
+    ) as { comments?: { lineComment?: string } };
+    expect(mermaidConfig.comments?.lineComment).toBe('%%');
+
+    const grammars = manifest.contributes.grammars ?? [];
+    expect(grammars).toHaveLength(5);
+    for (const grammar of grammars) {
+      const fullPath = path.join(extensionRoot, grammar.path!);
+      expect(fs.existsSync(fullPath), grammar.path).toBe(true);
+      const raw = fs.readFileSync(fullPath, 'utf8');
+      if (fullPath.endsWith('.json')) {
+        const parsed = JSON.parse(raw) as { scopeName?: string };
+        expect(parsed.scopeName).toBe(grammar.scopeName);
+      } else {
+        expect(raw).toMatch(
+          new RegExp(
+            `<key>scopeName</key>\\s*<string>${grammar.scopeName!.replace('.', '\\.')}</string>`
+          )
+        );
+      }
+    }
+
+    const plantumlInjection = JSON.parse(
+      fs.readFileSync(
+        path.join(extensionRoot, 'syntaxes/markdown-plantuml.tmLanguage.json'),
+        'utf8'
+      )
+    ) as {
+      repository: {
+        'plantuml-code-block': {
+          patterns: Array<{ patterns: Array<{ include: string }> }>;
+        };
+      };
+    };
+    const plantumlIncludes = plantumlInjection.repository['plantuml-code-block'].patterns.flatMap(
+      (pattern) => pattern.patterns.map((entry) => entry.include)
+    );
+    expect(plantumlIncludes).toContain('source.wsd');
+
+    const mermaidInjection = JSON.parse(
+      fs.readFileSync(
+        path.join(extensionRoot, 'syntaxes/markdown-mermaid.tmLanguage.json'),
+        'utf8'
+      )
+    ) as { injectionSelector?: string; patterns: Array<{ include: string }> };
+    expect(mermaidInjection.injectionSelector).toBe('L:text.html.markdown');
+    expect(mermaidInjection.patterns.map((entry) => entry.include)).toContain(
+      '#mermaid-code-block'
+    );
+  });
+
+  it('contributes the PlantUML SVG fail-safe setting with the MPK default', () => {
+    const property = manifest.contributes.configuration?.properties['spectre.plantuml.maxSvgSize'];
+    expect(property?.default).toBe(8192);
+    expect(property?.minimum).toBe(0);
+  });
+
+  it('attributes the vendored PlantUML and Mermaid grammars', () => {
+    const notices = fs.readFileSync(
+      path.join(extensionRoot, 'THIRD_PARTY_NOTICES.md'),
+      'utf8'
+    );
+    expect(notices).toContain('Copyright (c) 2016 jebbs');
+    expect(notices).toContain('Copyright (c) 2018 Brian Pruitt-Goddard');
+    expect(notices).toContain('Copyright (c) 2009-2024, Arnaud Roques');
+    expect(notices).toContain('Copyright (c) 2014-2018 Michael Daines');
   });
 });

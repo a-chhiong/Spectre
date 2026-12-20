@@ -594,7 +594,7 @@ export { dbmlSupport };
 const codeLanguages = [
   LanguageDescription.of({
     name: "plantuml",
-    alias: ["puml", "plantuml", "pu"],
+    alias: ["puml", "plantuml", "wsd", "pu", "iuml"],
     load: async () => plantumlSupport
   }),
   LanguageDescription.of({

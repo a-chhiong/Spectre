@@ -323,7 +323,13 @@ export function computeDiagnostics(
   if (isMarkdownPath(path)) return diagnoseMarkdown(path, content, files);
   if (isDbmlPath(path)) return diagnoseDbml(path, content, files);
   const lower = path.toLowerCase();
-  if (lower.endsWith('.puml') || lower.endsWith('.plantuml') || lower.endsWith('.pu') || lower.endsWith('.iuml')) {
+  if (
+    lower.endsWith('.puml') ||
+    lower.endsWith('.plantuml') ||
+    lower.endsWith('.wsd') ||
+    lower.endsWith('.pu') ||
+    lower.endsWith('.iuml')
+  ) {
     return diagnosePlantUml(path, content, files);
   }
   if (isYamlPath(path) || isJsonPath(path)) return diagnoseYamlOrJson(path, content, files);

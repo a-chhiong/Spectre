@@ -195,7 +195,12 @@ export class EditorController {
       lowerPath.endsWith('.wsdl');
     const isHtml = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm');
     const isMd = lowerPath.endsWith('.md') || lowerPath.endsWith('.markdown');
-    const isPuml = lowerPath.endsWith('.puml') || lowerPath.endsWith('.plantuml') || lowerPath.endsWith('.pu');
+    const isPuml =
+      lowerPath.endsWith('.puml') ||
+      lowerPath.endsWith('.plantuml') ||
+      lowerPath.endsWith('.wsd') ||
+      lowerPath.endsWith('.pu') ||
+      lowerPath.endsWith('.iuml');
     const isMermaid = lowerPath.endsWith('.mermaid') || lowerPath.endsWith('.mmd');
     const isDbml = lowerPath.endsWith('.dbml');
 

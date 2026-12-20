@@ -27,9 +27,9 @@ describe('examples/default', () => {
     const exampleFiles = listFiles(root).sort();
     const templateFiles = getInitialProjectFiles('test-key')
       .map((file) => ({ path: file.path, content: file.content }))
-      .sort((a, b) => a.path.localeCompare(b.path));
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
-    expect(exampleFiles).toEqual(templateFiles.map((file) => file.path));
+    expect(exampleFiles).toEqual(templateFiles.map((file) => file.path).sort());
     for (const file of templateFiles) {
       expect(fs.readFileSync(path.join(root, file.path), 'utf8')).toBe(file.content);
     }

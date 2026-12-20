@@ -444,7 +444,13 @@ export class AppRoot extends LitElement {
           content = `# Reference schema\ntype: object`;
         } else if (lowerResolved.endsWith('.json')) {
           content = `{\n  "type": "object"\n}`;
-        } else if (lowerResolved.endsWith('.puml') || lowerResolved.endsWith('.plantuml') || lowerResolved.endsWith('.pu')) {
+        } else if (
+          lowerResolved.endsWith('.puml') ||
+          lowerResolved.endsWith('.plantuml') ||
+          lowerResolved.endsWith('.wsd') ||
+          lowerResolved.endsWith('.pu') ||
+          lowerResolved.endsWith('.iuml')
+        ) {
           content = `@startuml\n\n@enduml`;
         } else if (lowerResolved.endsWith('.mermaid') || lowerResolved.endsWith('.mmd')) {
           content = `graph TD\n    A --> B`;

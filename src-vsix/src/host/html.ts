@@ -44,7 +44,7 @@ export function buildWebviewHtml(
   <meta
     http-equiv="Content-Security-Policy"
     content="default-src 'none';
-      script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-eval';
+      script-src 'nonce-${nonce}' ${webview.cspSource};
       style-src 'unsafe-inline' ${webview.cspSource};
       img-src ${webview.cspSource} data: blob: https: http:;
       font-src ${webview.cspSource} data:;
@@ -65,6 +65,7 @@ export function buildWebviewHtml(
         spectre_mermaid_light_theme: s.mermaidLightTheme,
         spectre_mermaid_dark_theme: s.mermaidDarkTheme,
         spectre_mermaid_fit: s.mermaidFit,
+        spectre_plantuml_max_svg_size: s.plantumlMaxSvgSize,
         spectre_tint_color: s.tintColor
       };
       try {

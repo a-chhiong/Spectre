@@ -5,6 +5,7 @@ import dbdocsCss from '../components/dbml-viewer.css?raw';
 import { sanitizeSpec } from './spec-resolver.js';
 import { formatDocument } from './format-document';
 import { saveFilePlatform } from '../services/platform';
+import { fetchRemoteImages, isRemoteImageSource } from './remote-image-fetcher';
 
 const SWAGGER_UI_VERSION = '5.36.0';
 const SWAGGER_UI_CDN_CSS = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${SWAGGER_UI_VERSION}/swagger-ui.css`;
@@ -15,9 +16,6 @@ const HIGHLIGHT_CDN_CSS = 'https://cdn.jsdelivr.net/npm/highlight.js@11.12.0/sty
 const HIGHLIGHT_CDN_CSS_SRI = 'sha384-eFTL69TLRZTkNfYZOLM+G04821K1qZao/4QLJbet1pP4tcF+fdXq/9CdqAbWRl/L';
 const GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap';
-
-const MAX_OFFLINE_IMAGES = 40;
-const MAX_OFFLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 
 function normalizeExportMode(mode) {
   return mode === 'cdn' ? 'cdn' : 'offline';
@@ -415,33 +413,27 @@ ${bodyHtml}
 </html>`;
 }
 
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('Failed to read image blob'));
-    reader.readAsDataURL(blob);
-  });
-}
-
 async function inlineImagesInRoot(root) {
   if (!root || typeof document === 'undefined' || typeof fetch !== 'function') return;
   const images = Array.from(root.querySelectorAll('img[src]'));
-  let inlined = 0;
+  const sources = [];
   for (const img of images) {
-    if (inlined >= MAX_OFFLINE_IMAGES) break;
     const src = img.getAttribute('src') || '';
-    if (!src || /^data:/i.test(src)) continue;
-    try {
-      const response = await fetch(src, { credentials: 'omit', cache: 'force-cache' });
-      if (!response.ok) continue;
-      const blob = await response.blob();
-      if (!blob.size || blob.size > MAX_OFFLINE_IMAGE_BYTES) continue;
-      const dataUrl = await blobToDataUrl(blob);
-      img.setAttribute('src', dataUrl);
-      inlined++;
-    } catch (err) {
-      console.warn('[Spectre] Offline export could not embed image:', src, err);
+    if (!src || /^data:/i.test(src) || !isRemoteImageSource(src)) continue;
+    sources.push(src);
+  }
+  if (sources.length === 0) return;
+
+  // Fetch through the network guard (private/link-local hosts, content-type,
+  // per-image/total byte budgets, timeout, count, and concurrency limits).
+  const results = await fetchRemoteImages(sources);
+  for (const img of images) {
+    const src = img.getAttribute('src') || '';
+    const resolution = results.get(src);
+    if (resolution?.dataUri) {
+      img.setAttribute('src', resolution.dataUri);
+    } else if (resolution?.warning) {
+      console.warn('[Spectre] Offline export could not embed image:', resolution.warning);
     }
   }
 }
@@ -528,8 +520,11 @@ async function waitForPreviewIdle(container, timeoutMs = 15000) {
 
 async function finalizeExtractedHtml(html, mode) {
   if (!html || typeof document === 'undefined') return html;
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
   const wrapper = document.createElement('div');
-  wrapper.innerHTML = html;
+  for (const child of Array.from(parsed.body.childNodes)) {
+    wrapper.appendChild(document.importNode(child, true));
+  }
   const cleaned = sanitizePreviewCloneForExport(wrapper);
   if (normalizeExportMode(mode) === 'offline') {
     await inlineImagesInRoot(cleaned);
@@ -882,12 +877,19 @@ ${exportMode === 'offline' ? `  <script>${swaggerJs}</script>` : ''}
         const docName = (activeFile.path.split('/').pop() || 'Document').replace(/\.[^/.]+$/, '');
         coverEl = document.createElement('div');
         coverEl.className = 'print-cover';
-        coverEl.innerHTML = `
-          <div class="print-cover-kicker">Spectre Document</div>
-          <h1 class="print-cover-title">${escapeHtml(docName)}</h1>
-          <div class="print-cover-subtitle">${escapeHtml(projectName || 'Project')}</div>
-          <div class="print-cover-meta">${escapeHtml(activeFile.path)} · ${new Date().toLocaleDateString()}</div>
-        `;
+        const kicker = document.createElement('div');
+        kicker.className = 'print-cover-kicker';
+        kicker.textContent = 'Spectre Document';
+        const title = document.createElement('h1');
+        title.className = 'print-cover-title';
+        title.textContent = docName;
+        const subtitle = document.createElement('div');
+        subtitle.className = 'print-cover-subtitle';
+        subtitle.textContent = projectName || 'Project';
+        const meta = document.createElement('div');
+        meta.className = 'print-cover-meta';
+        meta.textContent = `${activeFile.path} · ${new Date().toLocaleDateString()}`;
+        coverEl.append(kicker, title, subtitle, meta);
         target.prepend(coverEl);
       }
     }

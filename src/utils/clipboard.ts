@@ -1,5 +1,6 @@
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
+import { htmlToFragment } from './dom-safe';
 
 let turndownInstance: TurndownService | null = null;
 
@@ -50,7 +51,7 @@ export async function copyRichHtml(html: string, plainText: string): Promise<boo
   // Fallback: select rendered content and copy via execCommand.
   try {
     const container = document.createElement('div');
-    container.innerHTML = html;
+    container.replaceChildren(htmlToFragment(html, document));
     container.style.position = 'fixed';
     container.style.left = '-99999px';
     container.style.top = '0';

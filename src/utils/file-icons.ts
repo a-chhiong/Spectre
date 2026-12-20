@@ -108,7 +108,13 @@ export function renderEntryIcon(name: string, isDir: boolean, isOpen = false): T
     `;
   }
 
-  if (lower.endsWith('.pu') || lower.endsWith('.puml') || lower.endsWith('.plantuml')) {
+  if (
+    lower.endsWith('.pu') ||
+    lower.endsWith('.puml') ||
+    lower.endsWith('.plantuml') ||
+    lower.endsWith('.wsd') ||
+    lower.endsWith('.iuml')
+  ) {
     return html`
       <svg class="file-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="M5.5 4.2h4.2M4 6.2v4.3h5.5" stroke="#e11d48" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>

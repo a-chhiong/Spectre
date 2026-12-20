@@ -111,7 +111,12 @@ export class ViewerController implements ReactiveController {
 
     const path = file.path.toLowerCase();
     const isMarkdown = path.endsWith('.md') || path.endsWith('.markdown');
-    const isPuml = path.endsWith('.puml') || path.endsWith('.plantuml') || path.endsWith('.pu');
+    const isPuml =
+      path.endsWith('.puml') ||
+      path.endsWith('.plantuml') ||
+      path.endsWith('.wsd') ||
+      path.endsWith('.pu') ||
+      path.endsWith('.iuml');
     const isMermaid = path.endsWith('.mermaid') || path.endsWith('.mmd');
     const isYamlOrJson = path.endsWith('.yaml') || path.endsWith('.yml') || path.endsWith('.json');
     const isHtml = path.endsWith('.html') || path.endsWith('.htm');
@@ -157,7 +162,12 @@ export class ViewerController implements ReactiveController {
 
     const path = this.host.activeFile.path.toLowerCase();
     const isMarkdown = path.endsWith('.md') || path.endsWith('.markdown');
-    const isPuml = path.endsWith('.puml') || path.endsWith('.plantuml') || path.endsWith('.pu');
+    const isPuml =
+      path.endsWith('.puml') ||
+      path.endsWith('.plantuml') ||
+      path.endsWith('.wsd') ||
+      path.endsWith('.pu') ||
+      path.endsWith('.iuml');
     const isMermaid = path.endsWith('.mermaid') || path.endsWith('.mmd');
     const isHtml = path.endsWith('.html') || path.endsWith('.htm');
     const isDbml = path.endsWith('.dbml');

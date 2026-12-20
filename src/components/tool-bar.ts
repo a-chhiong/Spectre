@@ -219,6 +219,9 @@ export class ToolBar extends LitElement {
       gap: 6px;
       flex: 0 1 auto;
       min-width: 0;
+      margin-right: 2px;
+      padding-right: 4px;
+      border-right: 1px solid var(--border-color);
     }
 
     .structured-count {
@@ -723,22 +726,6 @@ export class ToolBar extends LitElement {
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
         </button>
-        <button
-          class="os-toolbar-btn"
-          data-tooltip="Copy diagram source"
-          aria-label="Copy diagram source"
-          @click=${() => this.dispatchDiagramEvent('diagram-copy-source')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="11" height="11" rx="2" ry="2"></rect><path d="M5 7V5a2 2 0 0 1 2-2h2"></path><rect x="3" y="9" width="11" height="11" rx="2" ry="2"></rect></svg>
-        </button>
-        <button
-          class="os-toolbar-btn"
-          data-tooltip="Export SVG"
-          aria-label="Export SVG"
-          @click=${() => this.handleExport('export-svg')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M4 20h16"></path></svg>
-        </button>
       </div>
     `;
   }
@@ -832,15 +819,11 @@ export class ToolBar extends LitElement {
     const isDiagram = this.contentType === 'mermaid' || this.contentType === 'plantuml' || (this.contentType === 'dbml' && this.viewMode === 'diagram');
     
     if (isDiagram) {
-      const options: ExportOption[] = [];
-      if (!this.isStandaloneDiagram()) {
-        options.push({ label: 'Export SVG', event: 'export-svg', icon: this.getSvgIcon() });
-      }
-      options.push(
+      return [
+        { label: 'Export SVG', event: 'export-svg', icon: this.getSvgIcon() },
         { label: 'Export PNG', event: 'export-png', icon: this.getPngIcon() },
         { label: 'Export PDF', event: 'export-pdf', icon: this.getPdfIcon() }
-      );
-      return options;
+      ];
     }
     if (this.contentType === 'html') {
       return [
@@ -1047,18 +1030,28 @@ export class ToolBar extends LitElement {
           `
         : ''}
 
-      ${!this.isStandaloneDiagram()
-        ? html`
-            <button
-              class="os-toolbar-btn"
-              data-tooltip=${this.isStructuredViewer() ? 'Copy formatted document' : 'Copy preview as rich text'}
-              aria-label=${this.isStructuredViewer() ? 'Copy formatted document' : 'Copy preview as rich text'}
-              @click=${() => this.handleCopyAction()}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="11" height="11" rx="2" ry="2"></rect><path d="M5 7V5a2 2 0 0 1 2-2h2"></path><rect x="3" y="9" width="11" height="11" rx="2" ry="2"></rect></svg>
-            </button>
-          `
-        : ''}
+      <button
+        class="os-toolbar-btn"
+        data-tooltip=${this.isStandaloneDiagram()
+          ? 'Copy diagram source'
+          : this.isStructuredViewer()
+            ? 'Copy formatted document'
+            : 'Copy preview as rich text'}
+        aria-label=${this.isStandaloneDiagram()
+          ? 'Copy diagram source'
+          : this.isStructuredViewer()
+            ? 'Copy formatted document'
+            : 'Copy preview as rich text'}
+        @click=${() => {
+          if (this.isStandaloneDiagram()) {
+            this.dispatchDiagramEvent('diagram-copy-source');
+          } else {
+            this.handleCopyAction();
+          }
+        }}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="11" height="11" rx="2" ry="2"></rect><path d="M5 7V5a2 2 0 0 1 2-2h2"></path><rect x="3" y="9" width="11" height="11" rx="2" ry="2"></rect></svg>
+      </button>
       
       <div class="os-export-container">
         <button 

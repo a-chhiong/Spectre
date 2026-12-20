@@ -9,6 +9,7 @@ export interface SpectreSettingsPayload {
   mermaidLightTheme: SpectreMermaidTheme;
   mermaidDarkTheme: SpectreMermaidTheme;
   mermaidFit: SpectreMermaidFit;
+  plantumlMaxSvgSize: number;
   tintColor: string;
 }
 
@@ -25,6 +26,14 @@ function pick<T extends string>(value: unknown, allowed: readonly T[], fallback:
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
     ? (value as T)
     : fallback;
+}
+
+const DEFAULT_PLANTUML_MAX_SVG_SIZE = 8192;
+
+function normalizePlantUmlMaxSvgSize(value: unknown): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric < 0) return DEFAULT_PLANTUML_MAX_SVG_SIZE;
+  return Math.floor(numeric);
 }
 
 function normalizeTintColor(value: unknown): string {
@@ -44,6 +53,7 @@ export function getSpectreSettings(): SpectreSettingsPayload {
     mermaidLightTheme: pick(config.get('mermaid.lightTheme'), MERMAID_THEMES, 'vscode'),
     mermaidDarkTheme: pick(config.get('mermaid.darkTheme'), MERMAID_THEMES, 'vscode'),
     mermaidFit: pick(config.get('mermaid.fit'), MERMAID_FITS, 'actual'),
+    plantumlMaxSvgSize: normalizePlantUmlMaxSvgSize(config.get('plantuml.maxSvgSize')),
     tintColor: normalizeTintColor(config.get('appearance.tintColor'))
   };
 }

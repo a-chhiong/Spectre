@@ -25,7 +25,13 @@ function getStarterContent(filename) {
   if (lower.endsWith('.dbml')) {
     return `Table users {\n  id integer [primary key]\n  username varchar\n  created_at timestamp\n}\n`;
   }
-  if (lower.endsWith('.puml') || lower.endsWith('.plantuml') || lower.endsWith('.pu')) {
+  if (
+    lower.endsWith('.puml') ||
+    lower.endsWith('.plantuml') ||
+    lower.endsWith('.wsd') ||
+    lower.endsWith('.pu') ||
+    lower.endsWith('.iuml')
+  ) {
     return `@startuml\n\n@enduml\n`;
   }
   if (lower.endsWith('.mmd') || lower.endsWith('.mermaid')) {

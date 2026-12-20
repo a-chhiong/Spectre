@@ -1,5 +1,6 @@
 import { settingsService } from '../services/settings';
 import { showToast } from '../utils/toast';
+import { parseAndSanitizeSvg, sanitizeSvgString } from './svg-sanitizer';
 
 // Cache dynamically loaded Mermaid engine
 let cachedMermaid = null;
@@ -287,8 +288,20 @@ function getMermaidCacheKey(themeConfig, isDarkMode, source) {
   return hashKey(`${JSON.stringify(themeConfig)}\u0000${isDarkMode ? '1' : '0'}\u0000${source}`);
 }
 
-function getPumlCacheKey(isDarkMode, source) {
-  return hashKey(`${isDarkMode ? '1' : '0'}\u0000${source}`);
+function getPumlCacheKey(isDarkMode, source, maxSvgSize) {
+  return hashKey(
+    `${isDarkMode ? '1' : '0'}\u0000${normalizeMaxSvgSize(maxSvgSize)}\u0000${source}`
+  );
+}
+
+function getPumlThemeKey(isDarkMode, maxSvgSize) {
+  return `${isDarkMode ? '1' : '0'}:${normalizeMaxSvgSize(maxSvgSize)}`;
+}
+
+function normalizeMaxSvgSize(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 8192;
 }
 
 /**
@@ -300,7 +313,11 @@ export function getDiagramRenderKey(kind, source, isDarkMode) {
     const themeConfig = getMermaidThemeConfig(isDarkMode);
     return `m:${getMermaidCacheKey(themeConfig, isDarkMode, source)}`;
   }
-  return `p:${getPumlCacheKey(isDarkMode, source)}`;
+  return `p:${getPumlCacheKey(
+    isDarkMode,
+    source,
+    settingsService.plantumlMaxSvgSize$.value
+  )}`;
 }
 
 async function getMermaid() {
@@ -360,18 +377,36 @@ function loadPlantUMLFiles() {
   if (pumlLoadingPromise) return pumlLoadingPromise;
 
   const vendorBase = getPlantUmlVendorBase();
-  // Bypass Vite's static import analyzer by constructing import dynamically.
-  const dynamicImport = new Function('m', 'return import(m)');
+  // Load the pure-JS Graphviz runtime (wasm2js) and stdlib packs in parallel,
+  // then evaluate the PlantUML core module which consumes the globals they register.
+  // The runtime URL is dynamic; @vite-ignore keeps Vite from rewriting it.
+  const dynamicImport = (url) => import(/* @vite-ignore */ url);
 
-  // Load the Graphviz runtime and stdlib packs in parallel, then evaluate the
-  // PlantUML core module which consumes the globals they register.
+  // Prevent PlantUML from injecting dynamic <script> tags under Strict CSP.
+  if (typeof window.PLANTUML_STDLIB_LOADER !== 'function') {
+    window.PLANTUML_STDLIB_LOADER = (url, ok, err) => {
+      const match = /^([a-z0-9_.-]+)\.min\.js$/i.exec(url);
+      if (match && match[1] && window.PLANTUML_STDLIB && window.PLANTUML_STDLIB[match[1]]) {
+        ok();
+        return true;
+      }
+      err(`Offline stdlib pack is not bundled: ${url}`);
+      return true;
+    };
+  }
+
   pumlLoadingPromise = Promise.all([
-    window.Viz ? Promise.resolve() : loadClassicScript(`${vendorBase}viz-global.js`),
+    window.Viz ? Promise.resolve() : loadClassicScript(`${vendorBase}viz-global-nowasm.js`),
     loadClassicScript(`${vendorBase}themes.js`),
     loadClassicScript(`${vendorBase}openiconic.js`),
     loadClassicScript(`${vendorBase}emoji.js`)
   ])
-    .then(() => dynamicImport(`${vendorBase}plantuml.js`))
+    .then(() => {
+      if (window.Viz && !window.PLANTUML_VIZ) {
+        window.PLANTUML_VIZ = window.Viz;
+      }
+      return dynamicImport(`${vendorBase}plantuml.js`);
+    })
     .then((module) => {
       pumlModule = module;
       return pumlModule;
@@ -384,7 +419,7 @@ function loadPlantUMLFiles() {
   return pumlLoadingPromise;
 }
 
-function renderPumlToString(lines, isDarkMode) {
+function renderPumlToString(lines, isDarkMode, maxSvgSize) {
   return new Promise((resolve, reject) => {
     if (!pumlModule || typeof pumlModule.renderToString !== 'function') {
       reject(new Error('PlantUML renderToString function is not loaded.'));
@@ -395,7 +430,7 @@ function renderPumlToString(lines, isDarkMode) {
         lines,
         (svg) => resolve(svg),
         (err) => reject(new Error(err)),
-        { dark: isDarkMode }
+        { dark: isDarkMode, maxSvgSize: normalizeMaxSvgSize(maxSvgSize) }
       );
     } catch (e) {
       reject(e);
@@ -465,6 +500,52 @@ function getDirectToolbar(host) {
   return null;
 }
 
+const TOOLBAR_ICON_SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createIconSvg(shapes, extraAttrs = {}) {
+  const svg = document.createElementNS(TOOLBAR_ICON_SVG_NS, 'svg');
+  const attrs = {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    ...extraAttrs
+  };
+  for (const [name, value] of Object.entries(attrs)) {
+    svg.setAttribute(name, String(value));
+  }
+  for (const shape of shapes) {
+    const [tag, attrsObj] = shape;
+    const el = document.createElementNS(TOOLBAR_ICON_SVG_NS, tag);
+    for (const [name, value] of Object.entries(attrsObj)) {
+      el.setAttribute(name, String(value));
+    }
+    svg.appendChild(el);
+  }
+  return svg;
+}
+
+function createToolbarButton({
+  action,
+  tooltip,
+  ariaLabel,
+  text,
+  icon,
+  className
+}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  if (className) button.className = className;
+  button.setAttribute('data-action', action);
+  button.setAttribute('data-tooltip', tooltip);
+  button.setAttribute('aria-label', ariaLabel);
+  if (text) button.textContent = text;
+  if (icon) button.appendChild(icon);
+  return button;
+}
+
 /**
  * Markdown Preview Kit-style inline diagram chrome: hover toolbar with zoom
  * out / % / zoom in / Fit / 1:1 / Copy / Export, plus Ctrl/Alt+wheel zoom and
@@ -504,27 +585,93 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   toolbar.className = 'inline-diagram-toolbar';
   toolbar.setAttribute('role', 'group');
   toolbar.setAttribute('aria-label', `${kind} diagram controls`);
-  toolbar.innerHTML = `
-    <button type="button" data-action="zoom-out" data-tooltip="Zoom out" aria-label="Zoom out">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="21" y2="21"></line><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"></line></svg>
-    </button>
-    <button type="button" class="inline-zoom-label" data-action="reset" data-tooltip="Reset zoom (100%)" aria-label="Reset zoom to 100%">100%</button>
-    <button type="button" data-action="zoom-in" data-tooltip="Zoom in" aria-label="Zoom in">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="21" y2="21"></line><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"></line><line x1="10.5" y1="7.5" x2="10.5" y2="13.5"></line></svg>
-    </button>
-    <span class="inline-toolbar-sep"></span>
-    <button type="button" data-action="fit" data-tooltip="Fit to width" aria-label="Fit to width">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-    </button>
-    <button type="button" class="inline-actual-btn" data-action="actual" data-tooltip="Actual size (1:1)" aria-label="Actual size">1:1</button>
-    <span class="inline-toolbar-sep"></span>
-    <button type="button" data-action="copy" data-tooltip="Copy diagram source" aria-label="Copy diagram source">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="11" height="11" rx="2" ry="2"></rect><path d="M5 7V5a2 2 0 0 1 2-2h2"></path><rect x="3" y="9" width="11" height="11" rx="2" ry="2"></rect></svg>
-    </button>
-    <button type="button" data-action="export" data-tooltip="Export SVG" aria-label="Export SVG">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M4 20h16"></path></svg>
-    </button>
-  `;
+  const addSeparator = () => {
+    const sep = document.createElement('span');
+    sep.className = 'inline-toolbar-sep';
+    toolbar.appendChild(sep);
+  };
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'zoom-out',
+      tooltip: 'Zoom out',
+      ariaLabel: 'Zoom out',
+      icon: createIconSvg([
+        ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
+        ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
+        ['line', { x1: '7.5', y1: '10.5', x2: '13.5', y2: '10.5' }]
+      ])
+    })
+  );
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'reset',
+      className: 'inline-zoom-label',
+      tooltip: 'Reset zoom (100%)',
+      ariaLabel: 'Reset zoom to 100%',
+      text: '100%'
+    })
+  );
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'zoom-in',
+      tooltip: 'Zoom in',
+      ariaLabel: 'Zoom in',
+      icon: createIconSvg([
+        ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
+        ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
+        ['line', { x1: '7.5', y1: '10.5', x2: '13.5', y2: '10.5' }],
+        ['line', { x1: '10.5', y1: '7.5', x2: '10.5', y2: '13.5' }]
+      ])
+    })
+  );
+  addSeparator();
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'fit',
+      tooltip: 'Fit to width',
+      ariaLabel: 'Fit to width',
+      icon: createIconSvg([
+        ['polyline', { points: '15 3 21 3 21 9' }],
+        ['polyline', { points: '9 21 3 21 3 15' }],
+        ['line', { x1: '21', y1: '3', x2: '14', y2: '10' }],
+        ['line', { x1: '3', y1: '21', x2: '10', y2: '14' }]
+      ])
+    })
+  );
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'actual',
+      className: 'inline-actual-btn',
+      tooltip: 'Actual size (1:1)',
+      ariaLabel: 'Actual size',
+      text: '1:1'
+    })
+  );
+  addSeparator();
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'copy',
+      tooltip: 'Copy diagram source',
+      ariaLabel: 'Copy diagram source',
+      icon: createIconSvg([
+        ['rect', { x: '9', y: '2', width: '11', height: '11', rx: '2', ry: '2' }],
+        ['path', { d: 'M5 7V5a2 2 0 0 1 2-2h2' }],
+        ['rect', { x: '3', y: '9', width: '11', height: '11', rx: '2', ry: '2' }]
+      ])
+    })
+  );
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'export',
+      tooltip: 'Export SVG',
+      ariaLabel: 'Export SVG',
+      icon: createIconSvg([
+        ['path', { d: 'M12 3v12' }],
+        ['polyline', { points: '7 10 12 15 17 10' }],
+        ['path', { d: 'M4 20h16' }]
+      ])
+    })
+  );
   host.appendChild(toolbar);
   const zoomLabel = toolbar.querySelector('.inline-zoom-label');
   const fitButton = toolbar.querySelector('button[data-action="fit"]');
@@ -753,9 +900,25 @@ function showDiagramError(element, kind, message) {
 
   const header = document.createElement('div');
   header.className = 'diagram-error-header';
-  header.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="diagram-error-title"></span>`;
-  const titleEl = header.querySelector('.diagram-error-title');
-  if (titleEl) titleEl.textContent = title;
+  header.appendChild(
+    createIconSvg(
+      [
+        [
+          'path',
+          {
+            d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z'
+          }
+        ],
+        ['line', { x1: '12', y1: '9', x2: '12', y2: '13' }],
+        ['line', { x1: '12', y1: '17', x2: '12.01', y2: '17' }]
+      ],
+      { 'aria-hidden': 'true' }
+    )
+  );
+  const titleEl = document.createElement('span');
+  titleEl.className = 'diagram-error-title';
+  titleEl.textContent = title;
+  header.appendChild(titleEl);
 
   const pre = document.createElement('pre');
   pre.className = 'diagram-error-message';
@@ -778,8 +941,16 @@ function applyDiagramResult(host, result, source, kind, fitMode, enableZoom, ext
     return;
   }
   host.classList.remove('has-diagram-error');
-  host.innerHTML = result.svg;
-  const svg = host.querySelector('svg');
+  let svg;
+  try {
+    svg = parseAndSanitizeSvg(String(result.svg || ''), document, {
+      maxDimension: kind === 'plantuml' ? result.maxSvgSize : undefined
+    });
+  } catch (err) {
+    showDiagramError(host, kind, err?.message || 'Rendered diagram SVG could not be sanitized.');
+    for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
+    return;
+  }
   if (!svg) {
     showDiagramError(host, kind, 'Rendered output did not contain an SVG element.');
     for (const [name, value] of Object.entries(extraAttrs)) host.setAttribute(name, value);
@@ -864,6 +1035,8 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
 
   const themeConfig = getMermaidThemeConfig(isDarkMode);
   const themeKey = JSON.stringify({ themeConfig, isDarkMode });
+  const pumlMaxSvgSize = normalizeMaxSvgSize(settingsService.plantumlMaxSvgSize$.value);
+  const pumlThemeKey = getPumlThemeKey(isDarkMode, pumlMaxSvgSize);
 
   const mermaidHosts = Array.from(
     container.querySelectorAll('.mermaid[data-diagram-kind="mermaid"]')
@@ -881,10 +1054,9 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
   ).filter((host) => {
     if (host.classList.contains('has-diagram-error')) return false;
     if (host.getAttribute('data-diagram-rendering') === 'true') return false;
-    const themeKeyAttr = isDarkMode ? '1' : '0';
     return !(
       host.getAttribute('data-diagram-rendered') === 'true' &&
-      host.getAttribute('data-diagram-theme-key') === themeKeyAttr
+      host.getAttribute('data-diagram-theme-key') === pumlThemeKey
     );
   });
 
@@ -916,7 +1088,8 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
         const id = 'mermaid-svg-' + Math.random().toString(36).substring(2, 9);
         try {
           const { svg } = await mermaid.render(id, item.source);
-          const result = { svg };
+          const sanitizedSvg = sanitizeSvgString(svg, document);
+          const result = { svg: sanitizedSvg };
           cacheSet(mermaidSvgCache, item.cacheKey, result, MERMAID_CACHE_LIMIT);
           applyDiagramResult(item.host, result, item.source, 'mermaid', fitMode, enableZoom, {
             'data-diagram-theme-key': themeKey
@@ -952,15 +1125,14 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
 
   const renderPumlHosts = async () => {
     if (pumlHosts.length === 0) return;
-    const darkKey = isDarkMode ? '1' : '0';
     const pending = [];
     for (const host of pumlHosts) {
       const source = decodeSourceAttr(host.getAttribute('data-source') || '');
-      const cacheKey = getPumlCacheKey(isDarkMode, source);
+      const cacheKey = getPumlCacheKey(isDarkMode, source, pumlMaxSvgSize);
       const cached = cacheGet(pumlSvgCache, cacheKey);
       if (cached) {
         applyDiagramResult(host, cached, source, 'plantuml', fitMode, enableZoom, {
-          'data-diagram-theme-key': darkKey
+          'data-diagram-theme-key': pumlThemeKey
         });
       } else {
         host.setAttribute('data-diagram-rendering', 'true');
@@ -975,18 +1147,21 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
         await enqueuePuml(async () => {
           try {
             const lines = item.source.split(/\r\n|\r|\n/);
-            const svg = await renderPumlToString(lines, isDarkMode);
-            const result = { svg };
+            const svg = await renderPumlToString(lines, isDarkMode, pumlMaxSvgSize);
+            const sanitizedSvg = sanitizeSvgString(svg, document, {
+              maxDimension: pumlMaxSvgSize
+            });
+            const result = { svg: sanitizedSvg, maxSvgSize: pumlMaxSvgSize };
             cacheSet(pumlSvgCache, item.cacheKey, result, PUML_CACHE_LIMIT);
             applyDiagramResult(item.host, result, item.source, 'plantuml', fitMode, enableZoom, {
-              'data-diagram-theme-key': darkKey
+              'data-diagram-theme-key': pumlThemeKey
             });
           } catch (renderError) {
             const message = renderError?.message || String(renderError);
             const result = { error: message };
             cacheSet(pumlSvgCache, item.cacheKey, result, PUML_CACHE_LIMIT);
             applyDiagramResult(item.host, result, item.source, 'plantuml', fitMode, enableZoom, {
-              'data-diagram-theme-key': darkKey
+              'data-diagram-theme-key': pumlThemeKey
             });
           }
         });
@@ -1004,7 +1179,7 @@ export async function renderDiagrams(container, isDarkMode, options = {}) {
           'plantuml',
           fitMode,
           enableZoom,
-          { 'data-diagram-theme-key': darkKey }
+          { 'data-diagram-theme-key': pumlThemeKey }
         );
       }
     }

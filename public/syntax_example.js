@@ -10,6 +10,10 @@ import defaultPlantUml from '../examples/default/plantuml/template.puml?raw';
 import defaultPlainYaml from '../examples/default/data/settings.yaml?raw';
 import defaultPlainJson from '../examples/default/data/sample.json?raw';
 import defaultMd from '../examples/default/markdown/description.md?raw';
+import defaultMdShowcase from '../examples/default/markdown/showcase.md?raw';
+import defaultMdSampleMermaid from '../examples/default/markdown/sample.mmd?raw';
+import defaultMdSharedPuml from '../examples/default/markdown/shared.puml?raw';
+import defaultMdTestPuml from '../examples/default/markdown/測試/sample.puml?raw';
 import defaultDbmlEcommerce from '../examples/default/dbml/ecommerce.dbml?raw';
 
 export const DEFAULT_YAML = defaultYaml;
@@ -21,6 +25,10 @@ export const DEFAULT_PLANTUML = defaultPlantUml;
 export const DEFAULT_PLAIN_YAML = defaultPlainYaml;
 export const DEFAULT_PLAIN_JSON = defaultPlainJson;
 export const DEFAULT_MD = defaultMd;
+export const DEFAULT_MD_SHOWCASE = defaultMdShowcase;
+export const DEFAULT_MD_SAMPLE_MERMAID = defaultMdSampleMermaid;
+export const DEFAULT_MD_SHARED_PUML = defaultMdSharedPuml;
+export const DEFAULT_MD_TEST_PUML = defaultMdTestPuml;
 export const DEFAULT_DBML_ECOMMERCE = defaultDbmlEcommerce;
 
 const DEFAULT_PROJECT_FILES = [
@@ -33,6 +41,10 @@ const DEFAULT_PROJECT_FILES = [
   ['data/settings.yaml', DEFAULT_PLAIN_YAML],
   ['data/sample.json', DEFAULT_PLAIN_JSON],
   ['markdown/description.md', DEFAULT_MD],
+  ['markdown/showcase.md', DEFAULT_MD_SHOWCASE],
+  ['markdown/sample.mmd', DEFAULT_MD_SAMPLE_MERMAID],
+  ['markdown/shared.puml', DEFAULT_MD_SHARED_PUML],
+  ['markdown/測試/sample.puml', DEFAULT_MD_TEST_PUML],
   ['dbml/ecommerce.dbml', DEFAULT_DBML_ECOMMERCE]
 ];
 

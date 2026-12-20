@@ -55,6 +55,8 @@ for (const [name, definition] of Object.entries(LANGUAGES)) {
  */
 export function highlightCodeBlock(block: HTMLElement | null | undefined): void {
   if (!block) return;
+  // Diff fences are rendered with explicit line-level spans; keep them intact.
+  if (block.closest('pre.spectre-diff')) return;
   try {
     hljs.highlightElement(block);
   } catch {

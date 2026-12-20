@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import esbuild from 'esbuild';
+import { checkVsixDist } from '../scripts/check-bundle.mjs';
 
 const extensionRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(extensionRoot, '..');
@@ -178,6 +179,11 @@ async function run() {
   }
   console.log(
     `[vsix] Built host and webview (main.js ${(fs.statSync(jsPath).size / 1024).toFixed(1)} KB, main.css ${(fs.statSync(cssPath).size / 1024).toFixed(1)} KB).`
+  );
+
+  const sizes = checkVsixDist(distDir, repoRoot);
+  console.log(
+    `[vsix] CSP & size gate passed (extension.js ${(sizes.extensionJs / 1024).toFixed(1)} KB, main.js ${(sizes.mainJs / 1024).toFixed(1)} KB, main.css ${(sizes.mainCss / 1024).toFixed(1)} KB).`
   );
 
   if (shouldPackage) {

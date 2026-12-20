@@ -15,6 +15,18 @@ export const MERMAID_THEME_CHOICES: MermaidThemeChoice[] = [
 ];
 export const MERMAID_FIT_MODES: MermaidFitMode[] = ['fit', 'actual', 'stretch'];
 export const DEFAULT_TINT_COLOR = '#0faebd';
+export const DEFAULT_PLANTUML_MAX_SVG_SIZE = 8192;
+
+export function normalizePlantUmlMaxSvgSize(value: unknown): number {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(numeric) || numeric < 0) return DEFAULT_PLANTUML_MAX_SVG_SIZE;
+  return Math.floor(numeric);
+}
 
 export function normalizeTintColor(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -93,6 +105,12 @@ function readTintColor(): string {
   return normalizeTintColor(readStorage('spectre_tint_color', ''));
 }
 
+function readPlantUmlMaxSvgSize(): number {
+  return normalizePlantUmlMaxSvgSize(
+    readStorage('spectre_plantuml_max_svg_size', String(DEFAULT_PLANTUML_MAX_SVG_SIZE))
+  );
+}
+
 class SettingsService {
   readonly spellcheck$ = new BehaviorSubject<boolean>(readBool('spectre_spellcheck', true));
   readonly hybridMarkdown$ = new BehaviorSubject<boolean>(readBool('spectre_hybrid_markdown', false));
@@ -102,6 +120,7 @@ class SettingsService {
   readonly mermaidLightTheme$ = new BehaviorSubject<MermaidThemeChoice>(readMermaidTheme('spectre_mermaid_light_theme'));
   readonly mermaidDarkTheme$ = new BehaviorSubject<MermaidThemeChoice>(readMermaidTheme('spectre_mermaid_dark_theme'));
   readonly mermaidFit$ = new BehaviorSubject<MermaidFitMode>(readMermaidFit());
+  readonly plantumlMaxSvgSize$ = new BehaviorSubject<number>(readPlantUmlMaxSvgSize());
   readonly tintColor$ = new BehaviorSubject<string>(readTintColor());
 
   constructor() {
@@ -202,6 +221,12 @@ class SettingsService {
   setMermaidFit(fit: MermaidFitMode): void {
     this.mermaidFit$.next(fit);
     writeStorage('spectre_mermaid_fit', fit);
+  }
+
+  setPlantUmlMaxSvgSize(size: number): void {
+    const normalized = normalizePlantUmlMaxSvgSize(size);
+    this.plantumlMaxSvgSize$.next(normalized);
+    writeStorage('spectre_plantuml_max_svg_size', String(normalized));
   }
 
   setTintColor(color: string): void {

@@ -60,10 +60,14 @@ export class DiagramViewer extends LitElement {
     const onStyleChange = () => {
       if (this.type === 'mermaid') this.renderDiagram();
     };
+    const onPumlGuardChange = () => {
+      if (this.type === 'plantuml') this.renderDiagram();
+    };
     this._settingsSubs.push(
       settingsService.mermaidLightTheme$.pipe(skip(1)).subscribe(onStyleChange),
       settingsService.mermaidDarkTheme$.pipe(skip(1)).subscribe(onStyleChange),
-      settingsService.mermaidFit$.pipe(skip(1)).subscribe(onStyleChange)
+      settingsService.mermaidFit$.pipe(skip(1)).subscribe(onStyleChange),
+      settingsService.plantumlMaxSvgSize$.pipe(skip(1)).subscribe(onPumlGuardChange)
     );
   }
 
@@ -161,7 +165,7 @@ export class DiagramViewer extends LitElement {
       this.errorMessage = '';
       this.loading = false;
       const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
-      if (canvas) canvas.innerHTML = '';
+      if (canvas) canvas.replaceChildren();
       return;
     }
     this.infoMessage = '';
@@ -179,15 +183,19 @@ export class DiagramViewer extends LitElement {
 
     const resolvedCode = await this.resolvePumlCode();
     if (token !== this._renderToken) return;
-    const escapedCode = String(resolvedCode)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
 
     const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
     if (canvas) {
       // Wrap diagram code inside a dedicated paper background element
-      canvas.innerHTML = `<div class="diagram-viewer-paper"><pre><code class="language-${this.type}">${escapedCode}</code></pre></div>`;
+      const paperNode = document.createElement('div');
+      paperNode.className = 'diagram-viewer-paper';
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.className = `language-${this.type}`;
+      code.textContent = String(resolvedCode);
+      pre.appendChild(code);
+      paperNode.appendChild(pre);
+      canvas.replaceChildren(paperNode);
       canvas.style.transform = '';
       canvas.style.width = '';
       canvas.style.height = '';
