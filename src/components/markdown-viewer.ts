@@ -122,14 +122,21 @@ export class MarkdownViewer extends LitElement {
     }
   }
 
+  private updateTableScrollState(scroll: HTMLElement): void {
+    const frame = scroll.closest<HTMLElement>('.md-table-frame');
+    if (!frame) return;
+    const maxScroll = scroll.scrollWidth - scroll.clientWidth;
+    const overflowing = maxScroll > 1;
+    frame.classList.toggle('md-table-overflowing', overflowing);
+    frame.classList.toggle('md-table-scrolled-start', !overflowing || scroll.scrollLeft <= 2);
+    frame.classList.toggle('md-table-scrolled-end', !overflowing || scroll.scrollLeft >= maxScroll - 2);
+  }
+
   private refreshTableOverflow(): void {
     const preview = this._previewEl;
     if (!preview) return;
-    preview.querySelectorAll<HTMLElement>('.md-table-frame').forEach((frame) => {
-      const scroll = frame.querySelector<HTMLElement>('.md-table-scroll');
-      if (!scroll) return;
-      const overflowing = scroll.scrollWidth > scroll.clientWidth + 1;
-      frame.classList.toggle('md-table-overflowing', overflowing);
+    preview.querySelectorAll<HTMLElement>('.md-table-frame .md-table-scroll').forEach((scroll) => {
+      this.updateTableScrollState(scroll);
     });
   }
 
@@ -143,6 +150,7 @@ export class MarkdownViewer extends LitElement {
       (event) => {
         const target = event.target as HTMLElement | null;
         if (!target || !target.classList?.contains('md-table-scroll')) return;
+        this.updateTableScrollState(target);
         target.classList.add('is-scrolling');
         const previous = this._tableScrollTimers.get(target);
         if (previous) clearTimeout(previous);

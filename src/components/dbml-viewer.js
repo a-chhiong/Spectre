@@ -417,8 +417,14 @@ export class DbmlViewer extends LitElement {
         if (targetEl) {
           const containerRect = mainContainer.getBoundingClientRect();
           const targetRect = targetEl.getBoundingClientRect();
-          const offset = targetRect.top - containerRect.top + mainContainer.scrollTop;
-          mainContainer.scrollTo({ top: offset, behavior: 'auto' });
+          // On phones the floating outline button sits above the scrolling
+          // content; keep the selected card title clear of it.
+          const topInset =
+            typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
+              ? 62
+              : 0;
+          const offset = targetRect.top - containerRect.top + mainContainer.scrollTop - topInset;
+          mainContainer.scrollTo({ top: Math.max(0, offset), behavior: 'auto' });
           scrolled = true;
         }
         this._scrollToElementId = null; // Clear the flag

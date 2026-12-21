@@ -818,6 +818,53 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   outline-offset: 2px;
 }
 
+/* Right-edge fade + touch swipe hint for horizontally overflowing tables.
+   Without hover, the collapsed scrollbar gave no indication more columns exist. */
+.markdown-preview .md-table-frame::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  z-index: 2;
+  border-radius: 0 6px 6px 0;
+  background: linear-gradient(to left, var(--viewer-canvas) 12%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.markdown-preview .md-table-frame.md-table-overflowing:not(.md-table-scrolled-end)::after {
+  opacity: 1;
+}
+
+.markdown-preview .md-table-frame::before {
+  content: 'Swipe →';
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 2px 7px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 999px;
+  background: var(--viewer-surface-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .markdown-preview .md-table-frame.md-table-overflowing:not(.md-table-scrolled-end)::before {
+    opacity: 1;
+  }
+}
+
 .markdown-preview .md-table-scroll > table {
   display: table;
   width: max-content;
@@ -952,12 +999,27 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 .inline-diagram-viewport {
   max-width: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Allow single-finger vertical page scroll while leaving two-finger pinch
+     gestures to the diagram zoom handler instead of browser page zoom. */
+  touch-action: pan-y;
 }
 
 .inline-diagram-stage {
   display: flex;
   justify-content: flex-start;
   align-items: flex-start;
+}
+
+.inline-diagram-stage > svg {
+  flex: 0 0 auto;
+}
+
+/* When zoomed wider than the card, left-align so the entire enlarged SVG is
+   reachable by scrolling instead of being centered into unreachable overflow. */
+.inline-diagram-interactive.is-zoomed .inline-diagram-stage {
+  justify-content: flex-start;
 }
 
 .markdown-preview .mermaid[data-fit="actual"] .inline-diagram-stage,
@@ -991,13 +1053,26 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   max-width: none;
 }
 
-.inline-diagram-interactive.is-zoomed .inline-diagram-viewport {
+.inline-diagram-interactive.is-zoomed .inline-diagram-viewport,
+.inline-diagram-viewport.is-zoomed {
   cursor: grab;
+  touch-action: none;
 }
 
-.inline-diagram-interactive.is-dragging .inline-diagram-viewport {
+.inline-diagram-interactive.is-dragging .inline-diagram-viewport,
+.inline-diagram-viewport.is-dragging {
   cursor: grabbing;
   user-select: none;
+  touch-action: none;
+}
+
+.inline-diagram-interactive.is-pinching .inline-diagram-viewport,
+.inline-diagram-viewport.is-pinching {
+  touch-action: none;
+}
+
+.inline-diagram-viewport {
+  -webkit-tap-highlight-color: transparent;
 }
 
 .inline-diagram-toolbar {
@@ -1023,10 +1098,43 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   opacity: 1;
 }
 
-@media (hover: none) {
-  .inline-diagram-toolbar {
-    opacity: 0.94;
-  }
+.inline-toolbar-btn-label {
+  display: none;
+}
+
+.inline-close-btn {
+  display: none !important;
+}
+
+.inline-diagram-lightbox-trigger {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.inline-diagram-lightbox-trigger:focus-visible {
+  top: 6px;
+  right: 6px;
+  z-index: 21;
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  overflow: visible;
+  clip: auto;
+  border: 1px solid var(--accent-color);
+  border-radius: 8px;
+  background: var(--viewer-surface-raised);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .inline-diagram-toolbar button {
@@ -1046,6 +1154,8 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   position: relative;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .inline-diagram-toolbar button:hover,
@@ -1112,6 +1222,171 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   6% { opacity: 1; }
   85% { opacity: 1; }
   100% { opacity: 0; visibility: hidden; }
+}
+
+/* --------------------------------------------------------------------------
+   Diagram "lighthouse" — tap a diagram (touch devices) to open a full-screen
+   preview with every control inside it. No persistent overlay on the diagram.
+   -------------------------------------------------------------------------- */
+.diagram-lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--viewer-canvas-muted, #f8f9fb);
+  color: var(--text-primary, #1c2026);
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.diagram-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.diagram-lightbox::backdrop {
+  background: rgba(8, 12, 20, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.diagram-lightbox .inline-diagram-viewport {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 12px calc(160px + env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.diagram-lightbox .inline-diagram-viewport.is-zoomed {
+  touch-action: none;
+}
+
+.diagram-lightbox .inline-diagram-stage {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.diagram-lightbox .inline-diagram-stage > svg {
+  flex: 0 0 auto;
+  display: block;
+  margin: auto;
+  max-width: none;
+  height: auto;
+}
+
+.diagram-lightbox .inline-diagram-toolbar {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 244px;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--viewer-border);
+  background: color-mix(in srgb, var(--viewer-surface-raised) 94%, transparent);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.diagram-lightbox .inline-toolbar-sep {
+  display: none;
+}
+
+.diagram-lightbox .inline-diagram-toolbar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diagram-lightbox .inline-diagram-toolbar button:hover,
+.diagram-lightbox .inline-diagram-toolbar button:active {
+  background: var(--viewer-surface-strong);
+}
+
+.diagram-lightbox .inline-diagram-toolbar button svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.diagram-lightbox .inline-diagram-toolbar .inline-zoom-label,
+.diagram-lightbox .inline-diagram-toolbar .inline-actual-btn {
+  width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.diagram-lightbox .inline-toolbar-btn-label {
+  display: block;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.diagram-lightbox .inline-diagram-toolbar .inline-close-btn {
+  display: flex !important;
+}
+
+.diagram-lightbox .inline-diagram-toolbar button[data-tooltip]:hover::after,
+.diagram-lightbox .inline-diagram-toolbar button[data-tooltip]:focus-visible::after {
+  display: none;
+}
+
+/* On touch devices the hover toolbar is removed from the card entirely;
+   all controls live inside the tap-to-open lighthouse dialog instead. */
+@media (hover: none), (pointer: coarse) {
+  .inline-diagram-interactive > .inline-diagram-toolbar {
+    display: none;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1267,7 +1542,122 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   color: var(--text-primary);
 }
 
+@media (max-width: 720px) {
+  .markdown-viewer-host {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 12px;
+  }
+
+  .markdown-preview {
+    padding: 0.85em 16px calc(1.75rem + env(safe-area-inset-bottom, 0px));
+    font-size: calc(15px * var(--preview-font-scale, 1));
+    line-height: 1.65;
+    overflow-wrap: break-word;
+  }
+
+  .markdown-preview h1 {
+    font-size: 1.75em;
+  }
+
+  .markdown-preview h2 {
+    font-size: 1.35em;
+  }
+
+  .markdown-preview h1,
+  .markdown-preview h2,
+  .markdown-preview h3,
+  .markdown-preview h4 {
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-preview h1 code,
+  .markdown-preview h2 code,
+  .markdown-preview h3 code,
+  .markdown-preview h4 code,
+  .markdown-preview h5 code,
+  .markdown-preview h6 code {
+    font-size: 0.85em;
+  }
+
+  .markdown-preview a {
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-preview blockquote {
+    padding: 0 12px 0 10px;
+  }
+
+  .markdown-preview pre {
+    max-width: 100%;
+    padding: 12px;
+    border-radius: 6px;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .markdown-preview pre.spectre-diff {
+    padding: 12px;
+  }
+
+  .markdown-preview img {
+    height: auto;
+  }
+
+  .markdown-preview .markdown-alert {
+    padding: 0.65em 0.85em;
+  }
+
+  .markdown-preview details summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .markdown-preview table th,
+  .markdown-preview table td {
+    padding: 6px 8px;
+  }
+
+  .markdown-preview .md-table-scroll {
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+  }
+
+  .markdown-preview .md-toc {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .markdown-preview .md-toc-item a {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    margin-left: 0;
+    padding: 6px 8px;
+  }
+
+  .markdown-preview .mermaid,
+  .markdown-preview .plantuml-svg-container {
+    margin: 0.85em 0;
+    padding: 0.5rem;
+    border-radius: 8px;
+  }
+
+  .markdown-preview input.task-list-item-checkbox {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 @media print {
+  .markdown-preview .inline-diagram-toolbar,
+  .diagram-lightbox {
+    display: none !important;
+  }
+
   .markdown-preview .md-table-frame,
   .markdown-preview .md-table-scroll {
     overflow: visible;

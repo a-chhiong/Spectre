@@ -619,7 +619,7 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
       md += `      <span class="dbdocs-table-schema-dot" style="background: ${schemaColor}"></span>\n`;
       md += `      <h3>${sName}.${table.name}</h3>\n`;
       md += `    </div>\n`;
-      md += `    <button class="copy-btn" data-copy-text="${table.name}">Copy name</button>\n`;
+      md += `    <button class="copy-btn" data-copy-text="${table.name}" aria-label="Copy table name ${table.name}">Copy name</button>\n`;
       md += `  </div>\n`;
       // Metadata row
       const metaItems = [];
@@ -718,7 +718,7 @@ export function compileDbmlToMarkdown(database, entrypointName, activeNodePath, 
           noteHtml = rawNoteHtml;
         }
 
-        const rowHtml = `<tr class="dui-table-row hover:bg-grey-lighten-20"><td><div>${nameHtml}</div></td><td><div>${typeHtml}</div></td><td><div>${settingsStr}</div></td><td><div>${finalRefHtml}</div></td><td><div>${defaultHtml}</div></td><td><div>${noteHtml}</div></td></tr>`;
+        const rowHtml = `<tr class="dui-table-row hover:bg-grey-lighten-20"><td data-label="Name"><div>${nameHtml}</div></td><td data-label="Type"><div>${typeHtml}</div></td><td data-label="Settings"><div>${settingsStr}</div></td><td data-label="References"><div>${finalRefHtml}</div></td><td data-label="Default"><div>${defaultHtml}</div></td><td data-label="Note"><div>${noteHtml}</div></td></tr>`;
         md += rowHtml.replace(/\n/g, ' ') + '\n';
       }
       md += `</tbody>\n`;

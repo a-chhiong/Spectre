@@ -39,12 +39,14 @@ export class DiagramViewer extends LitElement {
     this.translateX = 0;
     this.translateY = 0;
 
-    // Pan state
+    // Pan / pinch state
     this.isDragging = false;
     this.startX = 0;
     this.startY = 0;
     this.panX = 0;
     this.panY = 0;
+    this._pointers = new Map();
+    this._pinch = null;
     
     // d3-zoom behavior
     this.zoomBehavior = null;
@@ -402,10 +404,42 @@ export class DiagramViewer extends LitElement {
     this.applyTransform(true);
   }
 
-  // Pointer interaction events (Pan)
+  // Pointer interaction events (Pan + two-finger pinch zoom)
   onPointerDown(e) {
-    if (e.button !== 0) return; // Only drag with left mouse button
     if (e.target.closest('.diagram-viewer-controls')) return;
+    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+
+    if (e.pointerType === 'touch') {
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._pointers.size === 2 && viewport) {
+        const [a, b] = Array.from(this._pointers.values()).slice(0, 2);
+        const rect = viewport.getBoundingClientRect();
+        const midX = (a.x + b.x) / 2 - rect.left;
+        const midY = (a.y + b.y) / 2 - rect.top;
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        this._pinch = {
+          distance: Math.max(distance, 1),
+          scale: this.scale,
+          worldX: (midX - this.translateX) / this.scale,
+          worldY: (midY - this.translateY) / this.scale
+        };
+        this.isDragging = false;
+        for (const pointerId of this._pointers.keys()) {
+          try {
+            viewport.setPointerCapture(pointerId);
+          } catch {
+            // ignore pointer capture failures
+          }
+        }
+        viewport.classList.remove('is-dragging');
+        viewport.classList.add('is-pinching');
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (e.button !== 0) return; // Only drag with left mouse button
+    if (e.pointerType === 'touch' && this._pointers.size > 1) return;
 
     this.isDragging = true;
     this.startX = e.clientX;
@@ -413,14 +447,41 @@ export class DiagramViewer extends LitElement {
     this.panX = this.translateX;
     this.panY = this.translateY;
 
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
     if (viewport) {
-      viewport.setPointerCapture(e.pointerId);
+      try {
+        viewport.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore pointer capture failures
+      }
       viewport.classList.add('is-dragging');
     }
   }
 
   onPointerMove(e) {
+    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+
+    if (e.pointerType === 'touch' && this._pointers.has(e.pointerId)) {
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._pinch && this._pointers.size >= 2 && viewport) {
+        const [a, b] = Array.from(this._pointers.values()).slice(0, 2);
+        const rect = viewport.getBoundingClientRect();
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const nextScale = Math.max(
+          0.1,
+          Math.min(10, this._pinch.scale * (distance / this._pinch.distance))
+        );
+        const midX = (a.x + b.x) / 2 - rect.left;
+        const midY = (a.y + b.y) / 2 - rect.top;
+        this.scale = nextScale;
+        this.translateX = midX - this._pinch.worldX * nextScale;
+        this.translateY = midY - this._pinch.worldY * nextScale;
+        this.applyTransform(false);
+        this.requestUpdate();
+        e.preventDefault();
+        return;
+      }
+    }
+
     if (!this.isDragging) return;
 
     const dx = e.clientX - this.startX;
@@ -432,13 +493,25 @@ export class DiagramViewer extends LitElement {
   }
 
   onPointerUp(e) {
-    if (!this.isDragging) return;
-    this.isDragging = false;
-
     const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
-    if (viewport) {
-      viewport.releasePointerCapture(e.pointerId);
-      viewport.classList.remove('is-dragging');
+    if (e.pointerType === 'touch') {
+      this._pointers.delete(e.pointerId);
+    }
+    if (this._pinch && this._pointers.size < 2) {
+      this._pinch = null;
+      viewport?.classList.remove('is-pinching');
+    }
+    if (this._pointers.size === 0) {
+      viewport?.classList.remove('is-pinching');
+    }
+    if (this.isDragging) {
+      this.isDragging = false;
+      viewport?.classList.remove('is-dragging');
+    }
+    try {
+      viewport?.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failures
     }
   }
 
@@ -534,25 +607,25 @@ export class DiagramViewer extends LitElement {
         ` : ''}
 
         ${!this.loading && !this.errorMessage && !this.infoMessage && !this.hideFloatingControls ? html`
-          <div class="diagram-viewer-controls">
-            <button @click=${this.zoomOut} title="Zoom Out">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <div class="diagram-viewer-controls" role="group" aria-label="Diagram zoom controls">
+            <button type="button" @click=${this.zoomOut} title="Zoom Out" aria-label="Zoom out">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
             </button>
-            <span class="zoom-level">${zoomPct}%</span>
-            <button @click=${this.zoomIn} title="Zoom In">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <span class="zoom-level" aria-live="polite">${zoomPct}%</span>
+            <button type="button" @click=${this.zoomIn} title="Zoom In" aria-label="Zoom in">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
             </button>
-            <span class="divider"></span>
-            <button @click=${this.resetZoom} title="Actual Size (1:1)">
-              <span class="diagram-viewer-actual-size-label">1:1</span>
+            <span class="divider" aria-hidden="true"></span>
+            <button type="button" @click=${this.resetZoom} title="Actual Size (1:1)" aria-label="Actual size (1:1)">
+              <span class="diagram-viewer-actual-size-label" aria-hidden="true">1:1</span>
             </button>
-            <button @click=${this.fitToScreen} title="Fit to Screen">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" @click=${this.fitToScreen} title="Fit to Screen" aria-label="Fit to screen">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <polyline points="15 3 21 3 21 9"></polyline>
                 <polyline points="9 21 3 21 3 15"></polyline>
                 <line x1="21" y1="3" x2="14" y2="10"></line>

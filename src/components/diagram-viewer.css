@@ -28,10 +28,15 @@ diagram-viewer.diagram-preview .diagram-viewer-container {
   cursor: grab;
   user-select: none;
   touch-action: none;
+  overscroll-behavior: contain;
 }
 
 .diagram-viewer-viewport:active {
   cursor: grabbing;
+}
+
+.diagram-viewer-viewport.is-pinching {
+  cursor: zoom-in;
 }
 
 .diagram-viewer-canvas {
@@ -119,13 +124,15 @@ diagram-viewer .plantuml-svg-container,
   background: transparent;
   border: none;
   color: var(--text-primary);
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--border-radius-sm, 4px);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background var(--transition-normal);
 }
 
@@ -236,4 +243,55 @@ diagram-viewer .plantuml-svg-container,
 .diagram-viewer-actual-size-label {
   font-size: 10px;
   font-weight: bold;
+}
+
+@media (max-width: 720px) {
+  .diagram-viewer-paper {
+    padding: 12px;
+    border-radius: 10px;
+  }
+
+  .diagram-viewer-controls {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    gap: 2px;
+    padding: 4px 6px;
+    border-radius: 12px;
+  }
+
+  .diagram-viewer-controls button {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+  }
+
+  .diagram-viewer-controls button svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .diagram-viewer-controls .zoom-level {
+    min-width: 48px;
+    font-size: 0.82rem;
+  }
+
+  .diagram-viewer-controls .divider {
+    margin: 0 2px;
+  }
+
+  .diagram-viewer-error {
+    padding: 1rem;
+    font-size: 0.8rem;
+  }
+
+  .diagram-viewer-info {
+    width: calc(100% - 24px);
+    padding: 1rem;
+  }
+}
+
+@media print {
+  .diagram-viewer-controls {
+    display: none !important;
+  }
 }

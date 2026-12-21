@@ -485,11 +485,26 @@ function teardownInlineDiagramControls(host) {
   if (previousState?.abortController) {
     previousState.abortController.abort();
   }
+  try {
+    previousState?.closeLightbox?.();
+  } catch {
+    // ignore lightbox cleanup failures during teardown
+  }
   inlineDiagramStates.delete(host);
   for (const child of Array.from(host.children)) {
-    if (child.classList.contains('inline-diagram-toolbar')) child.remove();
+    if (
+      child.classList.contains('inline-diagram-toolbar') ||
+      child.classList.contains('inline-diagram-lightbox-trigger')
+    ) {
+      child.remove();
+    }
   }
-  host.classList.remove('inline-diagram-interactive', 'is-zoomed', 'is-dragging');
+  host.classList.remove(
+    'inline-diagram-interactive',
+    'is-zoomed',
+    'is-dragging',
+    'is-pinching'
+  );
   host.removeAttribute('data-zoom-enabled');
 }
 
@@ -533,7 +548,8 @@ function createToolbarButton({
   ariaLabel,
   text,
   icon,
-  className
+  className,
+  touchLabel
 }) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -543,6 +559,15 @@ function createToolbarButton({
   button.setAttribute('aria-label', ariaLabel);
   if (text) button.textContent = text;
   if (icon) button.appendChild(icon);
+  if (touchLabel) {
+    // Touch devices have no hover tooltips, so the expanded controls panel
+    // shows compact visible labels under each action instead.
+    const label = document.createElement('span');
+    label.className = 'inline-toolbar-btn-label';
+    label.textContent = touchLabel;
+    label.setAttribute('aria-hidden', 'true');
+    button.appendChild(label);
+  }
   return button;
 }
 
@@ -595,6 +620,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       action: 'zoom-out',
       tooltip: 'Zoom out',
       ariaLabel: 'Zoom out',
+      touchLabel: 'Zoom out',
       icon: createIconSvg([
         ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
         ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
@@ -608,7 +634,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       className: 'inline-zoom-label',
       tooltip: 'Reset zoom (100%)',
       ariaLabel: 'Reset zoom to 100%',
-      text: '100%'
+      text: '100%',
+      touchLabel: 'Reset'
     })
   );
   toolbar.appendChild(
@@ -616,6 +643,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       action: 'zoom-in',
       tooltip: 'Zoom in',
       ariaLabel: 'Zoom in',
+      touchLabel: 'Zoom in',
       icon: createIconSvg([
         ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
         ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
@@ -630,6 +658,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       action: 'fit',
       tooltip: 'Fit to width',
       ariaLabel: 'Fit to width',
+      touchLabel: 'Fit width',
       icon: createIconSvg([
         ['polyline', { points: '15 3 21 3 21 9' }],
         ['polyline', { points: '9 21 3 21 3 15' }],
@@ -644,7 +673,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       className: 'inline-actual-btn',
       tooltip: 'Actual size (1:1)',
       ariaLabel: 'Actual size',
-      text: '1:1'
+      text: '1:1',
+      touchLabel: 'Actual'
     })
   );
   addSeparator();
@@ -653,6 +683,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       action: 'copy',
       tooltip: 'Copy diagram source',
       ariaLabel: 'Copy diagram source',
+      touchLabel: 'Copy',
       icon: createIconSvg([
         ['rect', { x: '9', y: '2', width: '11', height: '11', rx: '2', ry: '2' }],
         ['path', { d: 'M5 7V5a2 2 0 0 1 2-2h2' }],
@@ -665,6 +696,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       action: 'export',
       tooltip: 'Export SVG',
       ariaLabel: 'Export SVG',
+      touchLabel: 'Export',
       icon: createIconSvg([
         ['path', { d: 'M12 3v12' }],
         ['polyline', { points: '7 10 12 15 17 10' }],
@@ -672,6 +704,20 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       ])
     })
   );
+  toolbar.appendChild(
+    createToolbarButton({
+      action: 'close',
+      className: 'inline-close-btn',
+      tooltip: 'Close diagram preview',
+      ariaLabel: 'Close diagram preview',
+      touchLabel: 'Close',
+      icon: createIconSvg([
+        ['line', { x1: '6', y1: '6', x2: '18', y2: '18' }],
+        ['line', { x1: '18', y1: '6', x2: '6', y2: '18' }]
+      ])
+    })
+  );
+
   host.appendChild(toolbar);
   const zoomLabel = toolbar.querySelector('.inline-zoom-label');
   const fitButton = toolbar.querySelector('button[data-action="fit"]');
@@ -696,8 +742,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     state.zoom = 1;
     resetSvgZoomStyles();
     if (zoomLabel) zoomLabel.textContent = '100%';
-    viewport.classList.remove('is-zoomed');
-    host.classList.remove('is-zoomed', 'is-dragging');
+    viewport.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
+    host.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
     updateFitButtons(normalized);
   };
   state.applyFitMode = applyFitMode;
@@ -725,6 +771,142 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
 
   applyFitMode(state.fitMode);
 
+  const getNaturalSvgSize = () => {
+    const viewBox = svg.getAttribute('viewBox');
+    if (viewBox) {
+      const parts = viewBox.split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+        return { width: parts[2], height: parts[3] };
+      }
+    }
+    const attrW = Number.parseFloat(svg.getAttribute('width') || '');
+    const attrH = Number.parseFloat(svg.getAttribute('height') || '');
+    if (attrW > 0 && attrH > 0) return { width: attrW, height: attrH };
+    const rect = svg.getBoundingClientRect();
+    return { width: rect.width || 800, height: rect.height || 600 };
+  };
+
+  let lightboxDialog = null;
+  let lightboxPrevious = null;
+  let lightboxObserver = null;
+
+  const fitLightbox = () => {
+    if (!lightboxDialog) return;
+    const natural = getNaturalSvgSize();
+    const rect = viewport.getBoundingClientRect();
+    const availW = Math.max(120, rect.width - 24);
+    const availH = Math.max(120, rect.height - 170);
+    const fit = Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, Math.min(availW / natural.width, availH / natural.height, 2.5))
+    );
+    resetSvgZoomStyles();
+    state.baseWidth = natural.width;
+    applyZoom(fit);
+  };
+
+  const closeLightbox = () => {
+    if (!lightboxDialog) return;
+    const dialog = lightboxDialog;
+    lightboxDialog = null;
+    lightboxObserver?.disconnect();
+    lightboxObserver = null;
+    // Put the live viewport + toolbar back inside the diagram card before
+    // closing so event listeners, inline fit mode and zoom state survive.
+    host.appendChild(viewport);
+    host.appendChild(toolbar);
+    if (dialog.open) {
+      try {
+        dialog.close();
+      } catch {
+        // ignore close failures
+      }
+    }
+    dialog.remove();
+    const previous = lightboxPrevious;
+    lightboxPrevious = null;
+    if (previous) {
+      host.style.minHeight = previous.minHeight;
+      applyFitMode(previous.fitMode);
+      if (Math.abs(previous.zoom - 1) > 0.001) applyZoom(previous.zoom);
+    }
+  };
+
+  const openLightbox = () => {
+    if (lightboxDialog || !host.isConnected) return;
+    lightboxPrevious = {
+      fitMode: state.fitMode,
+      zoom: state.zoom,
+      minHeight: host.style.minHeight
+    };
+    // Keep the card's footprint while its contents live in the dialog so the
+    // document behind the lightbox does not jump.
+    host.style.minHeight = `${host.offsetHeight}px`;
+    panning = false;
+    panPointerId = null;
+    pinchState = null;
+    activePointers.clear();
+    tapCandidate = null;
+    host.classList.remove('is-dragging', 'is-pinching');
+    viewport.classList.remove('is-dragging', 'is-pinching');
+
+    const dialog = document.createElement('dialog');
+    dialog.className = 'diagram-lightbox';
+    dialog.setAttribute('aria-label', `${kind} diagram preview`);
+    dialog.appendChild(viewport);
+    dialog.appendChild(toolbar);
+    document.body.appendChild(dialog);
+    lightboxDialog = dialog;
+
+    dialog.addEventListener(
+      'cancel',
+      (e) => {
+        e.preventDefault();
+        closeLightbox();
+      },
+      { signal: abortController.signal }
+    );
+    dialog.addEventListener(
+      'click',
+      (e) => {
+        if (e.target === dialog) closeLightbox();
+      },
+      { signal: abortController.signal }
+    );
+
+    dialog.showModal();
+    fitLightbox();
+
+    // If the diagram card is removed (file switch / preview re-render) while
+    // the lightbox is open, tear the dialog down instead of leaving it orphaned.
+    lightboxObserver = new MutationObserver(() => {
+      if (!host.isConnected) closeLightbox();
+    });
+    lightboxObserver.observe(document.body, { childList: true, subtree: true });
+  };
+
+  state.closeLightbox = closeLightbox;
+
+  // Touch devices hide the hover toolbar on the card, so provide a focusable
+  // (visually hidden until keyboard-focused) trigger for screen readers/keyboards.
+  const touchUi = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+  if (touchUi) {
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'inline-diagram-lightbox-trigger';
+    trigger.textContent = `Open ${kind} diagram preview`;
+    trigger.addEventListener(
+      'click',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openLightbox();
+      },
+      { signal: abortController.signal }
+    );
+    host.appendChild(trigger);
+  }
+
   toolbar.addEventListener(
     'click',
     async (e) => {
@@ -736,9 +918,16 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       if (action === 'zoom-in') applyZoom(state.zoom * ZOOM_STEP);
       else if (action === 'zoom-out') applyZoom(state.zoom / ZOOM_STEP);
       else if (action === 'reset') applyZoom(1);
-      else if (action === 'fit') applyFitMode('fit');
-      else if (action === 'actual') applyFitMode('actual');
-      else if (action === 'copy') {
+      else if (action === 'fit') {
+        if (lightboxDialog) fitLightbox();
+        else applyFitMode('fit');
+      } else if (action === 'actual') {
+        if (lightboxDialog) applyZoom(1);
+        else applyFitMode('actual');
+      } else if (action === 'close') {
+        closeLightbox();
+      } else if (action === 'copy') {
+        closeLightbox();
         try {
           await navigator.clipboard.writeText(source);
           showToast('Copied diagram source', 'success');
@@ -758,6 +947,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
           }
         }
       } else if (action === 'export') {
+        closeLightbox();
         try {
           const clone = svg.cloneNode(true);
           clone.removeAttribute('style');
@@ -812,8 +1002,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   host.addEventListener(
     'dblclick',
     (e) => {
-      if (e.target.closest('.inline-diagram-toolbar')) return;
-      applyFitMode('fit');
+      if (e.target.closest('.inline-diagram-toolbar, .inline-diagram-lightbox-trigger')) return;
+      if (!lightboxDialog) applyFitMode('fit');
     },
     { signal: abortController.signal }
   );
@@ -822,14 +1012,51 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   let panPointerId = null;
   let panX = 0;
   let panY = 0;
+  const activePointers = new Map();
+  let pinchState = null;
+  let tapCandidate = null;
 
   const listenerOptions = { signal: abortController.signal };
 
   viewport.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.button !== 0 || state.zoom <= 1.001) return;
       if (e.target.closest('.inline-diagram-toolbar')) return;
+
+      if (e.pointerType === 'touch') {
+        if (tapCandidate) {
+          // A second finger down means pinch, not a tap.
+          tapCandidate = null;
+        } else if (!e.target.closest('a')) {
+          tapCandidate = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) {
+          const [a, b] = Array.from(activePointers.values()).slice(0, 2);
+          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          pinchState = {
+            distance: Math.max(distance, 1),
+            zoom: state.zoom
+          };
+          panning = false;
+          panPointerId = null;
+          host.classList.remove('is-dragging');
+          viewport.classList.remove('is-dragging');
+          host.classList.add('is-pinching');
+          viewport.classList.add('is-pinching');
+          for (const pointerId of activePointers.keys()) {
+            try {
+              viewport.setPointerCapture(pointerId);
+            } catch {
+              // ignore pointer capture failures
+            }
+          }
+          e.preventDefault();
+          return;
+        }
+      }
+
+      if (e.button !== 0 || state.zoom <= 1.001) return;
       panning = true;
       panPointerId = e.pointerId;
       panX = e.clientX;
@@ -840,6 +1067,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
         // ignore pointer capture failures
       }
       host.classList.add('is-dragging');
+      viewport.classList.add('is-dragging');
       e.preventDefault();
     },
     listenerOptions
@@ -848,6 +1076,30 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   viewport.addEventListener(
     'pointermove',
     (e) => {
+      if (tapCandidate && e.pointerId === tapCandidate.id) {
+        if (Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10) {
+          tapCandidate = null;
+        }
+      }
+      if (e.pointerType === 'touch' && activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinchState && activePointers.size >= 2) {
+          const [a, b] = Array.from(activePointers.values()).slice(0, 2);
+          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          const viewportRect = viewport.getBoundingClientRect();
+          const localX = (a.x + b.x) / 2 - viewportRect.left;
+          const localY = (a.y + b.y) / 2 - viewportRect.top;
+          const previousZoom = state.zoom;
+          const scrollLeftBefore = viewport.scrollLeft;
+          const scrollTopBefore = viewport.scrollTop;
+          applyZoom(pinchState.zoom * (distance / pinchState.distance));
+          const ratio = state.zoom / Math.max(previousZoom, 0.001);
+          viewport.scrollLeft = (scrollLeftBefore + localX) * ratio - localX;
+          viewport.scrollTop = (scrollTopBefore + localY) * ratio - localY;
+          e.preventDefault();
+          return;
+        }
+      }
       if (!panning || e.pointerId !== panPointerId) return;
       viewport.scrollLeft -= e.clientX - panX;
       viewport.scrollTop -= e.clientY - panY;
@@ -857,19 +1109,56 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     listenerOptions
   );
 
-  const endPan = (e) => {
-    if (!panning || e.pointerId !== panPointerId) return;
-    panning = false;
-    panPointerId = null;
-    host.classList.remove('is-dragging');
+  const endPointer = (e, cancelled = false) => {
+    const tap =
+      !cancelled &&
+      e.pointerType === 'touch' &&
+      tapCandidate &&
+      tapCandidate.id === e.pointerId &&
+      !pinchState &&
+      Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) <= 10;
+    if (e.pointerType === 'touch') {
+      activePointers.delete(e.pointerId);
+    }
+    if (tapCandidate && tapCandidate.id === e.pointerId) {
+      tapCandidate = null;
+    }
+    if (pinchState && activePointers.size < 2) {
+      pinchState = null;
+      host.classList.remove('is-pinching');
+      viewport.classList.remove('is-pinching');
+      if (!cancelled && activePointers.size === 1 && state.zoom > 1.001) {
+        const [remainingId, point] = activePointers.entries().next().value;
+        panning = true;
+        panPointerId = remainingId;
+        panX = point.x;
+        panY = point.y;
+        host.classList.add('is-dragging');
+        viewport.classList.add('is-dragging');
+      }
+    }
+    if (activePointers.size === 0) {
+      host.classList.remove('is-pinching');
+      viewport.classList.remove('is-pinching');
+    }
+    if (panning && e.pointerId === panPointerId) {
+      panning = false;
+      panPointerId = null;
+      host.classList.remove('is-dragging');
+      viewport.classList.remove('is-dragging');
+    }
     try {
       viewport.releasePointerCapture(e.pointerId);
     } catch {
       // ignore
     }
+    // A tap (not a scroll/pinch/drag) opens the full-screen "lighthouse"
+    // preview containing every diagram control. Defer to the next task so the
+    // tap's synthesized click cannot land on a control in the new dialog.
+    if (tap) setTimeout(openLightbox, 0);
   };
-  viewport.addEventListener('pointerup', endPan, listenerOptions);
-  viewport.addEventListener('pointercancel', endPan, listenerOptions);
+  viewport.addEventListener('pointerup', (e) => endPointer(e, false), listenerOptions);
+  viewport.addEventListener('pointercancel', (e) => endPointer(e, true), listenerOptions);
 }
 
 /**

@@ -17,9 +17,19 @@ export class DbmlMenu extends LitElement {
       position: absolute;
       top: 0;
       left: 0;
+      right: 0;
       bottom: 0;
       z-index: 20;
       pointer-events: none; /* Let clicks pass through where there's no UI */
+    }
+
+    .dbml-menu-scrim {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 14;
+      background: rgba(10, 12, 16, 0.38);
+      pointer-events: auto;
     }
 
     * {
@@ -50,7 +60,8 @@ export class DbmlMenu extends LitElement {
       z-index: 20;
     }
 
-    .dbml-menu-btn:hover {
+    .dbml-menu-btn:hover,
+    .dbml-menu-btn:focus-visible {
       opacity: 1;
       background: var(--bg-tertiary, rgba(0,0,0,0.05));
     }
@@ -282,6 +293,99 @@ export class DbmlMenu extends LitElement {
     .dbml-tree-arrow.open {
       transform: rotate(90deg);
     }
+
+    @media (max-width: 720px) {
+      .dbml-menu-btn {
+        top: 10px;
+        left: 10px;
+        width: 44px;
+        height: 44px;
+        opacity: 1;
+        border-radius: 12px;
+        background: var(--viewer-surface-raised, #fff);
+        border-color: var(--viewer-border, rgba(15, 23, 42, 0.12));
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .dbml-menu-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .dbml-menu-btn:active {
+        background: var(--viewer-surface-strong, var(--bg-tertiary));
+      }
+
+      .dbml-menu-scrim.open {
+        display: block;
+      }
+
+      .dbml-menu-panel {
+        top: 8px;
+        left: 8px;
+        bottom: 8px;
+        width: min(300px, calc(100% - 24px));
+        border-radius: 14px;
+      }
+
+      .panel-header {
+        padding: 10px 12px;
+        gap: 8px;
+      }
+
+      .panel-close {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        margin-left: 0;
+        flex-shrink: 0;
+      }
+
+      .panel-search input {
+        height: 40px;
+        padding: 8px 34px 8px 12px;
+        font-size: 16px; /* Prevent iOS Safari auto-zoom on focus */
+      }
+
+      .search-clear {
+        right: 4px;
+        width: 36px;
+        height: 36px;
+        font-size: 1.3rem;
+      }
+
+      .panel-tree {
+        padding: 4px 8px 8px;
+      }
+
+      .dbml-tree-node {
+        min-height: 42px;
+        padding: 8px;
+        font-size: 0.9rem;
+      }
+
+      .dbml-tree-arrow {
+        width: 20px;
+        height: 20px;
+        margin-right: 2px;
+      }
+
+      .node-count {
+        padding: 2px 8px;
+        font-size: 0.72rem;
+      }
+
+      .panel-footer {
+        padding: 10px 12px;
+      }
+
+      .group-btn {
+        min-height: 40px;
+        font-size: 0.82rem;
+      }
+    }
   `;
 
   constructor() {
@@ -293,6 +397,25 @@ export class DbmlMenu extends LitElement {
     this.searchValue = '';
     this.activeNodePath = '';
     this.searchPlaceholder = 'Search tables...';
+    this._keydownHandler = (e) => {
+      if (e.key === 'Escape' && this.isOpen) {
+        this.isOpen = false;
+      }
+    };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener('keydown', this._keydownHandler);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener('keydown', this._keydownHandler);
+  }
+
+  _isPhoneViewport() {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
   }
 
   handleSearch(e) {
@@ -328,6 +451,9 @@ export class DbmlMenu extends LitElement {
 
   scrollToEntity(path) {
     this.activeNodePath = path;
+    // On phones the outline is a modal sheet; close it so the selected table
+    // is visible after the preview scrolls to it.
+    if (this._isPhoneViewport()) this.isOpen = false;
     this.dispatchEvent(new CustomEvent('node-click', {
       detail: { path },
       bubbles: true,
@@ -500,10 +626,18 @@ export class DbmlMenu extends LitElement {
     const sidebarTree = this.buildSidebarTree();
 
     return html`
+      <div
+        class="dbml-menu-scrim ${this.isOpen ? 'open' : ''}"
+        @click=${() => this.isOpen = false}
+      ></div>
+
       <button class="dbml-menu-btn ${this.isOpen ? 'hidden' : ''}"
-              @click=${() => this.isOpen = true}
-              title="Toggle Outline">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              type="button"
+              aria-label="Toggle table outline"
+              aria-expanded=${this.isOpen}
+              title="Toggle table outline"
+              @click=${() => this.isOpen = true}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="4" y1="6" x2="20" y2="6"></line>
           <line x1="8" y1="12" x2="20" y2="12"></line>
           <line x1="8" y1="18" x2="20" y2="18"></line>
@@ -512,7 +646,7 @@ export class DbmlMenu extends LitElement {
         </svg>
       </button>
 
-      <div class="dbml-menu-panel ${this.isOpen ? 'open' : ''}">
+      <div class="dbml-menu-panel ${this.isOpen ? 'open' : ''}" role="dialog" aria-label="Table outline" aria-hidden=${!this.isOpen}>
         <div class="panel-header">
           <button class="panel-close" @click=${() => this.isOpen = false} title="Close Outline">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

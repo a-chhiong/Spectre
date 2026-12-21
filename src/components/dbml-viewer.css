@@ -818,3 +818,236 @@ details[open].dbdocs-note-collapsible .dbdocs-read-more-pill::after {
   font-size: 0.85rem;
   color: var(--text-secondary);
 }
+
+/* --------------------------------------------------------------------------
+   Mobile DBML preview: readable padding, touch targets, and stacked field cards
+   instead of a 700–900px wide table inside a 360px viewport.
+   -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  .dbml-main-content {
+    padding: 60px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dbml-preview.markdown-preview {
+    padding: 0 2px 1rem;
+    font-size: calc(15px * var(--preview-font-scale, 1));
+    line-height: 1.6;
+  }
+
+  .dbml-project-header {
+    margin-bottom: 1rem;
+  }
+
+  .dbml-project-title {
+    font-size: 1.5rem;
+  }
+
+  .dbml-project-meta {
+    flex-wrap: wrap;
+  }
+
+  .dbdocs-table-container {
+    padding: 0.95rem 0.85rem;
+    margin-bottom: 1.25rem;
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .dbdocs-table-container:hover {
+    transform: none;
+    border-color: var(--viewer-border);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .dbdocs-table-title-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .dbdocs-table-title h3,
+  .dbdocs-table-container h3 {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+  }
+
+  .dbdocs-table-meta {
+    gap: 8px 12px;
+  }
+
+  .dbml-preview .copy-btn {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+
+  .dbml-preview .dbdocs-note {
+    padding: 0.75rem 0.9rem;
+    margin: 0.9rem 0;
+  }
+
+  .dbml-preview .table-section > summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0.7rem 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .dbml-preview .table-section-content {
+    padding: 0.75rem;
+  }
+
+  .dbml-preview .col-ref-item {
+    max-width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .dbml-preview .dbdocs-table-responsive,
+  .dbml-preview .dui-table-wrapper-outer {
+    overflow: visible;
+    margin-bottom: 0.75rem;
+  }
+
+  .dbml-preview table.dbdocs-table {
+    display: block;
+    width: 100% !important;
+    font-size: 0.88rem !important;
+  }
+
+  .dbml-preview table.dbdocs-table thead {
+    display: none;
+  }
+
+  .dbml-preview table.dbdocs-table tbody {
+    display: block;
+  }
+
+  .dbml-preview table.dbdocs-table tr {
+    display: block;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--viewer-border);
+  }
+
+  .dbml-preview table.dbdocs-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .dbml-preview table.dbdocs-table tr:hover td {
+    background: transparent;
+  }
+
+  .dbml-preview table.dbdocs-table td {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 4px 2px !important;
+    border: 0 !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+  }
+
+  .dbml-preview table.dbdocs-table td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    text-transform: uppercase;
+  }
+
+  .dbml-preview table.dbdocs-table td:not([data-label]) {
+    display: block;
+  }
+
+  .dbml-preview table.dbdocs-table td:not([data-label])::before {
+    content: none;
+  }
+
+  .dbml-preview table.dbdocs-table td:has(> div:empty),
+  .dbml-preview table.dbdocs-table td:has(> .dbdocs-table-value:empty) {
+    display: none;
+  }
+
+  .dbml-preview table.dbdocs-table td > div {
+    min-width: 0;
+  }
+
+  .dbml-preview table.dbdocs-table .dbdocs-table-value {
+    display: inline;
+  }
+
+  .dbml-preview table.dbdocs-table .col-settings {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .dbml-preview table.dbdocs-table .col-refs {
+    gap: 2px;
+  }
+
+  .dbml-preview .dbdocs-note-text-btn {
+    max-width: 100%;
+    min-height: 30px;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.35;
+  }
+
+  .dbml-preview .dbdocs-column-note {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+  }
+
+  .dbml-preview .dbdocs-badge {
+    font-size: 0.66rem;
+    padding: 2px 5px;
+  }
+
+  .toc-list {
+    gap: 6px;
+  }
+
+  .toc-item a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .dbdocs-modal {
+    width: calc(100vw - 24px);
+    max-width: none;
+    border-radius: 12px;
+  }
+
+  .dbdocs-modal-header {
+    padding: 10px 12px;
+  }
+
+  .dbdocs-modal-close {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 1.5rem;
+    touch-action: manipulation;
+  }
+
+  .dbdocs-modal-body {
+    padding: 12px;
+    font-size: 0.92rem;
+  }
+
+  .dbml-preview .diagram-error-message {
+    max-height: 140px;
+  }
+}

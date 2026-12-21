@@ -463,7 +463,12 @@ function sanitizePreviewCloneForExport(source) {
   const diagramBlocks = clone.querySelectorAll('.mermaid, .plantuml-svg-container');
   diagramBlocks.forEach((block) => {
     block.removeAttribute('style');
-    block.classList.remove('inline-diagram-interactive', 'is-zoomed', 'is-dragging');
+    block.classList.remove(
+      'inline-diagram-interactive',
+      'is-zoomed',
+      'is-dragging',
+      'is-pinching'
+    );
     for (const attr of [
       'data-zoom-enabled',
       'data-processed',

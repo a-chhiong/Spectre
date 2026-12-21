@@ -420,6 +420,8 @@ export class ToolBar extends LitElement {
       font-size: 13px;
       padding: 0;
       flex-shrink: 0;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       transition: background 0.15s, color 0.15s;
     }
 
@@ -459,6 +461,7 @@ export class ToolBar extends LitElement {
       width: 100%;
       height: 29px;
       padding: 0 8px;
+      touch-action: manipulation;
       background: none;
       border: none;
       border-radius: 7px;
@@ -561,41 +564,88 @@ export class ToolBar extends LitElement {
       to { opacity: 1; transform: none; }
     }
 
+    /* Touch devices have no hover: avoid sticky hover tooltips after a tap. */
+    @media (hover: none) {
+      [data-tooltip]:hover::after,
+      [data-tooltip]:focus-visible::after {
+        display: none;
+        animation: none;
+      }
+    }
+
     @media (max-width: 720px) {
       :host {
-        height: 40px;
+        height: 44px;
         padding: 0 4px 0 8px !important;
-        gap: 4px;
+        gap: 2px;
       }
       .filename {
-        font-size: 12px;
+        font-size: 12.5px;
       }
       .structured-tools {
         display: none;
       }
       .os-toolbar-btn {
-        width: 30px;
-        height: 30px;
+        width: 40px;
+        height: 40px;
       }
       .os-toolbar-btn svg {
+        width: 18px;
+        height: 18px;
+      }
+      .diagram-actions {
+        gap: 0;
+        margin-right: 0;
+        padding-right: 2px;
+      }
+      .diagram-zoom-btn {
+        height: 36px;
+        min-width: 42px;
+        font-size: 11.5px;
+      }
+      .view-switcher {
+        height: 36px;
+        padding: 3px;
+      }
+      .view-switcher-btn {
+        width: 38px;
+        height: 30px;
+        border-radius: 7px;
+      }
+      .view-switcher-btn svg {
         width: 16px;
         height: 16px;
       }
-      .diagram-zoom-btn {
-        height: 28px;
-        min-width: 40px;
-        font-size: 11px;
+      .style-popover {
+        width: min(244px, calc(100vw - 96px));
+        max-height: calc(100dvh - 110px);
+        overflow-y: auto;
       }
-      .view-switcher {
-        height: 28px;
+      .style-row {
+        padding: 7px 2px;
+        font-size: 12.5px;
       }
-      .view-switcher-btn {
-        width: 30px;
-        height: 22px;
+      .style-row select {
+        height: 32px;
+        font-size: 12px;
       }
-      .view-switcher-btn svg {
-        width: 15px;
-        height: 15px;
+      .tint-color-input {
+        width: 36px;
+        height: 30px;
+      }
+      .tint-reset-btn {
+        min-height: 30px;
+        padding: 4px 8px;
+        font-size: 0.72rem;
+      }
+      .os-export-menu {
+        min-width: 196px;
+        max-width: calc(100vw - 16px);
+      }
+      .os-export-item {
+        min-height: 40px;
+        height: 40px;
+        font-size: 12.5px;
       }
     }
 
@@ -1071,6 +1121,8 @@ export class ToolBar extends LitElement {
                 class="os-toolbar-btn ${this.styleMenuOpen ? 'active' : ''}"
                 data-tooltip="Preview style & tint color"
                 aria-label="Preview style and tint color"
+                aria-expanded=${this.styleMenuOpen}
+                aria-haspopup="true"
                 @click=${() => {
                   this.menuOpen = false;
                   this.styleMenuOpen = !this.styleMenuOpen;
@@ -1103,12 +1155,13 @@ export class ToolBar extends LitElement {
           class="os-toolbar-btn os-export-btn ${this.menuOpen ? 'active' : ''}" 
           data-tooltip="Export options"
           aria-label="Export options"
+          aria-expanded=${this.menuOpen}
+          aria-haspopup="true"
           @click=${(e: Event) => {
             e.stopPropagation();
             this.styleMenuOpen = false;
             this.menuOpen = !this.menuOpen;
           }}
-          aria-label="Export options"
         >
           ${this.getExportIcon()}
         </button>

@@ -51,6 +51,8 @@ describe('dbml-converter', () => {
     expect(md).toContain('data-table="posts"');
     expect(md).toContain('data-enum="role"');
     expect(md).toContain('author_id');
+    expect(md).toContain('data-label="Name"');
+    expect(md).toContain('data-label="References"');
     expect(md).toContain('users.id');
     expect(md).toContain('Application users');
     expect(md).toContain('```plantuml');

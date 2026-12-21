@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.0"
+version = "0.1.1"
 description = "Spectre — local-first workspace for APIs, schemas, diagrams, and documentation"
 authors = ["T.C. Lee (a-chhiong)"]
 license = "MIT"

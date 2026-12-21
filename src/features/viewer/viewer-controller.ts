@@ -304,7 +304,11 @@ export class ViewerController implements ReactiveController {
     }
     target = target || (container as HTMLElement);
     const clone = target.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('.render-loader-overlay, .inline-diagram-toolbar, .mermaid-zoom-reset-btn, .copy-btn').forEach((el) => el.remove());
+    clone
+      .querySelectorAll(
+        '.render-loader-overlay, .inline-diagram-toolbar, .mermaid-zoom-reset-btn, .copy-btn'
+      )
+      .forEach((el) => el.remove());
     const html = clone.innerHTML;
     const plain = target.innerText || target.textContent || '';
     const ok = await copyRichHtml(html, plain);
