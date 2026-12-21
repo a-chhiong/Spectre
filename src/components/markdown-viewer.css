@@ -1261,124 +1261,191 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   height: 100%;
   max-width: none;
   box-sizing: border-box;
-  padding: calc(20px + env(safe-area-inset-top, 0px)) 12px calc(160px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: calc(72px + env(safe-area-inset-top, 0px)) 12px calc(92px + env(safe-area-inset-bottom, 0px));
   overflow: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
-.diagram-lightbox .inline-diagram-viewport.is-zoomed {
-  touch-action: none;
+.diagram-lightbox-paper {
+  flex: 0 0 auto;
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 12px;
+  background: var(--viewer-surface-raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .diagram-lightbox-paper {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
 
 .diagram-lightbox .inline-diagram-stage {
   display: flex;
   justify-content: flex-start;
-  align-items: center;
-  min-height: 100%;
-  width: 100%;
+  align-items: flex-start;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
   box-sizing: border-box;
 }
 
 .diagram-lightbox .inline-diagram-stage > svg {
   flex: 0 0 auto;
   display: block;
-  margin: auto;
+  margin: 0;
   max-width: none;
   height: auto;
 }
 
-.diagram-lightbox .inline-diagram-toolbar {
+/* Toolbar: close top-left, copy/export top-right, scaling docked at bottom. */
+.diagram-lightbox-chrome {
   position: absolute;
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
+  inset: 0;
   z-index: 30;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  width: 244px;
-  max-width: calc(100% - 24px);
-  padding: 6px;
-  border-radius: 14px;
-  border: 1px solid var(--viewer-border);
-  background: color-mix(in srgb, var(--viewer-surface-raised) 94%, transparent);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  box-sizing: border-box;
-}
-
-.diagram-lightbox .inline-toolbar-sep {
-  display: none;
-}
-
-.diagram-lightbox .inline-diagram-toolbar button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-  height: 50px;
-  padding: 0 2px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-primary);
+  pointer-events: none;
   font-family: var(--font-sans);
-  font-size: 0.72rem;
-  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.dl-top {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dl-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dl-chip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--viewer-surface-raised) 92%, transparent);
+  color: var(--text-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-.diagram-lightbox .inline-diagram-toolbar button:hover,
-.diagram-lightbox .inline-diagram-toolbar button:active {
+.dl-chip:hover,
+.dl-chip:active {
   background: var(--viewer-surface-strong);
 }
 
-.diagram-lightbox .inline-diagram-toolbar button svg {
+.dl-chip svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.dl-bottom {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--viewer-surface-raised) 94%, transparent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-sizing: border-box;
+}
+
+.dl-bottom button {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease;
+}
+
+.dl-bottom button:hover,
+.dl-bottom button:active {
+  background: var(--viewer-surface-strong);
+}
+
+.dl-bottom button[aria-pressed="true"] {
+  background: var(--viewer-surface-strong);
+  color: var(--accent-fg, var(--accent-color));
+}
+
+.dl-bottom button svg {
   width: 18px;
   height: 18px;
   display: block;
 }
 
-.diagram-lightbox .inline-diagram-toolbar .inline-zoom-label,
-.diagram-lightbox .inline-diagram-toolbar .inline-actual-btn {
-  width: 100%;
-  min-width: 0;
-  padding: 0 2px;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 600;
+.dl-bottom .dl-zoom-value {
+  min-width: 58px;
+  padding: 0 4px;
 }
 
-.diagram-lightbox .inline-toolbar-btn-label {
-  display: block;
-  max-width: 100%;
-  color: var(--text-secondary);
-  font-size: 9.5px;
-  font-weight: 500;
-  line-height: 1.1;
-  text-align: center;
-  white-space: nowrap;
+.dl-zoom-text {
+  font-size: 12.5px;
+  font-weight: 650;
 }
 
-.diagram-lightbox .inline-diagram-toolbar .inline-close-btn {
-  display: flex !important;
+.dl-bottom .dl-actual-btn {
+  min-width: 46px;
+  padding: 0 8px;
 }
 
-.diagram-lightbox .inline-diagram-toolbar button[data-tooltip]:hover::after,
-.diagram-lightbox .inline-diagram-toolbar button[data-tooltip]:focus-visible::after {
-  display: none;
+.dl-actual-text {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dl-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--viewer-border);
+  flex-shrink: 0;
 }
 
 /* On touch devices the hover toolbar is removed from the card entirely;

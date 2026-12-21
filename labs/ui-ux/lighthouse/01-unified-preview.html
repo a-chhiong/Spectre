@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Concept 01 · Unified preview lighthouse — Spectre mobile</title>
+  <link rel="stylesheet" href="./lighthouse-demo.css" />
+</head>
+<body>
+  <header class="demo-header">
+    <div>
+      <span class="demo-kicker"><span class="legend-dot"></span>Concept 01 · Touch only</span>
+      <h1>Unified preview lighthouse</h1>
+      <p>One lighthouse panel owns every touch action for Markdown, DBML and diagrams. The preview strip collapses to a single trigger; tapping any diagram opens the same panel in a full-screen focus view. Desktop mouse UI stays exactly as it is.</p>
+    </div>
+    <nav class="demo-nav" aria-label="Lighthouse concepts">
+      <a class="active" href="./01-unified-preview.html"><b>01</b> Unified preview</a>
+      <a href="./02-unified-diagrams.html"><b>02</b> Diagrams only</a>
+      <a href="./03-simplified-lighthouse.html"><b>03</b> Simplified dock</a>
+    </nav>
+  </header>
+
+  <main class="demo-stage">
+    <div class="phone-column">
+      <div class="demo-state-bar" role="group" aria-label="Preview state">
+        <button type="button" class="active" data-state="markdown">Markdown · showcase.md</button>
+        <button type="button" data-state="dbml">DBML · Doc</button>
+        <button type="button" data-state="erd">DBML · ERD</button>
+        <button type="button" data-state="mermaid">Mermaid · standalone</button>
+      </div>
+
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="statusbar">
+            <span>9:41</span>
+            <span class="sb-icons" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 20h3v-6H2v6Zm5 0h3V10H7v10Zm5 0h3V6h-3v14Zm5 0h3V2h-3v18Z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21 1 8a16.5 16.5 0 0 1 22 0L12 21Z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="17" height="10" rx="2"/><rect x="4" y="9" width="12" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M21 10v4"/></svg>
+            </span>
+          </div>
+
+          <nav class="rail" aria-label="Workspace navigation">
+            <button class="rail-btn" type="button" aria-label="Explorer"><span data-icon="files"></span></button>
+            <button class="rail-btn" type="button" aria-label="Search"><span data-icon="search"></span></button>
+            <button class="rail-btn" type="button" aria-label="Outline"><span data-icon="outline"></span></button>
+            <span class="rail-spacer"></span>
+            <button class="view-seg" type="button" aria-label="Write"><span data-icon="write"></span></button>
+            <button class="view-seg is-active" type="button" aria-label="Read"><span data-icon="read"></span></button>
+            <button class="rail-btn" type="button" aria-label="Theme"><span data-icon="moon"></span></button>
+            <button class="rail-btn" type="button" aria-label="Preferences"><span data-icon="gear"></span></button>
+          </nav>
+
+          <div class="preview-strip">
+            <span class="format-glyph" id="stripGlyph" style="--fmt: var(--fmt-md)"></span>
+            <span class="filename" id="stripTitle">showcase.md</span>
+            <button class="strip-btn strip-trigger" id="lighthouseTrigger" type="button" aria-label="Preview controls" aria-expanded="false">
+              <span data-icon="sliders"></span>
+            </button>
+          </div>
+
+          <div class="viewport" id="viewport">
+            <div class="screen-content" data-state-panel="markdown">
+              <article class="md-doc">
+                <h1>Markdown Preview</h1>
+                <p>Tap the controls button in the preview strip — or tap the diagram below — and the same lighthouse panel opens. No hover-only toolbar and no permanent chrome on the diagram.</p>
+                <div class="alert">
+                  <b><span data-icon="info"></span>Tip</b>
+                  Everything on touch lives in one panel. Desktop keeps the compact hover toolbar.
+                </div>
+                <h2>Diagram</h2>
+                <div class="diagram-card" data-open-diagram="mermaid" role="button" tabindex="0" aria-label="Open Mermaid diagram preview">
+                  <div data-diagram="mermaid"></div>
+                  <span class="tap-hint">Tap to open diagram lighthouse</span>
+                </div>
+                <h2>Wide table</h2>
+                <div class="md-table-frame">
+                  <div class="md-table-scroll">
+                    <table>
+                      <thead><tr><th>Feature</th><th>Provider</th><th>Offline</th><th>Setting</th></tr></thead>
+                      <tbody>
+                        <tr><td>PlantUML</td><td>Preview Kit</td><td>✓</td><td><code>plantuml.enabled</code></td></tr>
+                        <tr><td>Mermaid</td><td>Preview Kit</td><td>✓</td><td><code>mermaid.enabled</code></td></tr>
+                        <tr><td>Alerts</td><td>GitHub</td><td>✓</td><td><code>github.alerts</code></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <div class="screen-content" data-state-panel="dbml" hidden>
+              <div class="dbml-project">
+                <h1>Ecommerce</h1>
+                <span class="dbml-badge">PostgreSQL</span>
+              </div>
+              <div class="dbml-card">
+                <h2><span class="schema-dot"></span>core.users</h2>
+                <div class="dbml-meta"><span>Group <b>User Management</b></span><span>Fields <b>10</b></span><span>Refs <b>5</b></span></div>
+                <div class="dbml-fields">
+                  <div class="dbml-field"><span class="k">Name</span><span class="v"><code>id</code></span></div>
+                  <div class="dbml-field"><span class="k">Type</span><span class="v"><code>int</code></span></div>
+                  <div class="dbml-field"><span class="k">Settings</span><span class="v"><span class="tag pk">PK</span> <span class="tag fk">Increment</span></span></div>
+                  <div class="dbml-field"><span class="k">References</span><span class="v">← orders.user_id · ← reviews.user_id</span></div>
+                </div>
+              </div>
+              <h2 style="font-size:18px;margin:16px 0 8px">Schema: core</h2>
+              <div class="diagram-card" data-open-diagram="erd" role="button" tabindex="0" aria-label="Open ERD diagram preview">
+                <div data-diagram="erd"></div>
+                <span class="tap-hint">Tap to open diagram lighthouse</span>
+              </div>
+            </div>
+
+            <div class="screen-content" data-state-panel="erd" hidden>
+              <div class="standalone-view" style="min-height:auto;padding:0;background:transparent;display:block">
+                <div class="diagram-card" data-open-diagram="erd" role="button" tabindex="0" aria-label="Open DBML ERD preview">
+                  <div data-diagram="erd"></div>
+                  <span class="tap-hint">Tap diagram — same lighthouse</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="screen-content" data-state-panel="mermaid" hidden>
+              <div class="standalone-view" style="min-height:auto;padding:0;background:transparent;display:block">
+                <div class="diagram-card" data-open-diagram="mermaid" role="button" tabindex="0" aria-label="Open Mermaid diagram preview">
+                  <div data-diagram="mermaid"></div>
+                  <span class="tap-hint">Tap diagram — same lighthouse</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lighthouse-scrim" id="previewScrim"></div>
+          <div class="lighthouse" id="previewLighthouse" role="dialog" aria-label="Preview controls"></div>
+
+          <div class="lightbox" id="diagramLightbox" role="dialog" aria-label="Diagram preview">
+            <div class="lightbox-viewport" id="lightboxViewport">
+              <div id="lightboxDiagram" style="display:flex;align-items:center;justify-content:center;width:100%"></div>
+            </div>
+            <div class="lighthouse" id="diagramLighthouse" role="group" aria-label="Diagram controls"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <section class="note-card">
+        <h2>Intent</h2>
+        <ul>
+          <li><b>One panel, every preview.</b> The bottom lighthouse is the single touch control surface. It uses the same visual language as the diagram lighthouse (4-column grid, labelled icon buttons, safe-area dock).</li>
+          <li><b>Preview strip gets quiet.</b> Format glyph + filename stay. Style, Copy, Export, DBML Doc/ERD and Outline collapse into one lighthouse trigger button on touch.</li>
+          <li><b>Sub-actions stay in the lighthouse.</b> Export options and Style controls replace the panel contents with a Back button instead of opening separate floating popovers.</li>
+          <li><b>Diagrams reuse the same lighthouse.</b> Tapping a diagram opens the full-screen focus view; zoom / fit / actual / copy / export / close are all inside the same panel.</li>
+          <li><b>Desktop mouse is untouched.</b> Hover toolbar, top-bar buttons and popovers remain pro-mouse.</li>
+        </ul>
+      </section>
+      <section class="note-card">
+        <h2>Try it</h2>
+        <ul>
+          <li>Tap the <b>sliders button</b> in the preview strip. The lighthouse opens with Markdown actions: Style, Copy, Export.</li>
+          <li>Tap <b>Style</b> to see the panel swap contents (Tint / Table / Diagram fit / Back). Tap <b>Export</b> to see export choices with a Back button.</li>
+          <li>Tap the <b>diagram card</b> in Markdown. It opens the full-screen focus view with the same lighthouse panel inside.</li>
+          <li>Switch to <b>DBML · Doc</b> and open the strip trigger: Doc / ERD / Style / Copy MD / Export / Outline all live in one panel.</li>
+          <li>Switch to <b>DBML · ERD</b> or <b>Mermaid · standalone</b>: the strip still has one trigger, and tapping the diagram opens the diagram lighthouse.</li>
+        </ul>
+      </section>
+      <section class="note-card">
+        <h2>Panel states</h2>
+        <div class="compare-grid">
+          <div class="compare-col"><b>Preview actions</b>3–6 labelled buttons in a 3- or 4-column grid. Context changes per format.</div>
+          <div class="compare-col"><b>Diagram actions</b>8 buttons: Zoom out, current %, Zoom in, Fit, 1:1, Copy, Export, Close.</div>
+          <div class="compare-col"><b>Nested views</b>Export and Style replace the grid in place, with a Back button — no stacked popovers.</div>
+          <div class="compare-col"><b>Dismissal</b>Tap scrim, select an action, or use Close (diagrams). Escape closes on keyboard devices.</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="./demo.js"></script>
+  <script>
+    (() => {
+      const D = window.SpectreDemo;
+      const screen = document.getElementById('screen');
+      const viewport = document.getElementById('viewport');
+      const stripGlyph = document.getElementById('stripGlyph');
+      const stripTitle = document.getElementById('stripTitle');
+      const stripTrigger = document.getElementById('lighthouseTrigger');
+      const previewScrim = document.getElementById('previewScrim');
+      const previewPanel = document.getElementById('previewLighthouse');
+      const lightbox = document.getElementById('diagramLightbox');
+      const lightboxViewport = document.getElementById('lightboxViewport');
+      const lightboxDiagram = document.getElementById('lightboxDiagram');
+      const diagramPanel = document.getElementById('diagramLighthouse');
+
+      // Fill static icons.
+      document.querySelectorAll('[data-icon]').forEach((el) => {
+        el.innerHTML = D.icons[el.dataset.icon] || '';
+        el.style.display = 'inline-grid';
+        el.style.placeItems = 'center';
+        el.style.width = '18px';
+        el.style.height = '18px';
+        el.querySelector('svg')?.style.setProperty('width', '100%');
+        el.querySelector('svg')?.style.setProperty('height', '100%');
+      });
+
+      // Diagram mock SVGs.
+      document.querySelectorAll('[data-diagram]').forEach((el) => {
+        const kind = el.dataset.diagram;
+        el.innerHTML = kind === 'mermaid'
+          ? D.mermaidFlowSvg('inline-m')
+          : kind === 'erd'
+            ? D.erdSvg('inline-e')
+            : '';
+      });
+
+      const states = {
+        markdown: {
+          glyph: 'markdown',
+          fmt: 'var(--fmt-md)',
+          title: 'showcase.md'
+        },
+        dbml: {
+          glyph: 'dbml',
+          fmt: 'var(--fmt-dbml)',
+          title: '<b>Ecommerce</b>'
+        },
+        erd: {
+          glyph: 'dbml',
+          fmt: 'var(--fmt-dbml)',
+          title: '<span style="opacity:.55">Ecommerce /</span> <b>ERD</b>'
+        },
+        mermaid: {
+          glyph: 'mermaid',
+          fmt: 'var(--fmt-mermaid)',
+          title: 'architecture.mmd'
+        }
+      };
+
+      let currentState = 'markdown';
+      let previewView = 'root';
+      let styleValues = { tint: 'Teal', table: 'GitHub', fit: 'Actual' };
+      let previewOpen = false;
+      let lightboxKind = null;
+      let zoomPct = 100;
+      let fitPct = 60;
+
+      function styleRootItems() {
+        return [
+          { action: 'style', icon: 'sliders', label: 'Style' },
+          { action: 'copy', icon: 'copy', label: 'Copy' },
+          { action: 'export', icon: 'export', label: 'Export' }
+        ];
+      }
+
+      function dbmlRootItems() {
+        const isErd = currentState === 'erd';
+        return [
+          { action: 'view-doc', icon: 'doc', label: 'Doc', active: !isErd, pressed: !isErd },
+          { action: 'view-erd', icon: 'erd', label: 'ERD', active: isErd, pressed: isErd },
+          { action: 'style', icon: 'sliders', label: 'Style' },
+          { action: 'copy-md', icon: 'copy', label: 'Copy MD' },
+          { action: 'export', icon: 'export', label: 'Export' },
+          { action: 'outline', icon: 'list', label: 'Outline' }
+        ];
+      }
+
+      function styleSubItems() {
+        return [
+          { action: 'cycle-tint', text: styleValues.tint, label: 'Tint' },
+          { action: 'cycle-table', text: styleValues.table, label: 'Table' },
+          { action: 'cycle-fit', text: styleValues.fit, label: 'Diagram' },
+          { action: 'back', icon: 'back', label: 'Back' }
+        ];
+      }
+
+      function exportSubItems() {
+        return [
+          { action: 'export-html', icon: 'export', label: 'HTML' },
+          { action: 'export-cdn', icon: 'export', label: 'CDN HTML' },
+          { action: 'export-pdf', icon: 'export', label: 'PDF' },
+          { action: 'export-cover', icon: 'export', label: 'PDF cover' },
+          { action: 'back', icon: 'back', label: 'Back' }
+        ];
+      }
+
+      function renderPreviewPanel() {
+        let items;
+        let cols;
+        if (currentState === 'markdown' || currentState === 'mermaid') {
+          if (previewView === 'style') {
+            items = styleSubItems();
+            cols = 4;
+          } else if (previewView === 'export') {
+            items = exportSubItems();
+            cols = 3;
+          } else {
+            items = styleRootItems();
+            cols = 3;
+          }
+        } else {
+          if (previewView === 'style') {
+            items = styleSubItems();
+            cols = 4;
+          } else if (previewView === 'export') {
+            items = exportSubItems();
+            cols = 3;
+          } else {
+            items = dbmlRootItems();
+            cols = 3;
+          }
+        }
+        D.renderLighthouse(previewPanel, items, cols);
+      }
+
+      function renderDiagramPanel() {
+        const items = [
+          { action: 'zoom-out', icon: 'zoomOut', label: 'Zoom out' },
+          { action: 'zoom-reset', text: zoomPct + '%', label: 'Reset' },
+          { action: 'zoom-in', icon: 'zoomIn', label: 'Zoom in' },
+          { action: 'fit', icon: 'fit', label: 'Fit width' },
+          { action: 'actual', text: '1:1', label: 'Actual' },
+          { action: 'copy-diagram', icon: 'copy', label: 'Copy' },
+          { action: 'export-diagram', icon: 'export', label: 'Export' },
+          { action: 'close-diagram', icon: 'close', label: 'Close' }
+        ];
+        D.renderLighthouse(diagramPanel, items, 4);
+      }
+
+      function setPreviewOpen(open) {
+        previewOpen = open;
+        previewPanel.classList.toggle('open', open);
+        previewScrim.classList.toggle('open', open);
+        stripTrigger.setAttribute('aria-expanded', String(open));
+        if (open) {
+          previewView = 'root';
+          renderPreviewPanel();
+        }
+      }
+
+      function setState(name) {
+        currentState = name;
+        const config = states[name];
+        stripGlyph.innerHTML = D.icons[config.glyph] || '';
+        stripGlyph.style.setProperty('--fmt', config.fmt);
+        stripTitle.innerHTML = config.title;
+        document.querySelectorAll('[data-state-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.statePanel !== name;
+        });
+        document.querySelectorAll('.demo-state-bar button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.state === name);
+        });
+        setPreviewOpen(false);
+        closeLightbox();
+        viewport.scrollTop = 0;
+      }
+
+      function applyDiagramZoom() {
+        const svg = lightboxDiagram.querySelector('svg.diagram');
+        if (!svg) return;
+        const vb = svg.viewBox.baseVal;
+        svg.style.width = Math.round((vb.width * zoomPct) / 100) + 'px';
+        svg.style.height = 'auto';
+        renderDiagramPanel();
+      }
+
+      function computeFit(svg) {
+        const vb = svg.viewBox.baseVal;
+        const vp = lightboxViewport.getBoundingClientRect();
+        const availW = Math.max(140, vp.width - 24);
+        const availH = Math.max(140, vp.height - 160);
+        return Math.max(25, Math.min(250, Math.round(Math.min(availW / vb.width, availH / vb.height) * 100)));
+      }
+
+      function openDiagramLightbox(kind) {
+        lightboxKind = kind;
+        setPreviewOpen(false);
+        lightboxDiagram.innerHTML = kind === 'mermaid'
+          ? D.mermaidFlowSvg('focus-m')
+          : D.erdSvg('focus-e');
+        lightbox.classList.add('open');
+        const svg = lightboxDiagram.querySelector('svg.diagram');
+        fitPct = computeFit(svg);
+        zoomPct = fitPct;
+        applyDiagramZoom();
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+        lightboxKind = null;
+      }
+
+      // Initial state + render.
+      setState('markdown');
+      renderPreviewPanel();
+      renderDiagramPanel();
+
+      // Shell rail buttons do nothing noisy (static mock).
+      document.querySelectorAll('.rail button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.classList.contains('view-seg')) {
+            document.querySelectorAll('.view-seg').forEach((b) => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+          }
+        });
+      });
+
+      document.querySelectorAll('.demo-state-bar button').forEach((btn) => {
+        btn.addEventListener('click', () => setState(btn.dataset.state));
+      });
+
+      stripTrigger.addEventListener('click', () => setPreviewOpen(!previewOpen));
+      previewScrim.addEventListener('click', () => setPreviewOpen(false));
+
+      previewPanel.addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'style') {
+          previewView = 'style';
+          renderPreviewPanel();
+        } else if (action === 'export') {
+          previewView = 'export';
+          renderPreviewPanel();
+        } else if (action === 'back') {
+          previewView = 'root';
+          renderPreviewPanel();
+        } else if (action === 'view-doc') {
+          setState('dbml');
+        } else if (action === 'view-erd') {
+          setState('erd');
+        } else if (action === 'outline') {
+          setPreviewOpen(false);
+          D.showToast(screen, 'Outline sheet opens (same DBML outline)');
+        } else if (action === 'copy' || action === 'copy-md') {
+          setPreviewOpen(false);
+          D.showToast(screen, action === 'copy-md' ? 'Copied preview as Markdown' : 'Copied preview as rich text');
+        } else if (action.startsWith('export-')) {
+          setPreviewOpen(false);
+          D.showToast(screen, 'Export started: ' + (btn.querySelector('.lh-label')?.textContent || 'Export'));
+        } else if (action === 'cycle-tint') {
+          const order = ['Teal', 'Blue', 'Violet', 'Amber'];
+          styleValues.tint = order[(order.indexOf(styleValues.tint) + 1) % order.length];
+          renderPreviewPanel();
+        } else if (action === 'cycle-table') {
+          const order = ['GitHub', 'Unified', 'Striped', 'Bordered'];
+          styleValues.table = order[(order.indexOf(styleValues.table) + 1) % order.length];
+          renderPreviewPanel();
+        } else if (action === 'cycle-fit') {
+          const order = ['Actual', 'Fit', 'Stretch'];
+          styleValues.fit = order[(order.indexOf(styleValues.fit) + 1) % order.length];
+          renderPreviewPanel();
+        }
+      });
+
+      document.querySelectorAll('[data-open-diagram]').forEach((card) => {
+        const open = () => {
+          const visiblePanel = card.closest('[data-state-panel]');
+          if (visiblePanel && visiblePanel.hidden) return;
+          openDiagramLightbox(card.dataset.openDiagram);
+        };
+        card.addEventListener('click', open);
+        card.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+
+      diagramPanel.addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'zoom-in') {
+          zoomPct = Math.min(400, Math.round(zoomPct * 1.25));
+          applyDiagramZoom();
+        } else if (action === 'zoom-out') {
+          zoomPct = Math.max(25, Math.round(zoomPct / 1.25));
+          applyDiagramZoom();
+        } else if (action === 'zoom-reset' || action === 'actual') {
+          zoomPct = 100;
+          applyDiagramZoom();
+        } else if (action === 'fit') {
+          zoomPct = fitPct;
+          applyDiagramZoom();
+        } else if (action === 'copy-diagram') {
+          D.showToast(screen, 'Copied diagram source');
+        } else if (action === 'export-diagram') {
+          D.showToast(screen, 'Exported SVG');
+        } else if (action === 'close-diagram') {
+          closeLightbox();
+        }
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (lightbox.classList.contains('open')) closeLightbox();
+        else if (previewOpen) setPreviewOpen(false);
+      });
+    })();
+  </script>
+</body>
+</html>

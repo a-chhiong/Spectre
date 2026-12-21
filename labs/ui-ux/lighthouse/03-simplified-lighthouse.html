@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Concept 03 · Simplified diagram dock — Spectre mobile</title>
+  <link rel="stylesheet" href="./lighthouse-demo.css" />
+</head>
+<body>
+  <header class="demo-header">
+    <div>
+      <span class="demo-kicker"><span class="legend-dot"></span>Concept 03 · Touch only</span>
+      <h1>Simplified diagram lighthouse</h1>
+      <p>Keep the current full-screen diagram focus view, but simplify the 8-tile panel into a compact two-row dock: a grouped zoom stepper + Fit / 1:1 toggles on top, and Copy / Export / Close below.</p>
+    </div>
+    <nav class="demo-nav" aria-label="Lighthouse concepts">
+      <a href="./01-unified-preview.html"><b>01</b> Unified preview</a>
+      <a href="./02-unified-diagrams.html"><b>02</b> Diagrams only</a>
+      <a class="active" href="./03-simplified-lighthouse.html"><b>03</b> Simplified dock</a>
+    </nav>
+  </header>
+
+  <main class="demo-stage">
+    <div class="phone-column">
+      <div class="demo-state-bar" role="group" aria-label="Preview state">
+        <button type="button" class="active" data-state="markdown">Inline diagram</button>
+        <button type="button" data-state="mermaid">Standalone · Mermaid</button>
+        <button type="button" data-state="erd">DBML · ERD</button>
+      </div>
+
+      <div class="phone">
+        <div class="phone-screen" id="screen">
+          <div class="statusbar">
+            <span>9:41</span>
+            <span class="sb-icons" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 20h3v-6H2v6Zm5 0h3V10H7v10Zm5 0h3V6h-3v14Zm5 0h3V2h-3v18Z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21 1 8a16.5 16.5 0 0 1 22 0L12 21Z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="17" height="10" rx="2"/><rect x="4" y="9" width="12" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M21 10v4"/></svg>
+            </span>
+          </div>
+
+          <nav class="rail" aria-label="Workspace navigation">
+            <button class="rail-btn" type="button" aria-label="Explorer"><span data-icon="files"></span></button>
+            <button class="rail-btn" type="button" aria-label="Search"><span data-icon="search"></span></button>
+            <button class="rail-btn" type="button" aria-label="Outline"><span data-icon="outline"></span></button>
+            <span class="rail-spacer"></span>
+            <button class="view-seg" type="button" aria-label="Write"><span data-icon="write"></span></button>
+            <button class="view-seg is-active" type="button" aria-label="Read"><span data-icon="read"></span></button>
+            <button class="rail-btn" type="button" aria-label="Theme"><span data-icon="moon"></span></button>
+            <button class="rail-btn" type="button" aria-label="Preferences"><span data-icon="gear"></span></button>
+          </nav>
+
+          <div class="preview-strip">
+            <span class="format-glyph" id="stripGlyph" style="--fmt: var(--fmt-md)"></span>
+            <span class="filename" id="stripTitle"></span>
+            <span id="stripActions" style="display:contents"></span>
+          </div>
+
+          <div class="viewport" id="viewport">
+            <div class="screen-content" data-state-panel="markdown">
+              <article class="md-doc">
+                <h1>Markdown Preview</h1>
+                <p>Tap the diagram to open the full-screen focus view. The dock at the bottom is the same simplified lighthouse on every diagram surface.</p>
+                <div class="diagram-card" data-open-diagram="mermaid" role="button" tabindex="0" aria-label="Open Mermaid diagram preview">
+                  <div data-diagram="mermaid"></div>
+                  <span class="tap-hint">Tap to open focus view + simplified dock</span>
+                </div>
+                <h2>Why simplify?</h2>
+                <p>The current 8-tile grid gives equal weight to zoom, fit, copy, export and close. On a phone, zoom/fit are the frequent actions; copy/export/close are occasional. The dock groups them by intent and reduces visual noise.</p>
+              </article>
+            </div>
+
+            <div class="screen-content" data-state-panel="mermaid" hidden>
+              <div class="standalone-view" style="min-height:auto;padding:0;background:transparent;display:block">
+                <div class="diagram-card" data-open-diagram="mermaid" role="button" tabindex="0" aria-label="Open Mermaid diagram preview">
+                  <div data-diagram="mermaid"></div>
+                  <span class="tap-hint">Tap diagram — same simplified dock</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="screen-content" data-state-panel="erd" hidden>
+              <div class="standalone-view" style="min-height:auto;padding:0;background:transparent;display:block">
+                <div class="diagram-card" data-open-diagram="erd" role="button" tabindex="0" aria-label="Open DBML ERD preview">
+                  <div data-diagram="erd"></div>
+                  <span class="tap-hint">Tap diagram — same simplified dock</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lightbox" id="diagramLightbox" role="dialog" aria-label="Diagram preview">
+            <div class="lightbox-viewport" id="lightboxViewport">
+              <div id="lightboxDiagram" style="display:flex;align-items:center;justify-content:center;width:100%"></div>
+            </div>
+            <div class="lighthouse-simple" id="simpleDock" role="group" aria-label="Diagram controls">
+              <div class="lh-simple-row">
+                <div class="lh-stepper" role="group" aria-label="Zoom">
+                  <button type="button" data-action="zoom-out" aria-label="Zoom out">
+                    <span data-dock-icon="zoomOut"></span>
+                  </button>
+                  <span class="zoom-value" id="zoomValue" aria-live="polite">100%</span>
+                  <button type="button" data-action="zoom-in" aria-label="Zoom in">
+                    <span data-dock-icon="zoomIn"></span>
+                  </button>
+                </div>
+                <button type="button" class="lh-toggle" data-action="fit" id="fitToggle" aria-label="Fit to width" aria-pressed="true">
+                  <span data-dock-icon="fit"></span>
+                  <span class="lh-label">Fit</span>
+                </button>
+                <button type="button" class="lh-toggle" data-action="actual" id="actualToggle" aria-label="Actual size 1:1" aria-pressed="false">
+                  <span class="lh-main">1:1</span>
+                  <span class="lh-label">Actual</span>
+                </button>
+              </div>
+              <div class="lh-simple-actions">
+                <button type="button" data-action="copy-diagram" aria-label="Copy diagram source">
+                  <span data-dock-icon="copy"></span>Copy
+                </button>
+                <button type="button" data-action="export-diagram" aria-label="Export SVG">
+                  <span data-dock-icon="export"></span>Export
+                </button>
+                <button type="button" class="close" data-action="close-diagram" aria-label="Close diagram preview">
+                  <span data-dock-icon="close"></span>Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <section class="note-card">
+        <h2>Intent</h2>
+        <ul>
+          <li><b>Same full-screen focus view.</b> Tap the diagram to open it; close returns to the document. No change to how the lighthouse is summoned.</li>
+          <li><b>Grouped hierarchy.</b> Zoom controls live in one joined stepper (− 60% +). Fit and 1:1 are adjacent stateful toggles. Copy / Export / Close move to a quieter secondary row.</li>
+          <li><b>One fewer button.</b> The separate Reset button is gone; the zoom read-out is a live value, and 1:1 is the explicit 100% action.</li>
+          <li><b>Clearer active state.</b> Fit or 1:1 highlights depending on the current zoom, so users can see whether the diagram is fit-to-screen or actual size.</li>
+          <li><b>Smaller footprint.</b> The dock is one rounded card with two rows and grouped targets, instead of eight equal tiles competing for attention.</li>
+        </ul>
+      </section>
+      <section class="note-card">
+        <h2>Try it</h2>
+        <ul>
+          <li>Tap the diagram card to open the focus view and simplified dock.</li>
+          <li>Tap <b>−</b> / <b>+</b> to zoom. The percentage updates in the stepper; both Fit and 1:1 go inactive while zoomed to a custom value.</li>
+          <li>Tap <b>Fit</b> to return to fit-to-screen, or <b>1:1</b> for actual size (the active toggle updates).</li>
+          <li>Tap <b>Copy</b>, <b>Export</b>, or <b>Close</b> in the secondary row; Close returns to the preview.</li>
+          <li>Switch states to confirm the same dock appears for inline Mermaid, standalone Mermaid and DBML ERD.</li>
+        </ul>
+      </section>
+      <section class="note-card">
+        <h2>Current grid vs simplified dock</h2>
+        <div class="compare-grid">
+          <div class="compare-col"><b>Current · 8 tiles</b>Zoom out, %, Zoom in, Fit width, 1:1 Actual, Copy, Export, Close — all equal weight in a 4×2 grid.</div>
+          <div class="compare-col"><b>Simplified</b>Zoom stepper (2 buttons + value), Fit / 1:1 toggles, then a 3-button action row. 7 targets, grouped by intent.</div>
+          <div class="compare-col"><b>Trade-off</b>This keeps the current split UI: preview toolbar unchanged, diagrams use the lighthouse. It does not unify preview actions like Concept 01.</div>
+          <div class="compare-col"><b>Best if</b>You want the smallest change: keep today's architecture and only polish the diagram control panel ergonomics.</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="./demo.js"></script>
+  <script>
+    (() => {
+      const D = window.SpectreDemo;
+      const screen = document.getElementById('screen');
+      const viewport = document.getElementById('viewport');
+      const stripGlyph = document.getElementById('stripGlyph');
+      const stripTitle = document.getElementById('stripTitle');
+      const stripActions = document.getElementById('stripActions');
+      const lightbox = document.getElementById('diagramLightbox');
+      const lightboxViewport = document.getElementById('lightboxViewport');
+      const lightboxDiagram = document.getElementById('lightboxDiagram');
+      const zoomValue = document.getElementById('zoomValue');
+      const fitToggle = document.getElementById('fitToggle');
+      const actualToggle = document.getElementById('actualToggle');
+
+      document.querySelectorAll('[data-icon]').forEach((el) => {
+        el.innerHTML = D.icons[el.dataset.icon] || '';
+        el.style.display = 'inline-grid';
+        el.style.placeItems = 'center';
+        el.style.width = '18px';
+        el.style.height = '18px';
+        el.querySelector('svg')?.style.setProperty('width', '100%');
+        el.querySelector('svg')?.style.setProperty('height', '100%');
+      });
+
+      document.querySelectorAll('[data-dock-icon]').forEach((el) => {
+        el.innerHTML = D.icons[el.dataset.dockIcon] || '';
+        el.style.display = 'inline-grid';
+        el.style.placeItems = 'center';
+        if (!el.closest('.lh-toggle')) {
+          el.style.width = '18px';
+          el.style.height = '18px';
+        }
+        el.querySelector('svg')?.style.setProperty('width', '100%');
+        el.querySelector('svg')?.style.setProperty('height', '100%');
+      });
+
+      document.querySelectorAll('[data-diagram]').forEach((el) => {
+        const kind = el.dataset.diagram;
+        el.innerHTML = kind === 'mermaid'
+          ? D.mermaidFlowSvg('inline-m')
+          : kind === 'erd'
+            ? D.erdSvg('inline-e')
+            : '';
+      });
+
+      const states = {
+        markdown: { glyph: 'markdown', fmt: 'var(--fmt-md)', title: 'showcase.md', kind: 'md' },
+        mermaid: { glyph: 'mermaid', fmt: 'var(--fmt-mermaid)', title: 'architecture.mmd', kind: 'md' },
+        erd: { glyph: 'dbml', fmt: 'var(--fmt-dbml)', title: '<span style="opacity:.55">Ecommerce /</span> <b>ERD</b>', kind: 'erd' }
+      };
+
+      let currentState = 'markdown';
+      let zoomPct = 100;
+      let fitPct = 60;
+
+      function stripButton(iconName, label) {
+        return `<button type="button" class="strip-btn" data-strip-action="${label}" aria-label="${label}"><span style="display:grid;place-items:center;width:19px;height:19px">${D.icons[iconName] || ''}</span></button>`;
+      }
+
+      function renderStrip() {
+        const config = states[currentState];
+        stripGlyph.innerHTML = D.icons[config.glyph] || '';
+        stripGlyph.style.setProperty('--fmt', config.fmt);
+        const isBreadcrumb = config.title.includes('<b>') || config.title.includes('<span');
+        stripTitle.className = isBreadcrumb ? 'breadcrumb' : 'filename';
+        stripTitle.innerHTML = config.title;
+        if (currentState === 'erd') {
+          stripActions.innerHTML = `
+            <div class="segmented" role="group" aria-label="DBML view mode">
+              <button type="button" data-strip-view="doc" aria-label="Document view" aria-pressed="false">${D.icons.doc}</button>
+              <button type="button" class="active" data-strip-view="erd" aria-label="ERD view" aria-pressed="true">${D.icons.erd}</button>
+            </div>
+            ${stripButton('sliders', 'Style')}
+            ${stripButton('copy', 'Copy Markdown')}
+            ${stripButton('export', 'Export')}`;
+        } else {
+          stripActions.innerHTML = `
+            ${stripButton('sliders', 'Style')}
+            ${stripButton('copy', 'Copy')}
+            ${stripButton('export', 'Export')}`;
+        }
+      }
+
+      function updateDock() {
+        const svg = lightboxDiagram.querySelector('svg.diagram');
+        if (svg) {
+          const vb = svg.viewBox.baseVal;
+          svg.style.width = Math.round((vb.width * zoomPct) / 100) + 'px';
+          svg.style.height = 'auto';
+        }
+        zoomValue.textContent = zoomPct + '%';
+        const isFit = zoomPct === fitPct;
+        const isActual = zoomPct === 100;
+        fitToggle.classList.toggle('active', isFit);
+        fitToggle.setAttribute('aria-pressed', String(isFit));
+        actualToggle.classList.toggle('active', isActual);
+        actualToggle.setAttribute('aria-pressed', String(isActual));
+      }
+
+      function computeFit(svg) {
+        const vb = svg.viewBox.baseVal;
+        const vp = lightboxViewport.getBoundingClientRect();
+        const availW = Math.max(140, vp.width - 24);
+        const availH = Math.max(140, vp.height - 160);
+        return Math.max(25, Math.min(250, Math.round(Math.min(availW / vb.width, availH / vb.height) * 100)));
+      }
+
+      function diagramMarkup(kind, prefix) {
+        return kind === 'mermaid' ? D.mermaidFlowSvg(prefix + '-m') : D.erdSvg(prefix + '-e');
+      }
+
+      function openDiagram(kind) {
+        lightboxDiagram.innerHTML = diagramMarkup(kind, 'focus');
+        lightbox.classList.add('open');
+        const svg = lightboxDiagram.querySelector('svg.diagram');
+        fitPct = computeFit(svg);
+        zoomPct = fitPct;
+        updateDock();
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+      }
+
+      function setState(name) {
+        currentState = name;
+        document.querySelectorAll('[data-state-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.statePanel !== name;
+        });
+        document.querySelectorAll('.demo-state-bar button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.state === name);
+        });
+        renderStrip();
+        closeLightbox();
+        viewport.scrollTop = 0;
+      }
+
+      setState('markdown');
+      renderStrip();
+
+      document.querySelectorAll('.demo-state-bar button').forEach((btn) => {
+        btn.addEventListener('click', () => setState(btn.dataset.state));
+      });
+
+      stripActions.addEventListener('click', (event) => {
+        const viewBtn = event.target.closest('[data-strip-view]');
+        if (viewBtn) {
+          setState(viewBtn.dataset.stripView === 'erd' ? 'erd' : 'markdown');
+          return;
+        }
+        const actionBtn = event.target.closest('[data-strip-action]');
+        if (actionBtn) D.showToast(screen, 'Existing preview toolbar action: ' + actionBtn.dataset.stripAction);
+      });
+
+      document.querySelectorAll('.rail button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.classList.contains('view-seg')) {
+            document.querySelectorAll('.view-seg').forEach((b) => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-open-diagram]').forEach((card) => {
+        const open = () => {
+          const visiblePanel = card.closest('[data-state-panel]');
+          if (visiblePanel && visiblePanel.hidden) return;
+          openDiagram(card.dataset.openDiagram);
+        };
+        card.addEventListener('click', open);
+        card.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+
+      document.getElementById('simpleDock').addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'zoom-in') {
+          zoomPct = Math.min(400, Math.round(zoomPct * 1.25));
+          updateDock();
+        } else if (action === 'zoom-out') {
+          zoomPct = Math.max(25, Math.round(zoomPct / 1.25));
+          updateDock();
+        } else if (action === 'fit') {
+          zoomPct = fitPct;
+          updateDock();
+        } else if (action === 'actual') {
+          zoomPct = 100;
+          updateDock();
+        } else if (action === 'copy-diagram') {
+          D.showToast(screen, 'Copied diagram source');
+        } else if (action === 'export-diagram') {
+          D.showToast(screen, 'Exported SVG');
+        } else if (action === 'close-diagram') {
+          closeLightbox();
+        }
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
+      });
+    })();
+  </script>
+</body>
+</html>

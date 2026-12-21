@@ -698,9 +698,9 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       ariaLabel: 'Export SVG',
       touchLabel: 'Export',
       icon: createIconSvg([
-        ['path', { d: 'M12 3v12' }],
-        ['polyline', { points: '7 10 12 15 17 10' }],
-        ['path', { d: 'M4 20h16' }]
+        ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }],
+        ['polyline', { points: '16 6 12 2 8 6' }],
+        ['line', { x1: '12', y1: '2', x2: '12', y2: '15' }]
       ])
     })
   );
@@ -719,6 +719,145 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   );
 
   host.appendChild(toolbar);
+
+  // Lighthouse chrome for the touch full-screen view. Modelled on the
+  // standalone .puml/.mmd viewer: close top-left, copy/export top-right,
+  // scaling docked at the bottom.
+  const createLightboxButton = ({ action, className, ariaLabel, text, textClass, icon }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    if (className) button.className = className;
+    button.setAttribute('data-action', action);
+    button.setAttribute('aria-label', ariaLabel || text || action);
+    if (icon) button.appendChild(icon);
+    if (text) {
+      const span = document.createElement('span');
+      if (textClass) span.className = textClass;
+      span.textContent = text;
+      button.appendChild(span);
+    }
+    return button;
+  };
+  const iconAttrs = { 'aria-hidden': 'true' };
+
+  const lightboxChrome = document.createElement('div');
+  lightboxChrome.className = 'diagram-lightbox-chrome';
+  const dlTop = document.createElement('div');
+  dlTop.className = 'dl-top';
+  const dlTopActions = document.createElement('div');
+  dlTopActions.className = 'dl-top-actions';
+  const dlClose = createLightboxButton({
+    action: 'close',
+    className: 'dl-chip dl-close',
+    ariaLabel: 'Close diagram preview',
+    text: 'Close',
+    textClass: 'dl-chip-label',
+    icon: createIconSvg(
+      [
+        ['line', { x1: '6', y1: '6', x2: '18', y2: '18' }],
+        ['line', { x1: '18', y1: '6', x2: '6', y2: '18' }]
+      ],
+      iconAttrs
+    )
+  });
+  const dlCopy = createLightboxButton({
+    action: 'copy',
+    className: 'dl-chip',
+    ariaLabel: 'Copy diagram source',
+    text: 'Copy',
+    textClass: 'dl-chip-label',
+    icon: createIconSvg(
+      [
+        ['rect', { x: '9', y: '2', width: '11', height: '11', rx: '2', ry: '2' }],
+        ['path', { d: 'M5 7V5a2 2 0 0 1 2-2h2' }],
+        ['rect', { x: '3', y: '9', width: '11', height: '11', rx: '2', ry: '2' }]
+      ],
+      iconAttrs
+    )
+  });
+  const dlExport = createLightboxButton({
+    action: 'export',
+    className: 'dl-chip',
+    ariaLabel: 'Export SVG',
+    text: 'Export',
+    textClass: 'dl-chip-label',
+    icon: createIconSvg(
+      [
+        ['path', { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }],
+        ['polyline', { points: '16 6 12 2 8 6' }],
+        ['line', { x1: '12', y1: '2', x2: '12', y2: '15' }]
+      ],
+      iconAttrs
+    )
+  });
+  dlTop.append(dlClose, dlTopActions);
+  dlTopActions.append(dlCopy, dlExport);
+
+  const dlBottom = document.createElement('div');
+  dlBottom.className = 'dl-bottom';
+  dlBottom.setAttribute('role', 'group');
+  dlBottom.setAttribute('aria-label', `${kind} diagram zoom controls`);
+  const dlZoomOut = createLightboxButton({
+    action: 'zoom-out',
+    className: 'dl-icon-btn',
+    ariaLabel: 'Zoom out',
+    icon: createIconSvg(
+      [
+        ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
+        ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
+        ['line', { x1: '7.5', y1: '10.5', x2: '13.5', y2: '10.5' }]
+      ],
+      iconAttrs
+    )
+  });
+  const dlZoomLabel = createLightboxButton({
+    action: 'reset',
+    className: 'dl-zoom-value',
+    ariaLabel: 'Reset zoom to 100%',
+    text: '100%',
+    textClass: 'dl-zoom-text'
+  });
+  const dlZoomIn = createLightboxButton({
+    action: 'zoom-in',
+    className: 'dl-icon-btn',
+    ariaLabel: 'Zoom in',
+    icon: createIconSvg(
+      [
+        ['circle', { cx: '10.5', cy: '10.5', r: '6.5' }],
+        ['line', { x1: '15.5', y1: '15.5', x2: '21', y2: '21' }],
+        ['line', { x1: '7.5', y1: '10.5', x2: '13.5', y2: '10.5' }],
+        ['line', { x1: '10.5', y1: '7.5', x2: '10.5', y2: '13.5' }]
+      ],
+      iconAttrs
+    )
+  });
+  const dlDivider = document.createElement('span');
+  dlDivider.className = 'dl-divider';
+  dlDivider.setAttribute('aria-hidden', 'true');
+  const dlActual = createLightboxButton({
+    action: 'actual',
+    className: 'dl-actual-btn',
+    ariaLabel: 'Actual size (1:1)',
+    text: '1:1',
+    textClass: 'dl-actual-text'
+  });
+  const dlFit = createLightboxButton({
+    action: 'fit',
+    className: 'dl-icon-btn',
+    ariaLabel: 'Fit to screen',
+    icon: createIconSvg(
+      [
+        ['polyline', { points: '15 3 21 3 21 9' }],
+        ['polyline', { points: '9 21 3 21 3 15' }],
+        ['line', { x1: '21', y1: '3', x2: '14', y2: '10' }],
+        ['line', { x1: '3', y1: '21', x2: '10', y2: '14' }]
+      ],
+      iconAttrs
+    )
+  });
+  dlBottom.append(dlZoomOut, dlZoomLabel, dlZoomIn, dlDivider, dlActual, dlFit);
+  lightboxChrome.append(dlTop, dlBottom);
+
   const zoomLabel = toolbar.querySelector('.inline-zoom-label');
   const fitButton = toolbar.querySelector('button[data-action="fit"]');
   const actualButton = toolbar.querySelector('button[data-action="actual"]');
@@ -726,6 +865,8 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   const updateFitButtons = (mode) => {
     fitButton?.setAttribute('aria-pressed', String(mode === 'fit'));
     actualButton?.setAttribute('aria-pressed', String(mode === 'actual'));
+    dlFit.setAttribute('aria-pressed', String(mode === 'fit'));
+    dlActual.setAttribute('aria-pressed', String(mode === 'actual'));
   };
 
   const resetSvgZoomStyles = () => {
@@ -742,6 +883,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     state.zoom = 1;
     resetSvgZoomStyles();
     if (zoomLabel) zoomLabel.textContent = '100%';
+    dlZoomLabel.querySelector('.dl-zoom-text').textContent = '100%';
     viewport.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
     host.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
     updateFitButtons(normalized);
@@ -763,10 +905,19 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       svg.style.width = `${Math.max(1, Math.round(state.baseWidth * zoom))}px`;
       svg.style.height = 'auto';
     }
-    if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    const label = `${Math.round(zoom * 100)}%`;
+    if (zoomLabel) zoomLabel.textContent = label;
+    dlZoomLabel.querySelector('.dl-zoom-text').textContent = label;
     const zoomed = zoom > 1.001;
     viewport.classList.toggle('is-zoomed', zoomed);
     host.classList.toggle('is-zoomed', zoomed);
+    if (lightboxDialog) {
+      const isFit =
+        lightboxFitZoom != null && Math.abs(zoom - lightboxFitZoom) < 0.005;
+      const isActual = Math.abs(zoom - 1) < 0.001;
+      dlFit.setAttribute('aria-pressed', String(isFit));
+      dlActual.setAttribute('aria-pressed', String(isActual));
+    }
   };
 
   applyFitMode(state.fitMode);
@@ -789,17 +940,23 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   let lightboxDialog = null;
   let lightboxPrevious = null;
   let lightboxObserver = null;
+  let lightboxPaper = null;
+  let lightboxFitZoom = null;
 
   const fitLightbox = () => {
     if (!lightboxDialog) return;
     const natural = getNaturalSvgSize();
     const rect = viewport.getBoundingClientRect();
-    const availW = Math.max(120, rect.width - 24);
-    const availH = Math.max(120, rect.height - 170);
+    const styles = getComputedStyle(viewport);
+    const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+    const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    const availW = Math.max(120, rect.width - padX - 32);
+    const availH = Math.max(120, rect.height - padY - 32);
     const fit = Math.max(
       MIN_ZOOM,
       Math.min(MAX_ZOOM, Math.min(availW / natural.width, availH / natural.height, 2.5))
     );
+    lightboxFitZoom = fit;
     resetSvgZoomStyles();
     state.baseWidth = natural.width;
     applyZoom(fit);
@@ -811,10 +968,14 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     lightboxDialog = null;
     lightboxObserver?.disconnect();
     lightboxObserver = null;
-    // Put the live viewport + toolbar back inside the diagram card before
-    // closing so event listeners, inline fit mode and zoom state survive.
-    host.appendChild(viewport);
-    host.appendChild(toolbar);
+    // Restore the live viewport + stage back inside the diagram card so
+    // event listeners, inline fit mode and zoom state survive.
+    if (lightboxPaper) {
+      viewport.appendChild(stage);
+      lightboxPaper.remove();
+      lightboxPaper = null;
+    }
+    host.insertBefore(viewport, host.firstChild);
     if (dialog.open) {
       try {
         dialog.close();
@@ -823,6 +984,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       }
     }
     dialog.remove();
+    lightboxFitZoom = null;
     const previous = lightboxPrevious;
     lightboxPrevious = null;
     if (previous) {
@@ -850,11 +1012,23 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     host.classList.remove('is-dragging', 'is-pinching');
     viewport.classList.remove('is-dragging', 'is-pinching');
 
+    // Wrap the stage in the same paper card treatment as the standalone
+    // .puml/.mmd diagram-viewer.
+    const paper = document.createElement('div');
+    paper.className = 'diagram-lightbox-paper';
+    if (stage.parentElement === viewport) {
+      viewport.replaceChild(paper, stage);
+      paper.appendChild(stage);
+    } else {
+      paper.appendChild(stage);
+    }
+    lightboxPaper = paper;
+
     const dialog = document.createElement('dialog');
     dialog.className = 'diagram-lightbox';
     dialog.setAttribute('aria-label', `${kind} diagram preview`);
     dialog.appendChild(viewport);
-    dialog.appendChild(toolbar);
+    dialog.appendChild(lightboxChrome);
     document.body.appendChild(dialog);
     lightboxDialog = dialog;
 
@@ -907,9 +1081,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     host.appendChild(trigger);
   }
 
-  toolbar.addEventListener(
-    'click',
-    async (e) => {
+  const handleChromeAction = async (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       e.stopPropagation();
@@ -983,9 +1155,9 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
           showToast('Failed to export SVG', 'error');
         }
       }
-    },
-    { signal: abortController.signal }
-  );
+  };
+  toolbar.addEventListener('click', handleChromeAction, { signal: abortController.signal });
+  lightboxChrome.addEventListener('click', handleChromeAction, { signal: abortController.signal });
 
   viewport.addEventListener(
     'wheel',
@@ -1155,7 +1327,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     // A tap (not a scroll/pinch/drag) opens the full-screen "lighthouse"
     // preview containing every diagram control. Defer to the next task so the
     // tap's synthesized click cannot land on a control in the new dialog.
-    if (tap) setTimeout(openLightbox, 0);
+    if (tap && !lightboxDialog) setTimeout(openLightbox, 0);
   };
   viewport.addEventListener('pointerup', (e) => endPointer(e, false), listenerOptions);
   viewport.addEventListener('pointercancel', (e) => endPointer(e, true), listenerOptions);
