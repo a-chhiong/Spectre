@@ -5,16 +5,18 @@ import { projectManager } from './services/project-manager';
 import { commandService } from './services/commands';
 import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from './services/settings';
 import { findPointerLine } from './utils/symbol-refs';
+import { resolvePath } from './utils/path-utils';
 import { gotoLineWhenReady } from './features/editor/editor-tools';
 import './components/activity-rail';
 import './components/workspace-sidebar';
 import './components/outline-panel';
 import './components/format-toolbar';
 import './components/command-palette';
+import './components/project-manager-view';
 import './components/workspace-search-panel';
 
 const LAYOUTS = ['split', 'editor', 'preview'];
-const EXPLORER_VIEWS = ['files', 'search', 'outline'];
+const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects'];
 
 export class AppRoot extends LitElement {
   static properties = {
@@ -56,8 +58,7 @@ export class AppRoot extends LitElement {
     this.phoneMode = isPhone;
     this._desktopSnapshot = null;
     if (isPhone) {
-      this._desktopSnapshot = { layout: this.layout, treeVisible: this.treeVisible };
-      if (this.layout === 'split') this.layout = 'preview';
+      this._desktopSnapshot = { treeVisible: this.treeVisible };
       this.treeVisible = false;
     }
 
@@ -274,7 +275,6 @@ export class AppRoot extends LitElement {
 
   setLayout(layout) {
     if (!LAYOUTS.includes(layout)) return;
-    if (this.phoneMode && layout === 'split') layout = 'preview';
     if (this.layout === layout) return;
     this.layout = layout;
     this.persistLayout();
@@ -354,14 +354,12 @@ export class AppRoot extends LitElement {
   setPhoneMode(next) {
     if (next === this.phoneMode) return;
     if (next) {
-      this._desktopSnapshot = { layout: this.layout, treeVisible: this.treeVisible };
+      this._desktopSnapshot = { treeVisible: this.treeVisible };
       this.phoneMode = true;
-      if (this.layout === 'split') this.layout = 'preview';
       this.treeVisible = false;
     } else {
       this.phoneMode = false;
       if (this._desktopSnapshot) {
-        this.layout = this._desktopSnapshot.layout;
         this.treeVisible = this._desktopSnapshot.treeVisible;
         this._desktopSnapshot = null;
       }
@@ -636,29 +634,30 @@ export class AppRoot extends LitElement {
   handleOpenRefFile(e) {
     const { refPath, pointer } = e.detail;
     const active = this.activeFile;
-    if (!active) return;
+    if (!active || !refPath) return;
 
-    const resolvePath = (basePath, relativePath) => {
-      const baseSegments = basePath ? basePath.split('/') : [];
-      baseSegments.pop();
-      const relSegments = relativePath.split('/');
-
-      for (const seg of relSegments) {
-        if (seg === '.' || seg === '') continue;
-        if (seg === '..') {
-          if (baseSegments.length > 0) baseSegments.pop();
-        } else {
-          baseSegments.push(seg);
-        }
-      }
-      return baseSegments.join('/');
-    };
-
-    const resolved = resolvePath(active.path, refPath);
+    const referencePath = String(refPath).split('#')[0].split('?')[0];
+    if (!referencePath) return;
+    const resolved = resolvePath(active.path, referencePath);
 
     let fileExists = this.files.find((f) => f.path === resolved && f.type === 'file');
     if (!fileExists) {
-      fileExists = this.files.find((f) => f.path === resolved + '.dbml' && f.type === 'file');
+      const extensions = ['.dbml', '.md', '.markdown', '.yaml', '.yml'];
+      for (const ext of extensions) {
+        fileExists = this.files.find((f) => f.path === resolved + ext && f.type === 'file');
+        if (fileExists) break;
+      }
+    }
+    if (!fileExists) {
+      const filename = referencePath.split('/').pop() || '';
+      const matches = filename
+        ? this.files.filter(
+            (f) =>
+              f.type === 'file' &&
+              (f.path === filename || f.path.endsWith('/' + filename))
+          )
+        : [];
+      if (matches.length === 1) fileExists = matches[0];
     }
 
     if (fileExists) {
@@ -729,6 +728,7 @@ export class AppRoot extends LitElement {
             <folder-tree slot="files"></folder-tree>
             <workspace-search-panel slot="search"></workspace-search-panel>
             <outline-panel slot="outline"></outline-panel>
+            <project-manager-view slot="projects"></project-manager-view>
           </workspace-sidebar>
 
           <div slot="editor" class="editor-pane">

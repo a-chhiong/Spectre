@@ -200,19 +200,7 @@ export class WorkspaceLayout extends LitElement {
       display: none !important;
     }
 
-    /* Phone breakpoint: single-pane shell, Explorer becomes a slide-over sheet */
-    :host(.phone-layout) {
-      display: block;
-    }
-
-    :host(.phone-layout) .column {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: none;
-    }
-
+    /* Phone breakpoint: vertical Split/Write/Read panes; Explorer becomes a slide-over sheet */
     :host(.phone-layout) .editor-col,
     :host(.phone-layout) .previewer-col {
       z-index: 1;
@@ -228,10 +216,6 @@ export class WorkspaceLayout extends LitElement {
       border-right: 1px solid var(--border, #e3e6ea);
       box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
       animation: phone-drawer-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    :host(.phone-layout) .splitter {
-      display: none !important;
     }
 
     :host(.phone-layout) .drawer-backdrop {
@@ -421,7 +405,7 @@ export class WorkspaceLayout extends LitElement {
   }
 
   _applyLayoutClasses() {
-    const vertical = !this.phoneMode && this.isMobileLayout;
+    const vertical = this.phoneMode || this.isMobileLayout;
     this.classList.toggle('layout-vertical', vertical);
     this.classList.toggle('phone-layout', !!this.phoneMode);
   }
@@ -430,14 +414,7 @@ export class WorkspaceLayout extends LitElement {
     const editorCol = this.renderRoot?.querySelector('.editor-col');
     const previewCol = this.renderRoot?.querySelector('.previewer-col');
 
-    if (this.phoneMode) {
-      this.style.gridTemplateColumns = '';
-      if (editorCol) editorCol.style.flex = '';
-      if (previewCol) previewCol.style.flex = '';
-      return;
-    }
-
-    if (this.isMobileLayout) {
+    if (this.phoneMode || this.isMobileLayout) {
       this.style.gridTemplateColumns = '';
       if (editorCol && previewCol) {
         if (this.editorVisible && this.previewVisible) {
@@ -518,7 +495,7 @@ export class WorkspaceLayout extends LitElement {
     const handlePointerMove = (moveEvent) => {
       const containerRect = this.getBoundingClientRect();
 
-      if (this.isMobileLayout && !this.phoneMode) {
+      if (this.isMobileLayout || this.phoneMode) {
         const totalAvailableHeight = Math.max(1, containerRect.height - 1);
         const dragRelativeY = moveEvent.clientY - containerRect.top;
         const previewPercent = Math.max(15, Math.min(85, (dragRelativeY / totalAvailableHeight) * 100));

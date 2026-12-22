@@ -1,5 +1,28 @@
 import type { WorkspaceFile } from '../types/workspace';
 
+const REFERENCE_SUFFIX_INDEX_RE = /[?#]/;
+
+/**
+ * Normalize a local Markdown link/image reference for filesystem lookup.
+ * Markdown renderers percent-encode destinations (notably Windows backslashes
+ * become `%5C`), so decode the path portion, convert separators to `/`, and
+ * keep any `?query` / `#fragment` suffix intact.
+ */
+export function decodeLocalReferencePath(reference: string): string {
+  const value = String(reference || '').trim();
+  if (!value) return '';
+  const suffixIndex = value.search(REFERENCE_SUFFIX_INDEX_RE);
+  const rawPath = suffixIndex === -1 ? value : value.slice(0, suffixIndex);
+  const suffix = suffixIndex === -1 ? '' : value.slice(suffixIndex);
+  let decoded = rawPath;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    // Keep malformed percent sequences literal instead of throwing.
+  }
+  return `${decoded.replace(/\\/g, '/')}${suffix}`;
+}
+
 /** Resolve a relative path against a base file path (or directory if basePathIsDir). */
 export function resolvePath(basePath: string, relativePath: string, basePathIsDir = false): string {
   const baseSegments = basePath ? basePath.split('/').filter(Boolean) : [];

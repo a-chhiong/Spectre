@@ -27,6 +27,10 @@ function fakeWebview() {
   } as unknown as Parameters<typeof rewriteMarkdownAssets>[2];
 }
 
+function docUriFor(fsPath: string): Parameters<typeof rewriteMarkdownAssets>[1] {
+  return { scheme: 'file', fsPath } as Parameters<typeof rewriteMarkdownAssets>[1];
+}
+
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -37,9 +41,6 @@ describe('rewriteMarkdownAssets', () => {
   it('rewrites local markdown and HTML image sources and leaves remote URLs alone', () => {
     const dir = createTempDir();
     fs.writeFileSync(path.join(dir, 'pic.png'), 'x');
-    const docUri = { scheme: 'file', fsPath: path.join(dir, 'doc.md') } as Parameters<
-      typeof rewriteMarkdownAssets
-    >[1];
     const content = [
       '![alt](pic.png "title")',
       '![remote](https://example.com/a.png)',
@@ -47,12 +48,57 @@ describe('rewriteMarkdownAssets', () => {
       '![missing](nope.png)'
     ].join('\n');
 
-    const result = rewriteMarkdownAssets(content, docUri, fakeWebview(), []);
+    const result = rewriteMarkdownAssets(content, docUriFor(path.join(dir, 'doc.md')), fakeWebview(), []);
 
     expect(result).toContain('![alt](webview://local/pic.png "title")');
     expect(result).toContain('![remote](https://example.com/a.png)');
     expect(result).toContain('<img src="webview://local/pic.png" alt="x" />');
     expect(result).toContain('![missing](nope.png)');
+  });
+
+  it('resolves Windows backslash paths with parentheses and CJK names', () => {
+    const dir = createTempDir();
+    const drawioDir = path.join(dir, 'drawio');
+    fs.mkdirSync(drawioDir);
+    const filename = '貴賓室系統架構_CI-網路架構(PRD).webp';
+    fs.writeFileSync(path.join(drawioDir, filename), 'x');
+
+    const content = `![arch](drawio\\${filename})`;
+    const result = rewriteMarkdownAssets(content, docUriFor(path.join(dir, 'readme.md')), fakeWebview(), []);
+
+    expect(result).toBe(`![arch](webview://local/${filename})`);
+  });
+
+  it('decodes percent-encoded paths, preserves titles, and handles HTML img tags', () => {
+    const dir = createTempDir();
+    const docsDir = path.join(dir, 'My Docs');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'pic (1).png'), 'x');
+    const content = [
+      '![a](My%20Docs/pic%20(1).png "title")',
+      '<img alt="a" src="My Docs\\pic (1).png" />',
+      '```md',
+      '![example](My%20Docs/pic%20(1).png)',
+      '```',
+      '`![inline](My%20Docs/pic%20(1).png)`'
+    ].join('\n');
+
+    const result = rewriteMarkdownAssets(content, docUriFor(path.join(dir, 'doc.md')), fakeWebview(), []);
+
+    expect(result).toContain('![a](webview://local/pic (1).png "title")');
+    expect(result).toContain('<img alt="a" src="webview://local/pic (1).png" />');
+    expect(result).toContain('![example](My%20Docs/pic%20(1).png)');
+    expect(result).toContain('`![inline](My%20Docs/pic%20(1).png)`');
+  });
+
+  it('rewrites reference-style image definitions with special characters', () => {
+    const dir = createTempDir();
+    fs.mkdirSync(path.join(dir, 'drawio'));
+    fs.writeFileSync(path.join(dir, 'drawio', 'arch(SIT).webp'), 'x');
+    const content = '[arch]: drawio\\arch(SIT).webp "Architecture"\n\n![arch][arch]';
+
+    const result = rewriteMarkdownAssets(content, docUriFor(path.join(dir, 'doc.md')), fakeWebview(), []);
+    expect(result).toContain('[arch]: webview://local/arch(SIT).webp "Architecture"');
   });
 
   it('resolves workspace-root relative image paths', () => {
@@ -62,14 +108,11 @@ describe('rewriteMarkdownAssets', () => {
     fs.mkdirSync(docsDir);
     fs.mkdirSync(assetsDir);
     fs.writeFileSync(path.join(assetsDir, 'diagram.svg'), '<svg/>');
-    const docUri = { scheme: 'file', fsPath: path.join(docsDir, 'guide.md') } as Parameters<
-      typeof rewriteMarkdownAssets
-    >[1];
     const folders = [{ uri: { fsPath: root } }] as unknown as Parameters<
       typeof rewriteMarkdownAssets
     >[3];
 
-    const result = rewriteMarkdownAssets('![d](/assets/diagram.svg)', docUri, fakeWebview(), folders);
+    const result = rewriteMarkdownAssets('![d](/assets/diagram.svg)', docUriFor(path.join(docsDir, 'guide.md')), fakeWebview(), folders);
     expect(result).toBe('![d](webview://local/diagram.svg)');
   });
 

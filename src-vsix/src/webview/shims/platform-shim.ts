@@ -2,6 +2,10 @@ import { requestHost } from '../bridge';
 
 export type SaveFileData = string | Uint8Array | Blob;
 
+export interface SaveFileOptions {
+  defaultPath?: string;
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   const chunkSize = 0x2000;
@@ -15,7 +19,8 @@ function bytesToBase64(bytes: Uint8Array): string {
 export async function saveFilePlatform(
   filename: string,
   data: SaveFileData,
-  mime = 'application/octet-stream'
+  mime = 'application/octet-stream',
+  _options: SaveFileOptions = {}
 ): Promise<boolean> {
   try {
     let payloadData: string;

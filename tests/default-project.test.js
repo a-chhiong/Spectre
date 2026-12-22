@@ -21,9 +21,9 @@ function listFiles(dir, root = dir) {
   return files;
 }
 
-describe('examples/default', () => {
+describe('examples/projects/sample', () => {
   it('is the real copy of the default project template', () => {
-    const root = path.join(repoRoot, 'examples', 'default');
+    const root = path.join(repoRoot, 'examples', 'projects', 'sample');
     const exampleFiles = listFiles(root).sort();
     const templateFiles = getInitialProjectFiles('test-key')
       .map((file) => ({ path: file.path, content: file.content }))

@@ -13,6 +13,7 @@ import { formatDocument } from '../src/utils/format-document.js';
 import { computeDiagnostics } from '../src/utils/diagnostics.js';
 import { renderMarkdownToHtml } from '../src/utils/markdown-render.js';
 import { findPointerLine, getWordAt, replaceSymbol } from '../src/utils/symbol-refs.js';
+import { decodeLocalReferencePath, resolvePath } from '../src/utils/path-utils.js';
 import { replaceInContent, searchWorkspace } from '../src/utils/workspace-search.js';
 
 describe('markdown formatting helpers', () => {
@@ -96,6 +97,15 @@ describe('markdown TOC / renderer extras', () => {
     expect(html).toContain('md-table-frame');
   });
 
+  it('normalizes Windows and percent-encoded local links for workspace navigation', () => {
+    const html = renderMarkdownToHtml(
+      '[readme](infra\\readme.md)\n\n[doc](docs\\My%20File(1).md)'
+    );
+    expect(html).toContain('data-href="infra/readme.md"');
+    expect(html).toContain('data-href="docs/My File(1).md"');
+    expect(html).not.toContain('%5C');
+  });
+
   it('renders MPK-compatible alerts, task lists and encoded diagram placeholders', () => {
     const md = `> [!NOTE]\n> Alert body\n\n- [x] Done\n\n\`\`\`mermaid\ngraph TD\n  A --> B\n\`\`\`\n\n\`\`\`plantuml\n@startuml\nAlice -> Bob : Hi\n@enduml\n\`\`\`\n`;
     const html = renderMarkdownToHtml(md);
@@ -146,6 +156,15 @@ describe('diagnostics', () => {
     expect(pumlInMd.some((d) => d.message.includes('PlantUML include not found'))).toBe(true);
     const dbml = computeDiagnostics('auth.dbml', 'Table users {\n id int\n}\nRef: posts.user_id > users.id\n', files);
     expect(dbml.some((d) => d.message.includes('Unknown table in Ref: posts'))).toBe(true);
+  });
+});
+
+describe('local path references', () => {
+  it('decodes marked-encoded Windows paths while keeping query/fragment suffixes', () => {
+    expect(decodeLocalReferencePath('infra%5Creadme.md#intro')).toBe('infra/readme.md#intro');
+    expect(decodeLocalReferencePath('docs/My%20File(1).md')).toBe('docs/My File(1).md');
+    expect(decodeLocalReferencePath('diagrams/100%25.png')).toBe('diagrams/100%.png');
+    expect(resolvePath('infra/guide.md', 'infra\\readme.md')).toBe('infra/infra/readme.md');
   });
 });
 

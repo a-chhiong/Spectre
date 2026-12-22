@@ -5,7 +5,9 @@ import dbdocsCss from '../components/dbml-viewer.css?raw';
 import { sanitizeSpec } from './spec-resolver.js';
 import { formatDocument } from './format-document';
 import { saveFilePlatform } from '../services/platform';
+import { isTauri } from '../services/storage/runtime';
 import { fetchRemoteImages, isRemoteImageSource } from './remote-image-fetcher';
+import { dirname } from './path-utils';
 
 const SWAGGER_UI_VERSION = '5.36.0';
 const SWAGGER_UI_CDN_CSS = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${SWAGGER_UI_VERSION}/swagger-ui.css`;
@@ -32,39 +34,77 @@ function getCdnHeadTags(mode) {
 }
 
 /**
- * Helper: Normalize a filename segment to lowercase alphanumerics, underscores and dashes.
+ * Helper: Make a filename segment safe on Windows/macOS/Linux while keeping
+ * Unicode document names (e.g. CJK) and their original casing intact.
  * @param {string} value Raw filename segment
  * @returns {string}
  */
 function sanitizeFilenameSegment(value) {
   return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .normalize('NFC')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.]+|[\s.]+$/g, '')
+    .slice(0, 120);
 }
 
 /**
- * Helper: Get filename safe for saving, prefixed by the project name
+ * Helper: Get a filename safe for saving, derived from the active document
+ * name (falling back to the project name).
  * @param {string} projectName Name of the active project
  * @param {Object|null} activeFile Active file object
- * @param {string} suffix Suffix to append (e.g. "-diagram.svg")
+ * @param {string} suffix Suffix to append (e.g. ".html" or "-diagram.svg")
  * @param {string|null} [scope] Optional override for the base name (e.g. a DBML table path)
  * @returns {string}
  */
 export function getExportFilename(projectName, activeFile, suffix, scope = null) {
-  const cleanProjName = sanitizeFilenameSegment(projectName) || 'project';
-
   let baseName = '';
   if (scope) {
-    baseName = sanitizeFilenameSegment(scope);
+    baseName = sanitizeFilenameSegment(scope).replace(/\./g, '_');
   } else if (activeFile && activeFile.path) {
-    baseName = sanitizeFilenameSegment(activeFile.path.split('/').pop().replace(/\.[^/.]+$/, ''));
+    const filename = String(activeFile.path).split(/[\\/]/).pop() || '';
+    baseName = sanitizeFilenameSegment(filename.replace(/\.[^/.]+$/, ''));
   }
 
   if (baseName) {
-    return `${cleanProjName}_${baseName}${suffix}`;
+    return `${baseName}${suffix}`;
   }
+  const cleanProjName = sanitizeFilenameSegment(projectName) || 'project';
   return `${cleanProjName}${suffix}`;
+}
+
+/**
+ * Resolve a default save path for native (Tauri) save dialogs. Physical
+ * projects save beside the active document inside the project folder so the
+ * dialog opens in the document's directory instead of the process cwd.
+ * @param {Object|null} activeFile
+ * @param {string} filename
+ * @returns {Promise<{ defaultPath?: string }>}
+ */
+async function getExportSaveOptions(activeFile, filename) {
+  if (!isTauri()) return {};
+  try {
+    const { projectManager } = await import('../services/project-manager');
+    const projectKey = projectManager.currentProjectKey$?.value;
+    const projects = projectManager.projects$?.value || [];
+    const project = projects.find((entry) => entry.key === projectKey);
+    const rootPath = project && project.rootPath;
+    if (!rootPath) return {};
+    const separator = rootPath.includes('\\') && !rootPath.includes('/') ? '\\' : '/';
+    const relativeDir = dirname(String(activeFile?.path || ''));
+    const cleanRoot = String(rootPath).replace(/[\\/]+$/, '');
+    const directory = relativeDir
+      ? `${cleanRoot}${separator}${relativeDir.split('/').join(separator)}`
+      : cleanRoot;
+    return { defaultPath: `${directory}${separator}${filename}` };
+  } catch {
+    return {};
+  }
+}
+
+async function saveExportFile(activeFile, filename, data, mime) {
+  const options = await getExportSaveOptions(activeFile, filename);
+  return saveFilePlatform(filename, data, mime, options);
 }
 
 function escapeHtml(value) {
@@ -649,8 +689,8 @@ export const exporterService = {
       }
 
       const svgString = new XMLSerializer().serializeToString(svgClone);
-      const filename = getExportFilename(projectName, activeFile, '-diagram.svg');
-      await saveFilePlatform(filename, svgString, 'image/svg+xml');
+      const filename = getExportFilename(projectName, activeFile, '.svg');
+      await saveExportFile(activeFile, filename, svgString, 'image/svg+xml');
     } catch (err) {
       console.error('Error exporting SVG:', err);
       alert('Failed to export SVG: ' + err.message);
@@ -670,8 +710,8 @@ export const exporterService = {
       const canvas = await svgToCanvas(svg);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('Failed to encode PNG');
-      const filename = getExportFilename(projectName, activeFile, '-diagram.png');
-      await saveFilePlatform(filename, blob, 'image/png');
+      const filename = getExportFilename(projectName, activeFile, '.png');
+      await saveExportFile(activeFile, filename, blob, 'image/png');
     } catch (err) {
       console.error('Error exporting PNG:', err);
       alert('Failed to export PNG: ' + err.message);
@@ -692,8 +732,10 @@ export const exporterService = {
       return;
     }
 
-    const filename = getExportFilename(projectName, activeFile, '-preview.html', scope);
-    const title = (activeFile && activeFile.path ? activeFile.path.split('/').pop() : 'Spectre Document') || 'Spectre Document';
+    const filename = getExportFilename(projectName, activeFile, '.html', scope);
+    const title =
+      (activeFile && activeFile.path ? activeFile.path.split(/[\\/]/).pop() : 'Spectre Document') ||
+      'Spectre Document';
     const isDbml = Boolean(activeFile && String(activeFile.path || '').toLowerCase().endsWith('.dbml'));
     const standaloneHtml = buildStandaloneHtml({
       title,
@@ -703,7 +745,7 @@ export const exporterService = {
         ? 'markdown-body markdown-preview dbml-preview crossnote'
         : 'markdown-body markdown-preview crossnote'
     });
-    await saveFilePlatform(filename, standaloneHtml, 'text/html');
+    await saveExportFile(activeFile, filename, standaloneHtml, 'text/html');
   },
 
   /**
@@ -715,8 +757,10 @@ export const exporterService = {
       return;
     }
 
-    const filename = getExportFilename(projectName, activeFile, '-diagram.html');
-    const title = (activeFile && activeFile.path ? activeFile.path.split('/').pop() : 'Spectre Diagram') || 'Spectre Diagram';
+    const filename = getExportFilename(projectName, activeFile, '.html');
+    const title =
+      (activeFile && activeFile.path ? activeFile.path.split(/[\\/]/).pop() : 'Spectre Diagram') ||
+      'Spectre Diagram';
     const bodyHtml = `<div class="diagram-container" style="display:flex;justify-content:center;align-items:center;min-height:60vh;">${renderedHtml}</div>`;
     const standaloneHtml = buildStandaloneHtml({
       title,
@@ -728,7 +772,7 @@ export const exporterService = {
 .plantuml-svg-container { padding: 1rem; }
 `
     });
-    await saveFilePlatform(filename, standaloneHtml, 'text/html');
+    await saveExportFile(activeFile, filename, standaloneHtml, 'text/html');
   },
 
   /**
@@ -739,8 +783,10 @@ export const exporterService = {
       alert('No HTML file selected to export.');
       return;
     }
-    const filename = getExportFilename(projectName, activeFile, '.html');
-    await saveFilePlatform(filename, activeFile.content || '', 'text/html');
+    const lowerPath = String(activeFile.path || '').toLowerCase();
+    const suffix = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm') ? '-export.html' : '.html';
+    const filename = getExportFilename(projectName, activeFile, suffix);
+    await saveExportFile(activeFile, filename, activeFile.content || '', 'text/html');
   },
 
   /**
@@ -751,7 +797,7 @@ export const exporterService = {
       alert('No data file selected to export.');
       return;
     }
-    const filename = getExportFilename(projectName, activeFile, '-preview.html');
+    const filename = getExportFilename(projectName, activeFile, '.html');
     const formatted = formatDocument(activeFile.path, activeFile.content);
     if (formatted.error) {
       alert('Could not format document: ' + formatted.error);
@@ -759,7 +805,7 @@ export const exporterService = {
     }
     const isJson = activeFile.path.toLowerCase().endsWith('.json');
     const kind = isJson ? 'JSON' : 'YAML';
-    const title = activeFile.path.split('/').pop() || 'Spectre Data';
+    const title = activeFile.path.split(/[\\/]/).pop() || 'Spectre Data';
     const bodyHtml = `
       <div class="structured-export">
         <div class="structured-export-header">
@@ -784,7 +830,7 @@ export const exporterService = {
       mode,
       articleClass: 'markdown-body spectre-export-body'
     });
-    await saveFilePlatform(filename, standaloneHtml, 'text/html');
+    await saveExportFile(activeFile, filename, standaloneHtml, 'text/html');
   },
 
   /**
@@ -803,7 +849,7 @@ export const exporterService = {
     }
 
     const exportMode = normalizeExportMode(mode);
-    const filename = getExportFilename(projectName, activeFile, '-preview.html', scope);
+    const filename = getExportFilename(projectName, activeFile, '.html', scope);
     const sanitizedSpec = sanitizeSpec(JSON.parse(JSON.stringify(spec)));
     const specJson = JSON.stringify(sanitizedSpec).replace(/</g, '\\u003c');
 
@@ -856,7 +902,7 @@ ${exportMode === 'offline' ? `  <script>${swaggerJs}</script>` : ''}
 </body>
 </html>`;
 
-    await saveFilePlatform(filename, standaloneHtml, 'text/html');
+    await saveExportFile(activeFile, filename, standaloneHtml, 'text/html');
   },
 
   /**
@@ -871,7 +917,7 @@ ${exportMode === 'offline' ? `  <script>${swaggerJs}</script>` : ''}
    * Export Document / DBML to PDF with optional cover page, using native print.
    */
   async exportDocumentPDF(projectName, activeFile, scope = null, options = {}) {
-    const filename = getExportFilename(projectName, activeFile, '-preview.pdf', scope);
+    const filename = getExportFilename(projectName, activeFile, '.pdf', scope);
     const originalTitle = document.title;
     document.title = filename.replace(/\.pdf$/i, '');
 
@@ -879,7 +925,10 @@ ${exportMode === 'offline' ? `  <script>${swaggerJs}</script>` : ''}
     if (options.cover && activeFile) {
       const target = document.getElementById('previewer-target');
       if (target) {
-        const docName = (activeFile.path.split('/').pop() || 'Document').replace(/\.[^/.]+$/, '');
+        const docName = (activeFile.path.split(/[\\/]/).pop() || 'Document').replace(
+          /\.[^/.]+$/,
+          ''
+        );
         coverEl = document.createElement('div');
         coverEl.className = 'print-cover';
         const kicker = document.createElement('div');

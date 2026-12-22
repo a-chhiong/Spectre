@@ -1,0 +1,17 @@
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ede9fe"
+    primaryTextColor: "#4c1d95"
+    primaryBorderColor: "#7c3aed"
+    lineColor: "#64748b"
+  flowchart:
+    curve: basis
+---
+flowchart LR
+  Idea["Idea"] --> Decision["Decision"]
+  Decision --> Outcome["Outcome"]
+
+  classDef phase fill:#ede9fe,stroke:#7c3aed,stroke-width:1.5px,color:#4c1d95
+  class Idea,Decision,Outcome phase

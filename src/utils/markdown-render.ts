@@ -3,6 +3,7 @@ import markedFootnote from 'marked-footnote';
 import emojiMap from 'markdown-it-emoji/lib/data/full.mjs';
 import { replaceTocMarker, slugifyHeading, stripInlineMarkdown } from './markdown-toc';
 import { renderDiffBlock } from './diff-plugin';
+import { decodeLocalReferencePath } from './path-utils';
 
 export type TableStyle = 'unified' | 'github' | 'striped' | 'bordered' | 'minimal';
 export const TABLE_STYLES: TableStyle[] = ['unified', 'github', 'striped', 'bordered', 'minimal'];
@@ -158,7 +159,18 @@ export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOp
         return `<a href="${safeHref}"${titleAttr}>${text}</a>`;
       }
       if (!/^https?:\/\//i.test(rawHref) && !/^mailto:/i.test(rawHref)) {
-        return `<a href="${safeHref}" class="workspace-link" data-href="${safeHref}"${titleAttr}>${text}</a>`;
+        // marked percent-encodes destinations (Windows `\` becomes `%5C`).
+        // Store a decoded, slash-normalized path for workspace navigation and
+        // use an encoded URL for the real href.
+        const localHref = decodeLocalReferencePath(rawHref);
+        const localAttr = escapeAttr(localHref);
+        let safeLocalUrl = localAttr;
+        try {
+          safeLocalUrl = escapeAttr(encodeURI(localHref));
+        } catch {
+          // Keep the escaped literal if the destination is malformed.
+        }
+        return `<a href="${safeLocalUrl}" class="workspace-link" data-href="${localAttr}"${titleAttr}>${text}</a>`;
       }
       return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer"${titleAttr}>${text}</a>`;
     },

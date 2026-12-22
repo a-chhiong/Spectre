@@ -5,7 +5,7 @@ import { settingsService } from '../services/settings';
 import { shellIcon } from '../utils/shell-icons';
 import packageJson from '../../package.json';
 
-export type ExplorerView = 'files' | 'search' | 'outline';
+export type ExplorerView = 'files' | 'search' | 'outline' | 'projects';
 export type LayoutMode = 'split' | 'editor' | 'preview';
 
 const icon = (name: string, className = 'ic'): TemplateResult => shellIcon(name, className);
@@ -89,7 +89,7 @@ export class ActivityRail extends LitElement {
       flex-direction: column;
       align-items: center;
       gap: 2px;
-      margin-top: 16px;
+      margin-top: 4px;
       position: relative;
     }
 
@@ -399,13 +399,22 @@ export class ActivityRail extends LitElement {
         min-height: 46px;
         flex-direction: row;
         align-items: center;
-        gap: 2px;
-        padding: calc(4px + env(safe-area-inset-top, 0px)) 6px 4px;
+        gap: 1px;
+        padding: calc(4px + env(safe-area-inset-top, 0px)) 4px 4px;
         background: var(--bg-chrome, #f7f8fa);
         border-right: 0;
         border-bottom: 1px solid var(--border, #e3e6ea);
       }
-      .rail-logo,
+      .rail-logo {
+        display: grid;
+        width: 26px;
+        height: 32px;
+        flex: 0 0 26px;
+      }
+      .rail-logo img {
+        width: 19px;
+        height: 19px;
+      }
       .rail-fullscreen {
         display: none;
       }
@@ -416,32 +425,30 @@ export class ActivityRail extends LitElement {
         margin-top: 0;
       }
       .rail-btn {
-        width: 34px;
-        height: 34px;
-        border-radius: 9px;
+        width: 30px;
+        height: 32px;
+        border-radius: 8px;
       }
       .rail-btn .ic {
-        width: 18px;
-        height: 18px;
+        width: 17px;
+        height: 17px;
       }
       .rail-btn.is-active::before {
         display: none;
       }
       .rail-spacer {
-        flex: 1 1 4px;
+        flex: 1 1 0;
+        min-width: 0;
         min-height: 0;
       }
       .view-switch {
         flex-direction: row;
-        gap: 2px;
+        gap: 1px;
       }
       .view-seg {
-        width: 34px;
-        height: 34px;
-        border-radius: 9px;
-      }
-      .view-seg[data-layout='split'] {
-        display: none;
+        width: 30px;
+        height: 32px;
+        border-radius: 8px;
       }
       .prefs-pop {
         position: absolute;
@@ -588,6 +595,12 @@ export class ActivityRail extends LitElement {
         </div>
 
         <div class="rail-views">
+          ${this.renderExplorerButton(
+            'projects',
+            'Project manager',
+            'Project manager',
+            icon('projects')
+          )}
           ${this.renderExplorerButton(
             'files',
             'Explorer',

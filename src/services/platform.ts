@@ -2,6 +2,11 @@ import { isTauri } from './storage/runtime';
 
 export type SaveFileData = string | Uint8Array | Blob;
 
+export interface SaveFileOptions {
+  /** Suggested absolute path (or filename) shown by native save dialogs. */
+  defaultPath?: string;
+}
+
 function downloadInBrowser(filename: string, blob: Blob): void {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -15,7 +20,8 @@ function downloadInBrowser(filename: string, blob: Blob): void {
 export async function saveFilePlatform(
   filename: string,
   data: SaveFileData,
-  mime = 'application/octet-stream'
+  mime = 'application/octet-stream',
+  options: SaveFileOptions = {}
 ): Promise<boolean> {
   if (isTauri()) {
     try {
@@ -23,7 +29,7 @@ export async function saveFilePlatform(
         import('@tauri-apps/plugin-dialog'),
         import('@tauri-apps/plugin-fs')
       ]);
-      const target = await save({ defaultPath: filename });
+      const target = await save({ defaultPath: options.defaultPath || filename });
       if (!target) return false;
       if (typeof data === 'string') {
         await fs.writeTextFile(target, data);

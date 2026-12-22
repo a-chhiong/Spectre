@@ -424,8 +424,8 @@ export class PreviewSession {
 
   private getDefaultSaveDirectory(): vscode.Uri {
     if (this.activeDocument && this.activeDocument.uri.scheme === 'file') {
-      const folder = vscode.workspace.getWorkspaceFolder(this.activeDocument.uri);
-      if (folder) return folder.uri;
+      // Default to the source document's directory so exported files land
+      // beside the document (e.g. docs/guide.md -> docs/guide.html).
       return vscode.Uri.file(path.dirname(this.activeDocument.uri.fsPath));
     }
     const firstFolder = vscode.workspace.workspaceFolders?.[0];

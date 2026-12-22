@@ -7,7 +7,7 @@ export class WorkspaceSidebar extends LitElement {
     activeView: { type: String }
   };
 
-  declare activeView: 'files' | 'search' | 'outline';
+  declare activeView: 'files' | 'search' | 'outline' | 'projects';
 
   static styles = css`
     :host {
@@ -57,7 +57,9 @@ export class WorkspaceSidebar extends LitElement {
 
   render(): TemplateResult {
     return html`
-      <folder-header .activeView=${this.activeView}></folder-header>
+      ${this.activeView === 'files'
+        ? html`<folder-header .activeView=${this.activeView}></folder-header>`
+        : ''}
       <div class="explorer-body">
         <div class="pane" ?hidden=${this.activeView !== 'files'}>
           <slot name="files"></slot>
@@ -67,6 +69,9 @@ export class WorkspaceSidebar extends LitElement {
         </div>
         <div class="pane" ?hidden=${this.activeView !== 'outline'}>
           <slot name="outline"></slot>
+        </div>
+        <div class="pane" ?hidden=${this.activeView !== 'projects'}>
+          <slot name="projects"></slot>
         </div>
       </div>
       <explorer-status-foot></explorer-status-foot>

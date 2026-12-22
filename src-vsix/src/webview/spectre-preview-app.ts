@@ -270,7 +270,7 @@ export class SpectrePreviewApp extends LitElement {
       e.preventDefault();
       const refPath = workspaceLink.getAttribute('data-href') || '';
       if (!refPath || refPath.startsWith('#')) return;
-      const rawPath = refPath.split('#')[0];
+      const rawPath = refPath.split('#')[0].split('?')[0];
       if (/^(https?:|mailto:|data:|blob:)/i.test(rawPath)) {
         postToHost({ type: 'open-external', href: refPath });
         return;

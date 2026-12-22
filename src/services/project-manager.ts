@@ -293,18 +293,10 @@ export class ProjectManager {
    */
   async createNewProject(name: string, cleanStart = false, template?: ProjectTemplateId): Promise<boolean> {
     const key = makeProjectKey();
-    const minimalYaml = `openapi: 3.0.3
-info:
-  title: ${name}
-  version: 1.0.0
-paths: {}
-`;
 
     const buildFiles = (): WorkspaceFile[] => {
       if (template) return buildTemplateFiles(key, template, name);
-      if (cleanStart) {
-        return [{ projectKey: key, path: 'openapi.yaml', content: minimalYaml, type: 'file' }];
-      }
+      if (cleanStart) return buildTemplateFiles(key, 'blank', name);
       return getInitialProjectFiles(key) as WorkspaceFile[];
     };
 

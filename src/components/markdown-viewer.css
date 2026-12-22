@@ -998,12 +998,16 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 
 .inline-diagram-viewport {
   max-width: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
+  /* Stay outside the scroll chain at default zoom so wheel / touch fling over
+     a diagram scrolls the Markdown document normally. It only becomes a
+     scroll container while zoomed, and even then overscroll chains to the
+     parent document. */
+  overflow: visible;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
-  /* Allow single-finger vertical page scroll while leaving two-finger pinch
-     gestures to the diagram zoom handler instead of browser page zoom. */
-  touch-action: pan-y;
+  /* Native single-finger panning (page + zoomed diagram) stays with the
+     browser; two-finger pinch is handled by our pointer handlers. */
+  touch-action: pan-x pan-y;
 }
 
 .inline-diagram-stage {
@@ -1016,17 +1020,22 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   flex: 0 0 auto;
 }
 
-/* When zoomed wider than the card, left-align so the entire enlarged SVG is
-   reachable by scrolling instead of being centered into unreachable overflow. */
-.inline-diagram-interactive.is-zoomed .inline-diagram-stage {
-  justify-content: flex-start;
-}
-
 .markdown-preview .mermaid[data-fit="actual"] .inline-diagram-stage,
 .markdown-preview .mermaid[data-fit="fit"] .inline-diagram-stage,
 .markdown-preview .plantuml-svg-container[data-fit="actual"] .inline-diagram-stage,
 .markdown-preview .plantuml-svg-container[data-fit="fit"] .inline-diagram-stage {
   justify-content: center;
+}
+
+/* When zoomed wider than the card, left-align and size the stage to the
+   enlarged SVG so its left edge starts at scrollLeft=0 and the whole diagram
+   is reachable. This must outrank the fit-mode centering rules above. */
+.markdown-preview .mermaid.inline-diagram-interactive.is-zoomed .inline-diagram-stage,
+.markdown-preview .plantuml-svg-container.inline-diagram-interactive.is-zoomed .inline-diagram-stage,
+.inline-diagram-interactive.is-zoomed .inline-diagram-stage {
+  justify-content: flex-start;
+  width: max-content;
+  min-width: 100%;
 }
 
 .markdown-preview .mermaid[data-fit="actual"] > svg,
@@ -1055,8 +1064,10 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 
 .inline-diagram-interactive.is-zoomed .inline-diagram-viewport,
 .inline-diagram-viewport.is-zoomed {
+  overflow: auto;
+  overscroll-behavior: auto;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-x pan-y;
 }
 
 .inline-diagram-interactive.is-dragging .inline-diagram-viewport,

@@ -606,6 +606,30 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   };
   inlineDiagramStates.set(host, state);
 
+  // Gesture state is shared by the inline card and the full-screen lightbox.
+  // It is reset on fit/zoom changes, views, and lightbox transitions so a
+  // stale pointer can never keep capturing wheel/touch scrolling.
+  const TAP_SLOP = 10;
+  let panning = false;
+  let panPointerId = null;
+  let panX = 0;
+  let panY = 0;
+  const activePointers = new Map();
+  let pinchState = null;
+  let tapCandidate = null;
+  const resetGestureState = () => {
+    panning = false;
+    panPointerId = null;
+    activePointers.clear();
+    pinchState = null;
+    tapCandidate = null;
+    host.classList.remove('is-dragging', 'is-pinching');
+    viewport.classList.remove('is-dragging', 'is-pinching');
+  };
+  const viewportHasOverflow = () =>
+    viewport.scrollWidth > viewport.clientWidth + 1 ||
+    viewport.scrollHeight > viewport.clientHeight + 1;
+
   const toolbar = document.createElement('div');
   toolbar.className = 'inline-diagram-toolbar';
   toolbar.setAttribute('role', 'group');
@@ -884,8 +908,9 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     resetSvgZoomStyles();
     if (zoomLabel) zoomLabel.textContent = '100%';
     dlZoomLabel.querySelector('.dl-zoom-text').textContent = '100%';
-    viewport.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
-    host.classList.remove('is-zoomed', 'is-dragging', 'is-pinching');
+    resetGestureState();
+    viewport.classList.remove('is-zoomed');
+    host.classList.remove('is-zoomed');
     updateFitButtons(normalized);
   };
   state.applyFitMode = applyFitMode;
@@ -1004,13 +1029,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     // Keep the card's footprint while its contents live in the dialog so the
     // document behind the lightbox does not jump.
     host.style.minHeight = `${host.offsetHeight}px`;
-    panning = false;
-    panPointerId = null;
-    pinchState = null;
-    activePointers.clear();
-    tapCandidate = null;
-    host.classList.remove('is-dragging', 'is-pinching');
-    viewport.classList.remove('is-dragging', 'is-pinching');
+    resetGestureState();
 
     // Wrap the stage in the same paper card treatment as the standalone
     // .puml/.mmd diagram-viewer.
@@ -1180,26 +1199,32 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
     { signal: abortController.signal }
   );
 
-  let panning = false;
-  let panPointerId = null;
-  let panX = 0;
-  let panY = 0;
-  const activePointers = new Map();
-  let pinchState = null;
-  let tapCandidate = null;
-
   const listenerOptions = { signal: abortController.signal };
+
+  const startPan = (e) => {
+    panning = true;
+    panPointerId = e.pointerId;
+    panX = e.clientX;
+    panY = e.clientY;
+    try {
+      viewport.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failures
+    }
+    host.classList.add('is-dragging');
+    viewport.classList.add('is-dragging');
+  };
 
   viewport.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.target.closest('.inline-diagram-toolbar')) return;
+      if (e.target.closest('.inline-diagram-toolbar, .inline-diagram-lightbox-trigger')) return;
 
       if (e.pointerType === 'touch') {
-        if (tapCandidate) {
+        if (activePointers.size > 0) {
           // A second finger down means pinch, not a tap.
           tapCandidate = null;
-        } else if (!e.target.closest('a')) {
+        } else if (!e.target.closest('a, button')) {
           tapCandidate = { id: e.pointerId, x: e.clientX, y: e.clientY };
         }
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1223,23 +1248,23 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
               // ignore pointer capture failures
             }
           }
-          e.preventDefault();
+          if (e.cancelable) e.preventDefault();
           return;
         }
+
+        // Inline cards leave single-finger drags to native browser scrolling
+        // (page/document scroll, or the zoomed viewport's horizontal scroll).
+        // Only the fixed full-screen lightbox pans with JS.
+        if (activePointers.size === 1 && lightboxDialog && viewportHasOverflow()) {
+          startPan(e);
+          if (e.cancelable) e.preventDefault();
+        }
+        return;
       }
 
-      if (e.button !== 0 || state.zoom <= 1.001) return;
-      panning = true;
-      panPointerId = e.pointerId;
-      panX = e.clientX;
-      panY = e.clientY;
-      try {
-        viewport.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore pointer capture failures
-      }
-      host.classList.add('is-dragging');
-      viewport.classList.add('is-dragging');
+      if (e.button !== 0) return;
+      if (!viewportHasOverflow()) return;
+      startPan(e);
       e.preventDefault();
     },
     listenerOptions
@@ -1248,13 +1273,13 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
   viewport.addEventListener(
     'pointermove',
     (e) => {
-      if (tapCandidate && e.pointerId === tapCandidate.id) {
-        if (Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10) {
-          tapCandidate = null;
-        }
-      }
       if (e.pointerType === 'touch' && activePointers.has(e.pointerId)) {
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (tapCandidate && tapCandidate.id === e.pointerId) {
+          if (Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > TAP_SLOP) {
+            tapCandidate = null;
+          }
+        }
         if (pinchState && activePointers.size >= 2) {
           const [a, b] = Array.from(activePointers.values()).slice(0, 2);
           const distance = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1268,7 +1293,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
           const ratio = state.zoom / Math.max(previousZoom, 0.001);
           viewport.scrollLeft = (scrollLeftBefore + localX) * ratio - localX;
           viewport.scrollTop = (scrollTopBefore + localY) * ratio - localY;
-          e.preventDefault();
+          if (e.cancelable) e.preventDefault();
           return;
         }
       }
@@ -1277,8 +1302,9 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       viewport.scrollTop -= e.clientY - panY;
       panX = e.clientX;
       panY = e.clientY;
+      if (e.cancelable) e.preventDefault();
     },
-    listenerOptions
+    { ...listenerOptions, passive: false }
   );
 
   const endPointer = (e, cancelled = false) => {
@@ -1288,7 +1314,7 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       tapCandidate &&
       tapCandidate.id === e.pointerId &&
       !pinchState &&
-      Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) <= 10;
+      Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) <= TAP_SLOP;
     if (e.pointerType === 'touch') {
       activePointers.delete(e.pointerId);
     }
@@ -1299,7 +1325,12 @@ function attachInlineDiagramControls(host, viewport, stage, svg, source, kind) {
       pinchState = null;
       host.classList.remove('is-pinching');
       viewport.classList.remove('is-pinching');
-      if (!cancelled && activePointers.size === 1 && state.zoom > 1.001) {
+      if (
+        !cancelled &&
+        lightboxDialog &&
+        activePointers.size === 1 &&
+        viewportHasOverflow()
+      ) {
         const [remainingId, point] = activePointers.entries().next().value;
         panning = true;
         panPointerId = remainingId;

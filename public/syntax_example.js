@@ -1,20 +1,20 @@
-// Default project templates.
-// The canonical files live under examples/default/ so the starter project can
+// Default project manifest.
+// The canonical files live under examples/projects/sample/ so the starter project can
 // be opened, previewed, and edited like any other workspace in the repo.
-import defaultYaml from '../examples/default/openapi/openapi.yaml?raw';
-import userPathYaml from '../examples/default/openapi/paths/users.yaml?raw';
-import userSchemaYaml from '../examples/default/openapi/components/schemas/user.yaml?raw';
-import defaultMermaid from '../examples/default/mermaid/template.mmd?raw';
-import defaultPlantUmlShared from '../examples/default/plantuml/shared.puml?raw';
-import defaultPlantUml from '../examples/default/plantuml/template.puml?raw';
-import defaultPlainYaml from '../examples/default/data/settings.yaml?raw';
-import defaultPlainJson from '../examples/default/data/sample.json?raw';
-import defaultMd from '../examples/default/markdown/description.md?raw';
-import defaultMdShowcase from '../examples/default/markdown/showcase.md?raw';
-import defaultMdSampleMermaid from '../examples/default/markdown/sample.mmd?raw';
-import defaultMdSharedPuml from '../examples/default/markdown/shared.puml?raw';
-import defaultMdTestPuml from '../examples/default/markdown/測試/sample.puml?raw';
-import defaultDbmlEcommerce from '../examples/default/dbml/ecommerce.dbml?raw';
+import defaultYaml from '../examples/projects/sample/openapi/openapi.yaml?raw';
+import userPathYaml from '../examples/projects/sample/openapi/paths/users.yaml?raw';
+import userSchemaYaml from '../examples/projects/sample/openapi/components/schemas/user.yaml?raw';
+import defaultMermaid from '../examples/projects/sample/mermaid/template.mmd?raw';
+import defaultPlantUmlShared from '../examples/projects/sample/plantuml/shared.puml?raw';
+import defaultPlantUml from '../examples/projects/sample/plantuml/template.puml?raw';
+import defaultPlainYaml from '../examples/projects/sample/data/settings.yaml?raw';
+import defaultPlainJson from '../examples/projects/sample/data/sample.json?raw';
+import defaultMd from '../examples/projects/sample/markdown/description.md?raw';
+import defaultMdShowcase from '../examples/projects/sample/markdown/showcase.md?raw';
+import defaultMdSampleMermaid from '../examples/projects/sample/markdown/sample.mmd?raw';
+import defaultMdSharedPuml from '../examples/projects/sample/markdown/shared.puml?raw';
+import defaultMdTestPuml from '../examples/projects/sample/markdown/測試/sample.puml?raw';
+import defaultDbmlEcommerce from '../examples/projects/sample/dbml/ecommerce.dbml?raw';
 
 export const DEFAULT_YAML = defaultYaml;
 export const USER_PATH_YAML = userPathYaml;
