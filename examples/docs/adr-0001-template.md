@@ -1,7 +1,7 @@
-# ADR-0001: {{projectName}}
+# ADR-0001: Spectre
 
 - **Status:** Proposed
-- **Date:** {{date}}
+- **Date:** 2026-12-23
 - **Deciders:** 
 
 [TOC]

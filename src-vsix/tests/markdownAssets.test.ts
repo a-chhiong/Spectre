@@ -69,6 +69,45 @@ describe('rewriteMarkdownAssets', () => {
     expect(result).toBe(`![arch](webview://local/${filename})`);
   });
 
+  it('rewrites every image in a document without duplicating trailing content', () => {
+    const dir = createTempDir();
+    const diagramsDir = path.join(dir, 'diagrams');
+    fs.mkdirSync(diagramsDir);
+    const names = ['topology(PRD).webp', 'topology(SIT).webp', 'topology(UAT).webp'];
+    for (const name of names) fs.writeFileSync(path.join(diagramsDir, name), 'x');
+
+    const content = [
+      '# Images',
+      '',
+      ...names.map((name) => `![${name}](diagrams\\${name})`),
+      '',
+      'Related document: [Infra README](infra\\readme.md)',
+      '',
+      'The End'
+    ].join('\n');
+
+    const result = rewriteMarkdownAssets(content, docUriFor(path.join(dir, 'README.md')), fakeWebview(), []);
+
+    for (const name of names) {
+      expect(result).toContain(`![${name}](webview://local/${name})`);
+    }
+    expect(result.match(/# Images/g)).toHaveLength(1);
+    expect(result.match(/The End/g)).toHaveLength(1);
+    expect(result.match(/Related document/g)).toHaveLength(1);
+  });
+
+  it('preserves angle-bracket destinations when rewriting', () => {
+    const dir = createTempDir();
+    fs.writeFileSync(path.join(dir, 'pic (1).png'), 'x');
+    const result = rewriteMarkdownAssets(
+      '![a](<pic (1).png> "title")',
+      docUriFor(path.join(dir, 'doc.md')),
+      fakeWebview(),
+      []
+    );
+    expect(result).toBe('![a](<webview://local/pic (1).png> "title")');
+  });
+
   it('decodes percent-encoded paths, preserves titles, and handles HTML img tags', () => {
     const dir = createTempDir();
     const docsDir = path.join(dir, 'My Docs');

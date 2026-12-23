@@ -6,6 +6,25 @@ import { getInitialProjectFiles } from '../public/syntax_example.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon'
+};
+
+function expectedFileContent(root, relativePath) {
+  const fullPath = path.join(root, relativePath);
+  const mime = IMAGE_MIME_BY_EXT[path.extname(relativePath).toLowerCase()];
+  if (mime) {
+    return `data:${mime};base64,${fs.readFileSync(fullPath).toString('base64')}`;
+  }
+  return fs.readFileSync(fullPath, 'utf8');
+}
+
 function listFiles(dir, root = dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -21,9 +40,9 @@ function listFiles(dir, root = dir) {
   return files;
 }
 
-describe('examples/projects/sample', () => {
+describe('examples', () => {
   it('is the real copy of the default project template', () => {
-    const root = path.join(repoRoot, 'examples', 'projects', 'sample');
+    const root = path.join(repoRoot, 'examples');
     const exampleFiles = listFiles(root).sort();
     const templateFiles = getInitialProjectFiles('test-key')
       .map((file) => ({ path: file.path, content: file.content }))
@@ -31,7 +50,7 @@ describe('examples/projects/sample', () => {
 
     expect(exampleFiles).toEqual(templateFiles.map((file) => file.path).sort());
     for (const file of templateFiles) {
-      expect(fs.readFileSync(path.join(root, file.path), 'utf8')).toBe(file.content);
+      expect(expectedFileContent(root, file.path)).toBe(file.content);
     }
   });
 });

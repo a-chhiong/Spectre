@@ -4,6 +4,11 @@ import type {
   ProjectRecord,
   WorkspaceFile
 } from '../../types/workspace';
+import {
+  bytesToDataUrl,
+  getRasterImageMimeType,
+  parseBase64DataUrl
+} from '../../utils/image-data';
 import type { StorageProvider, UnwatchFn, WriteFileResult } from './storage-provider';
 
 const IGNORED_NAMES = new Set([
@@ -143,13 +148,16 @@ export class TauriFSStorageProvider implements StorageProvider {
           });
           await walk(fullPath, relPath);
         } else if (entry.isFile) {
-          if (isBinaryFile(relPath)) continue;
+          const imageMime = getRasterImageMimeType(relPath);
+          if (!imageMime && isBinaryFile(relPath)) continue;
 
           try {
             const info = await fs.stat(fullPath);
             if (info.size > MAX_FILE_BYTES) continue;
 
-            const content = await fs.readTextFile(fullPath);
+            const content = imageMime
+              ? bytesToDataUrl(imageMime, await fs.readFile(fullPath))
+              : await fs.readTextFile(fullPath);
             const mtimeMs = info.mtime ? info.mtime.getTime() : Date.now();
             collected.push({
               projectKey: project.key,
@@ -177,11 +185,14 @@ export class TauriFSStorageProvider implements StorageProvider {
 
     if (!(await fs.exists(fullPath))) return null;
     const info = await fs.stat(fullPath);
-    if (!info.isFile || isBinaryFile(relPath) || info.size > MAX_FILE_BYTES) {
+    const imageMime = getRasterImageMimeType(relPath);
+    if (!info.isFile || (!imageMime && isBinaryFile(relPath)) || info.size > MAX_FILE_BYTES) {
       return null;
     }
 
-    const content = await fs.readTextFile(fullPath);
+    const content = imageMime
+      ? bytesToDataUrl(imageMime, await fs.readFile(fullPath))
+      : await fs.readTextFile(fullPath);
     const mtimeMs = info.mtime ? info.mtime.getTime() : Date.now();
     return {
       projectKey: project.key,
@@ -218,7 +229,12 @@ export class TauriFSStorageProvider implements StorageProvider {
     }
 
     this.markSelfWrite(fullPath);
-    await fs.writeTextFile(fullPath, content);
+    const imageData = getRasterImageMimeType(relPath) ? parseBase64DataUrl(content) : null;
+    if (imageData) {
+      await fs.writeFile(fullPath, imageData.bytes);
+    } else {
+      await fs.writeTextFile(fullPath, content);
+    }
 
     try {
       const updatedInfo = await fs.stat(fullPath);
@@ -282,7 +298,7 @@ export class TauriFSStorageProvider implements StorageProvider {
         for (const absPath of event.paths || []) {
           if (this.wasRecentlyWrittenByUs(absPath)) continue;
           const rel = toRelativePath(rootPath, absPath);
-          if (!rel || shouldIgnoreRelPath(rel) || isBinaryFile(rel)) continue;
+          if (!rel || shouldIgnoreRelPath(rel) || isBinaryFile(rel) || getRasterImageMimeType(rel)) continue;
           relPaths.push(rel);
         }
 

@@ -1,31 +1,103 @@
-# Spectre examples
+# Spectre Default Project
 
-Single source of truth for bundled example projects, project templates, and manual QA fixtures. The app imports these files directly (via Vite `?raw` imports in `public/syntax_example.js` and `src/utils/project-templates.ts`), so editing them here updates the default project and project templates everywhere.
+This is the single merged example project reused by the Spectre web app and the Tauri desktop app. It combines the OpenAPI workspace, Markdown showcase, DBML documentation, YAML/JSON samples, Mermaid/PlantUML diagrams, ADR template, and the Windows path-and-scroll QA fixture into one workspace.
 
-Every folder under `projects/` and `fixtures/` is a complete, self-contained workspace you can open directly.
+## What's inside
 
-## `projects/`
+- **OpenAPI** — [openapi/openapi.yaml](openapi/openapi.yaml), [openapi/minimal.yaml](openapi/minimal.yaml), `openapi/paths/`, and `openapi/components/schemas/`
+- **Markdown** — [markdown/description.md](markdown/description.md), [markdown/guide.md](markdown/guide.md), [markdown/database-guide.md](markdown/database-guide.md), [markdown/showcase.md](markdown/showcase.md), and [docs/adr-0001-template.md](docs/adr-0001-template.md)
+- **DBML** — [dbml/ecommerce.dbml](dbml/ecommerce.dbml) and [dbml/index.dbml](dbml/index.dbml)
+- **Diagrams** — `mermaid/template.mmd`, [mermaid/architecture.mmd](mermaid/architecture.mmd), `plantuml/template.puml`, and [diagrams/flow.mmd](diagrams/flow.mmd)
+- **YAML / JSON** — [data/settings.yaml](data/settings.yaml) and [data/sample.json](data/sample.json)
 
-Complete starter projects and "New Project" templates.
+## Path & scroll fixture
 
-- `sample/` — canonical Default Project workspace (bundled into Web, Tauri, and VS Code):
-  - `openapi/` — root OpenAPI spec, `/users` path item, and reusable `User` schema
-  - `markdown/` — API description embedded via `$ref`, full Markdown showcase, and sample diagram includes
-  - `mermaid/template.mmd` — standalone Mermaid sample
-  - `plantuml/shared.puml`, `plantuml/template.puml` — PlantUML sample + local include
-  - `data/settings.yaml`, `data/sample.json` — plain YAML/JSON viewer samples
-  - `dbml/ecommerce.dbml` — e-commerce DBML schema
-- `api-spec/` — complete focused OpenAPI project (spec, paths, schema, description, guide, architecture diagram, shared PlantUML styles)
-- `database-docs/` — complete DBML schema + Markdown database guide
-- `adr/` — complete ADR document + supporting Mermaid flow diagram
-- `blank/` — minimal single-file OpenAPI project
+This section reproduces the Windows-style relative asset paths and inline diagram scroll cases:
 
-Templates use `{{projectName}}` and `{{date}}` placeholders, rendered by `src/utils/project-templates.ts`.
+- Images with backslashes, CJK names, and parentheses: `diagrams\智慧票務平台_CI-網路拓撲(PRD).webp`
+- Local Markdown cross-file links with backslashes: `infra\readme.md`
+- Inline Mermaid and PlantUML blocks surrounded by long paragraphs for wheel/touch fling testing
 
-## `fixtures/path-and-scroll/`
+> Open this folder in the Tauri app or the VS Code extension (**Spectre: Open Preview**). Both hosts resolve the Windows-style paths to workspace files.
 
-Manual QA fixture for the Windows path resolver and inline diagram scroll fixes:
+## Architecture Images
 
-- `README.md` — references `diagrams\...webp` images with backslashes, CJK names, and parentheses, links to `infra\readme.md`, and includes long Mermaid/PlantUML sections for wheel/touch-fling testing
-- `infra/readme.md` — links back using both `/` and `\` separators
-- `diagrams/*.webp` — generated placeholder architecture diagrams for PRD/SIT/UAT
+### PRD
+
+![智慧票務平台 CI-網路拓撲 (PRD)](diagrams\智慧票務平台_CI-網路拓撲(PRD).webp)
+
+### SIT
+
+![智慧票務平台 CI-網路拓撲 (SIT)](diagrams\智慧票務平台_CI-網路拓撲(SIT).webp)
+
+### UAT
+
+![智慧票務平台 CI-網路拓撲 (UAT)](diagrams\智慧票務平台_CI-網路拓撲(UAT).webp)
+
+Related document: [Infra README](infra\readme.md)
+
+---
+
+## Scroll Test — Mermaid
+
+Keep the mouse wheel / one-finger fling over the diagram below; the document should continue scrolling naturally.
+
+```mermaid
+flowchart LR
+  Client["Client"] --> Gateway["API Gateway"]
+  Gateway --> Auth["Auth Service"]
+  Gateway --> Lounge["Lounge Service"]
+  Lounge --> DB[("PostgreSQL")]
+  Lounge --> Cache[("Redis")]
+  Auth --> IAM["IAM / SSO"]
+```
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+---
+
+## Scroll Test — PlantUML
+
+```plantuml
+@startuml
+actor Guest
+participant "Lounge Portal" as Portal
+participant "Booking Service" as Booking
+database "PostgreSQL" as DB
+
+Guest -> Portal : Open lounge booking
+Portal -> Booking : GET /availability
+Booking -> DB : Query inventory
+DB --> Booking : Availability
+Booking --> Portal : JSON response
+Portal --> Guest : Render schedule
+@enduml
+```
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+
+---
+
+## Zoomed Diagram Scroll Test
+
+1. Hover the Mermaid block and click **Fit to width** or zoom in.
+2. Drag with the mouse to pan, and verify wheel scrolling still moves the page vertically when the diagram has no vertical overflow.
+3. On a touch device, verify one-finger fling scrolls the document at every zoom level.
+
+## End of fixture

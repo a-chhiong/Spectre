@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.1.3](https://img.shields.io/badge/version-v0.1.3-emerald.svg)](./package.json)
+[![Version: v0.1.4](https://img.shields.io/badge/version-v0.1.4-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -182,12 +182,10 @@ Spectre/
 │   ├── build-viz-nowasm.mjs               # Deterministic Binaryen wasm2js Graphviz build
 │   ├── check-bundle.mjs                   # Strict-CSP, sanitization & bundle-size gate
 │   └── check-architecture.mjs             # Shared app / VS Code host / webview boundary gate
-├── examples/                              # Canonical example projects, templates & QA fixtures
-│   ├── projects/                          # Complete workspaces: sample, blank, api-spec, database-docs, adr
-│   └── fixtures/path-and-scroll/          # Manual QA workspace for path resolution & diagram scrolling
+├── examples/                              # Canonical merged default project (web + Tauri): OpenAPI, Markdown, DBML, diagrams & path/scroll fixture
 ├── public/
 │   ├── favicon.svg & icon.png             # Brand icons
-│   ├── syntax_example.js                  # Raw-file manifest for the default sample project
+│   ├── syntax_example.js                  # Raw/inline manifest for the merged default project
 │   └── vendor/plantuml/                   # Offline TeaVM PlantUML + pure-JS Graphviz runtime (plantuml.js, viz-global-nowasm.js)
 ├── src/
 │   ├── main.ts                            # App bootstrap & global stylesheet imports

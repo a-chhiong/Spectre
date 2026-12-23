@@ -1,5 +1,0 @@
-' Shared PlantUML styling (included via native !include)
-skinparam shadowing false
-skinparam roundCorner 8
-skinparam backgroundColor transparent
-skinparam actorStyle awesome

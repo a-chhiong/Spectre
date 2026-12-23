@@ -1,4 +1,4 @@
-# {{projectName}} — Database Guide
+# Spectre API — Database Guide
 
 [TOC]
 

@@ -60,7 +60,7 @@ function isExistingFile(candidate: string): boolean {
 function parseMarkdownImageAt(
   content: string,
   start: number
-): { destStart: number; destEnd: number; destRaw: string; end: number } | null {
+): { destStart: number; destEnd: number; destRaw: string; angle: boolean; end: number } | null {
   const length = content.length;
   if (content[start] !== '!' || content[start + 1] !== '[') return null;
 
@@ -95,8 +95,9 @@ function parseMarkdownImageAt(
   let destStart = 0;
   let destEnd = 0;
   let destRaw = '';
+  const angle = content[i] === '<';
 
-  if (content[i] === '<') {
+  if (angle) {
     destStart = i;
     let j = i + 1;
     let closed = false;
@@ -190,7 +191,7 @@ function parseMarkdownImageAt(
   }
 
   if (content[i] !== ')') return null;
-  return { destStart, destEnd, destRaw, end: i + 1 };
+  return { destStart, destEnd, destRaw, angle, end: i + 1 };
 }
 
 function findFencedCodeEnd(
@@ -281,7 +282,11 @@ function rewriteMarkdownImages(
       const parsed = parseMarkdownImageAt(content, i);
       if (parsed) {
         const rewritten = resolveLink(parsed.destRaw);
-        output += content.slice(i, parsed.destStart) + rewritten + content.slice(parsed.destEnd);
+        const replacement = parsed.angle ? `<${rewritten}>` : rewritten;
+        output +=
+          content.slice(i, parsed.destStart) +
+          replacement +
+          content.slice(parsed.destEnd, parsed.end);
         i = parsed.end;
         atLineStart = i > 0 && content[i - 1] === '\n';
         continue;

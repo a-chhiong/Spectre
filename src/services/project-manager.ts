@@ -187,14 +187,18 @@ export class ProjectManager {
       existingFiles = [];
     }
 
-    if (existingFiles.length === 0) {
-      const initialFiles = getInitialProjectFiles(key) as WorkspaceFile[];
-      for (const entry of initialFiles) {
-        if (entry.type === 'dir') {
-          await this.storage.createDir(project, entry.path);
-        } else {
-          await this.storage.writeFile(project, entry.path, entry.content);
-        }
+    const existingPaths = new Set(
+      existingFiles.filter((entry) => entry.type === 'file').map((entry) => entry.path)
+    );
+    const initialFiles = getInitialProjectFiles(key) as WorkspaceFile[];
+    for (const entry of initialFiles) {
+      // Backfill files added to the bundled default project in newer releases
+      // without overwriting user edits to existing files.
+      if (existingPaths.has(entry.path)) continue;
+      if (entry.type === 'dir') {
+        await this.storage.createDir(project, entry.path);
+      } else {
+        await this.storage.writeFile(project, entry.path, entry.content);
       }
     }
 

@@ -1,4 +1,4 @@
-# {{projectName}} — Writing Guide
+# Spectre API — Writing Guide
 
 This project keeps API documentation close to the specification it describes.
 

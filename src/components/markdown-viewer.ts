@@ -11,6 +11,8 @@ import {
 import { MARKDOWN_ADD_ATTR, renderMarkdownToHtml } from '../utils/markdown-render';
 import { htmlToFragment } from '../utils/dom-safe';
 import { resolvePlantUmlFences } from '../utils/plantuml-includes';
+import { isImagePath } from '../utils/path-utils';
+import { findWorkspaceImageFile, getWorkspaceImageDataUrl } from '../utils/workspace-images';
 import { settingsService, type MermaidFitMode } from '../services/settings';
 import type { WorkspaceFile } from '../types/workspace';
 import './markdown-viewer.css';
@@ -277,6 +279,16 @@ export class MarkdownViewer extends LitElement {
     }
   }
 
+  private resolveWorkspaceImages(root: HTMLElement, activePath: string): void {
+    root.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
+      const source = img.getAttribute('src') || '';
+      const file = findWorkspaceImageFile(this.files, activePath, source);
+      if (!file) return;
+      const dataUrl = getWorkspaceImageDataUrl(file);
+      if (dataUrl) img.setAttribute('src', dataUrl);
+    });
+  }
+
   private highlightNewCodeBlocks(previewEl: HTMLElement): void {
     previewEl.querySelectorAll<HTMLElement>('pre > code').forEach((block) => {
       if (block.getAttribute('data-spectre-highlighted') === 'true') return;
@@ -331,6 +343,10 @@ export class MarkdownViewer extends LitElement {
       const mermaidLight = settingsService.mermaidLightTheme$.value;
       const mermaidDark = settingsService.mermaidDarkTheme$.value;
       const plantumlMaxSvgSize = settingsService.plantumlMaxSvgSize$.value;
+      const imageSignature = this.files
+        .filter((file) => file.type === 'file' && isImagePath(file.path))
+        .map((file) => `${file.path}:${file.content.length}`)
+        .join('|');
       const signature = [
         renderPath,
         this.theme,
@@ -338,6 +354,7 @@ export class MarkdownViewer extends LitElement {
         mermaidLight,
         mermaidDark,
         plantumlMaxSvgSize,
+        imageSignature,
         resolvedMarkdown
       ].join('\u0000');
 
@@ -373,6 +390,7 @@ export class MarkdownViewer extends LitElement {
       const isDark = this.theme === 'dark';
       const incoming = document.createElement('div');
       incoming.replaceChildren(htmlToFragment(htmlContent, host.ownerDocument));
+      this.resolveWorkspaceImages(incoming, renderPath);
       this.computeRenderKeys(incoming, isDark);
 
       if (previewEl.childNodes.length === 0) {
