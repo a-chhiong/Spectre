@@ -28,4 +28,4 @@ dist-ssr
 .kiro
 
 # Tauri build artifacts
-src-tauri/target
+apps/desktop/src-tauri/target

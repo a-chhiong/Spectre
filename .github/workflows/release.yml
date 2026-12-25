@@ -47,11 +47,11 @@ jobs:
         run: |
           set -euo pipefail
           pkg_version=$(node -p "require('./package.json').version")
-          tauri_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          cargo_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
-          vsix_version=$(node -p "require('./src-vsix/package.json').version")
+          tauri_version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          cargo_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' apps/desktop/src-tauri/Cargo.toml | head -n 1)
+          vsix_version=$(node -p "require('./apps/vscode/package.json').version")
           if [[ "${pkg_version}" != "${tauri_version}" || "${pkg_version}" != "${cargo_version}" || "${pkg_version}" != "${vsix_version}" ]]; then
-            echo "ERROR: Version mismatch: package.json=${pkg_version}, tauri.conf.json=${tauri_version}, Cargo.toml=${cargo_version}, src-vsix/package.json=${vsix_version}" >&2
+            echo "ERROR: Version mismatch: package.json=${pkg_version}, tauri.conf.json=${tauri_version}, Cargo.toml=${cargo_version}, apps/vscode/package.json=${vsix_version}" >&2
             exit 1
           fi
           tag="v${pkg_version}"
@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           version="${{ steps.meta.outputs.version }}"
           archive="spectre-web-${version}.zip"
-          (cd dist && zip -qr "../${archive}" .)
+          (cd apps/web/dist && zip -qr "../../../${archive}" .)
           sha256sum "${archive}" > "${archive}.sha256"
           cat "${archive}.sha256"
 
@@ -159,26 +159,26 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            src-vsix/package-lock.json
+            apps/vscode/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
 
       - name: Install extension dependencies
         run: npm ci
-        working-directory: src-vsix
+        working-directory: apps/vscode
 
       - name: Typecheck extension
         run: npm run typecheck
-        working-directory: src-vsix
+        working-directory: apps/vscode
 
       - name: Test extension
         run: npm test
-        working-directory: src-vsix
+        working-directory: apps/vscode
 
       - name: Build and package VSIX
         run: npm run package
-        working-directory: src-vsix
+        working-directory: apps/vscode
 
       - name: Attach VSIX to draft release
         env:
@@ -189,7 +189,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          vsix="src-vsix/spectre-${VERSION}.vsix"
+          vsix="apps/vscode/spectre-${VERSION}.vsix"
           test -f "${vsix}"
           gh release upload "${TAG}" "${vsix}" --clobber
 
@@ -197,7 +197,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: spectre-vsix-${{ needs.prepare.outputs.version }}
-          path: src-vsix/spectre-${{ needs.prepare.outputs.version }}.vsix
+          path: apps/vscode/spectre-${{ needs.prepare.outputs.version }}.vsix
           retention-days: 14
 
   build-tauri:
@@ -265,7 +265,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: apps/desktop/src-tauri -> target
 
       - name: Install frontend dependencies
         run: npm ci
@@ -275,6 +275,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          projectPath: apps/desktop
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
           uploadUpdaterJson: false

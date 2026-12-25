@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolverService, sanitizeSpec } from '../src/utils/spec-resolver.js';
+import { resolverService, sanitizeSpec } from '../packages/core/src/domain/openapi/spec-resolver.js';
 
 type FileEntry = {
   projectKey: string;

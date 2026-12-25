@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { settingsService } from '../src/services/settings';
-import type { DbmlViewer } from '../src/components/dbml-viewer.js';
-import type { DbmlMenu } from '../src/components/dbml-menu.js';
-import type { DiagramViewer } from '../src/components/diagram-viewer.js';
-import type { WorkspaceFile } from '../src/types/workspace';
-import { renderDiagrams } from '../src/utils/diagram-processor.js';
-import { highlightCodeBlock } from '../src/components/hljs-core.js';
-import '../src/components/dbml-viewer.js';
+import { settingsService } from '../packages/workspace/src/services/settings';
+import type { DbmlViewer } from '../packages/ui/src/components/dbml-viewer.js';
+import type { DbmlMenu } from '../packages/ui/src/components/dbml-menu.js';
+import type { DiagramViewer } from '../packages/ui/src/components/diagram-viewer.js';
+import type { WorkspaceFile } from '../packages/core/src/types/workspace';
+import { renderDiagrams } from '../packages/ui/src/rendering/diagram-processor.js';
+import { highlightCodeBlock } from '../packages/ui/src/components/hljs-core.js';
+import '../packages/ui/src/components/dbml-viewer.js';
 
-vi.mock('../src/utils/diagram-processor.js', () => ({
+vi.mock('../packages/ui/src/rendering/diagram-processor.js', () => ({
   renderDiagrams: vi.fn()
 }));
 
-vi.mock('../src/components/hljs-core.js', () => ({
+vi.mock('../packages/ui/src/components/hljs-core.js', () => ({
   highlightCodeBlock: vi.fn()
 }));
 

@@ -2,7 +2,7 @@
  * Post-build Strict-CSP, sanitization, and bundle-size verification gate.
  *
  * Adapted from MarkdownPreviewKit's `scripts/check-bundle.mjs` for Spectre's
- * Vite web app (`dist/`) and VS Code extension (`src-vsix/dist/`) layouts.
+ * Vite web app (`apps/web/dist/`) and VS Code extension (`apps/vscode/dist/`) layouts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -169,11 +169,11 @@ function findFirstMatch(files, pattern) {
 
 function checkAuthoredPreviewSources(repoRoot) {
   const requiredModules = [
-    'src/utils/diagram-processor.js',
-    'src/utils/svg-sanitizer.ts',
-    'src/utils/css-safety.ts',
-    'src/services/remote-image-fetcher.ts',
-    'src/components/dom-safe.ts',
+    'packages/ui/src/rendering/diagram-processor.js',
+    'packages/ui/src/rendering/svg-sanitizer.ts',
+    'packages/core/src/domain/shared/css-safety.ts',
+    'packages/workspace/src/services/remote-image-fetcher.ts',
+    'packages/ui/src/components/dom-safe.ts',
   ];
   for (const rel of requiredModules) {
     const filePath = path.join(repoRoot, rel);
@@ -182,13 +182,16 @@ function checkAuthoredPreviewSources(repoRoot) {
     }
   }
 
+  const isAuthoredSource = (file) =>
+    /\.(?:ts|tsx|js|jsx|mjs)$/.test(file) && !file.endsWith('.d.ts');
+  const packageSourceDirs = ['core', 'workspace', 'ui', 'shell']
+    .map((name) => path.join(repoRoot, 'packages', name, 'src'))
+    .filter((dir) => fs.existsSync(dir));
   const authoredFiles = [
-    ...findFiles(path.join(repoRoot, 'src'), (file) =>
-      /\.(?:ts|tsx|js|jsx|mjs)$/.test(file) && !file.endsWith('.d.ts')
-    ),
-    ...findFiles(path.join(repoRoot, 'src-vsix', 'src', 'webview'), (file) =>
-      /\.(?:ts|tsx|js|jsx|mjs)$/.test(file) && !file.endsWith('.d.ts')
-    ),
+    ...packageSourceDirs.flatMap((dir) => findFiles(dir, isAuthoredSource)),
+    ...findFiles(path.join(repoRoot, 'apps', 'web', 'src'), isAuthoredSource),
+    ...findFiles(path.join(repoRoot, 'apps', 'desktop', 'src'), isAuthoredSource),
+    ...findFiles(path.join(repoRoot, 'apps', 'vscode', 'src', 'webview'), isAuthoredSource),
   ];
   for (const filePath of authoredFiles) {
     scanFile(filePath, FORBIDDEN_AUTHORED_PREVIEW_PATTERNS);
@@ -197,14 +200,14 @@ function checkAuthoredPreviewSources(repoRoot) {
     scanFile(filePath, FORBIDDEN_AUTHORED_NO_NETWORK_PATTERNS);
     // Export file-exporter.js deliberately supports pinned jsDelivr/Google
     // Fonts CDN export mode; diagrams and other preview modules stay offline.
-    if (!filePath.endsWith(path.join('utils', 'file-exporter.js'))) {
+    if (!filePath.endsWith(path.join('rendering', 'file-exporter.js'))) {
       scanFile(filePath, [FORBIDDEN_DIAGRAM_CDN_RULE]);
     }
   }
 
   for (const [rel, label] of [
-    ['src-vsix/src/host/html.ts', 'VS Code webview HTML'],
-    ['src-tauri/tauri.conf.json', 'Tauri CSP configuration'],
+    ['apps/vscode/src/host/html.ts', 'VS Code webview HTML'],
+    ['apps/desktop/src-tauri/tauri.conf.json', 'Tauri CSP configuration'],
   ]) {
     const filePath = path.join(repoRoot, rel);
     const content = fs.readFileSync(filePath, 'utf8');
@@ -265,11 +268,11 @@ export function checkWebDist(distDir, repoRoot = path.dirname(distDir)) {
 }
 
 /**
- * Validates the VS Code extension output in `src-vsix/dist/`.
+ * Validates the VS Code extension output in `apps/vscode/dist/`.
  * @param {string} distDir
  * @param {string} repoRoot
  */
-export function checkVsixDist(distDir, repoRoot = path.dirname(path.dirname(distDir))) {
+export function checkVsixDist(distDir, repoRoot = path.resolve(distDir, '..', '..', '..')) {
   if (!fs.existsSync(distDir)) {
     throw new Error(`Missing VSIX build directory: ${distDir}`);
   }
@@ -315,10 +318,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const target = targetIndex >= 0 ? process.argv[targetIndex + 1] : 'web';
 
   if (target === 'vsix') {
-    const sizes = checkVsixDist(path.join(repoRoot, 'src-vsix', 'dist'), repoRoot);
+    const sizes = checkVsixDist(path.join(repoRoot, 'apps', 'vscode', 'dist'), repoRoot);
     console.log(`VSIX CSP & size check passed: ${formatSizes(sizes)}`);
   } else {
-    const sizes = checkWebDist(path.join(repoRoot, 'dist'), repoRoot);
+    const sizes = checkWebDist(path.join(repoRoot, 'apps', 'web', 'dist'), repoRoot);
     console.log(`Web CSP & size check passed: ${formatSizes(sizes)}`);
   }
 }

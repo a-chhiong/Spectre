@@ -1,9 +1,17 @@
 /**
- * Enforces runtime-boundary rules for the shared web app and VS Code extension:
- * - src/ is browser-shared code: no vscode, Node builtins, or src-vsix imports.
- * - src-vsix/src/host/ may use Node + vscode APIs, but must not import browser
- *   webview/ or shared src/ modules.
- * - src-vsix/src/webview/ must not import vscode, Node builtins, or host/ modules.
+ * Enforces runtime and 3-layer dependency boundaries.
+ *
+ * Browser/shared layers:
+ * - packages/core: pure domain layer; may only import packages/core.
+ * - packages/workspace: application layer; may import core/workspace only.
+ * - packages/ui + packages/shell: presentation layer; may import core/workspace/ui.
+ * - apps/web, apps/desktop: browser shells; may import packages/*.
+ * - apps/vscode/src/webview: VS Code webview shell; may import packages/*.
+ *
+ * Runtime boundaries:
+ * - Browser/shared code must not import vscode or Node builtins.
+ * - apps/vscode/src/host may use Node + vscode, but must not import shared
+ *   browser packages or apps/vscode/src/webview.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +34,7 @@ function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'target') continue;
       out.push(...walk(full));
     } else if (SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
       out.push(full);
@@ -38,24 +47,34 @@ function toPosix(filePath) {
   return filePath.split(path.sep).join('/');
 }
 
+function boundaryFor(rel) {
+  if (rel.startsWith('apps/vscode/src/host/')) return 'host';
+  if (rel.startsWith('apps/vscode/src/webview/')) return 'webview';
+  if (rel.startsWith('packages/core/')) return 'core';
+  if (rel.startsWith('packages/workspace/')) return 'workspace';
+  if (rel.startsWith('packages/ui/') || rel.startsWith('packages/shell/')) return 'ui';
+  if (rel.startsWith('apps/web/src/') || rel.startsWith('apps/desktop/src/')) return 'app';
+  return undefined;
+}
+
+function classifyRelative(relTarget) {
+  if (relTarget.startsWith('apps/vscode/src/host/')) return 'host';
+  if (relTarget.startsWith('apps/vscode/src/webview/')) return 'webview';
+  if (relTarget.startsWith('packages/core/')) return 'core';
+  if (relTarget.startsWith('packages/workspace/')) return 'workspace';
+  if (relTarget.startsWith('packages/ui/') || relTarget.startsWith('packages/shell/')) return 'ui';
+  if (relTarget.startsWith('apps/web/src/') || relTarget.startsWith('apps/desktop/src/')) return 'app';
+  if (relTarget.startsWith('packages/')) return 'shared';
+  return undefined;
+}
+
 function classifyTarget(filePath, specifier) {
   if (specifier.startsWith('vscode')) return 'vscode';
   if (NODE_BUILTIN_RE.test(specifier)) return 'node';
   if (!specifier.startsWith('.')) return undefined;
   const resolved = path.resolve(path.dirname(filePath), specifier);
   const rel = toPosix(path.relative(repoRoot, resolved));
-  if (rel.startsWith('src-vsix/src/host/')) return 'host';
-  if (rel.startsWith('src-vsix/src/webview/')) return 'webview';
-  if (rel.startsWith('src/')) return 'app';
-  return undefined;
-}
-
-function boundaryFor(filePath) {
-  const rel = toPosix(path.relative(repoRoot, filePath));
-  if (rel.startsWith('src-vsix/src/host/')) return 'host';
-  if (rel.startsWith('src-vsix/src/webview/')) return 'webview';
-  if (rel.startsWith('src/')) return 'app';
-  return undefined;
+  return classifyRelative(rel);
 }
 
 function lineNumberAt(content, index) {
@@ -64,11 +83,18 @@ function lineNumberAt(content, index) {
 
 const violations = [];
 
-for (const file of [...walk(path.join(repoRoot, 'src')), ...walk(path.join(repoRoot, 'src-vsix', 'src'))]) {
-  const boundary = boundaryFor(file);
+const sourceRoots = [
+  path.join(repoRoot, 'packages'),
+  path.join(repoRoot, 'apps', 'web', 'src'),
+  path.join(repoRoot, 'apps', 'desktop', 'src'),
+  path.join(repoRoot, 'apps', 'vscode', 'src')
+];
+
+for (const file of sourceRoots.flatMap((rootDir) => walk(rootDir))) {
+  const relFile = toPosix(path.relative(repoRoot, file));
+  const boundary = boundaryFor(relFile);
   if (!boundary) continue;
   const content = fs.readFileSync(file, 'utf8');
-  const relFile = toPosix(path.relative(repoRoot, file));
   const specifiers = [];
 
   for (const regex of [IMPORT_RE, DYNAMIC_IMPORT_RE]) {
@@ -84,36 +110,42 @@ for (const file of [...walk(path.join(repoRoot, 'src')), ...walk(path.join(repoR
     const location = `${relFile}:${lineNumberAt(content, index)}`;
     const target = classifyTarget(file, specifier);
 
-    if (boundary === 'app') {
-      if (target === 'vscode') {
-        violations.push(`${location}: src/ must not import vscode (${specifier})`);
+    if (target === 'node' || target === 'vscode') {
+      if (boundary !== 'host') {
+        violations.push(`${location}: ${boundary} layer must not import ${target} (${specifier})`);
       }
-      if (target === 'node') {
-        violations.push(`${location}: src/ must not import Node builtins (${specifier})`);
-      }
-      if (target === 'host' || target === 'webview') {
-        violations.push(`${location}: src/ must not import src-vsix/${target}/ (${specifier})`);
-      }
+      continue;
     }
 
     if (boundary === 'host') {
       if (target === 'webview') {
         violations.push(`${location}: host/ must not import webview/ (${specifier})`);
       }
-      if (target === 'app') {
-        violations.push(`${location}: host/ must not import browser app src/ modules (${specifier})`);
+      if (target === 'core' || target === 'workspace' || target === 'ui' || target === 'app' || target === 'shared') {
+        violations.push(`${location}: host/ must not import shared browser packages (${specifier})`);
       }
+      continue;
     }
 
-    if (boundary === 'webview') {
-      if (target === 'vscode') {
-        violations.push(`${location}: webview/ must not import vscode (${specifier})`);
+    if (boundary === 'core') {
+      if (target && target !== 'core') {
+        violations.push(`${location}: core layer must not depend on ${target} (${specifier})`);
       }
-      if (target === 'node') {
-        violations.push(`${location}: webview/ must not import Node builtins (${specifier})`);
+    } else if (boundary === 'workspace') {
+      if (target && target !== 'core' && target !== 'workspace') {
+        violations.push(`${location}: workspace layer must not depend on ${target} (${specifier})`);
       }
+    } else if (boundary === 'ui') {
+      if (target && target !== 'core' && target !== 'workspace' && target !== 'ui') {
+        violations.push(`${location}: presentation layer must not depend on ${target} (${specifier})`);
+      }
+    } else if (boundary === 'webview') {
       if (target === 'host') {
         violations.push(`${location}: webview/ must not import host/ (${specifier})`);
+      }
+    } else if (boundary === 'app') {
+      if (target === 'host' || target === 'webview') {
+        violations.push(`${location}: app shell must not import runtime-specific host/webview modules (${specifier})`);
       }
     }
   }
@@ -124,4 +156,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('Architecture boundary check passed.');
+console.log('Architecture boundary check passed (3-layer + runtime boundaries).');

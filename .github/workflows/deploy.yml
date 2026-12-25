@@ -48,8 +48,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Points to the dist folder at repo root
-          path: dist
+          # Points to the web app dist folder
+          path: apps/web/dist
 
   deploy:
     needs: build

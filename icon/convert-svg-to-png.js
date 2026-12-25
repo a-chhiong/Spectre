@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 const inputPath = path.join(__dirname, 'icon.svg');
-const outputPath = path.join(__dirname, '../public/icon.png');
+const outputPath = path.join(__dirname, '../packages/assets/public/icon.png');
 
 if (!fs.existsSync(inputPath)) {
     console.error(`Error: Could not find input file at ${inputPath}`);

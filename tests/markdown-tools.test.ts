@@ -6,15 +6,15 @@ import {
   toggleBullet,
   toggleHeading,
   wrapSelection
-} from '../src/utils/markdown-format.js';
-import { buildOutline } from '../src/utils/outline.js';
-import { replaceTocMarker, slugifyHeading } from '../src/utils/markdown-toc.js';
-import { formatDocument } from '../src/utils/format-document.js';
-import { computeDiagnostics } from '../src/utils/diagnostics.js';
-import { renderMarkdownToHtml } from '../src/utils/markdown-render.js';
-import { findPointerLine, getWordAt, replaceSymbol } from '../src/utils/symbol-refs.js';
-import { decodeLocalReferencePath, resolvePath } from '../src/utils/path-utils.js';
-import { replaceInContent, searchWorkspace } from '../src/utils/workspace-search.js';
+} from '../packages/core/src/domain/markdown/markdown-format.js';
+import { buildOutline } from '../packages/core/src/domain/workspace/outline.js';
+import { replaceTocMarker, slugifyHeading } from '../packages/core/src/domain/markdown/markdown-toc.js';
+import { formatDocument } from '../packages/core/src/domain/markdown/format-document.js';
+import { computeDiagnostics } from '../packages/core/src/domain/markdown/diagnostics.js';
+import { renderMarkdownToHtml } from '../packages/core/src/domain/markdown/markdown-render.js';
+import { findPointerLine, getWordAt, replaceSymbol } from '../packages/core/src/domain/workspace/symbol-refs.js';
+import { decodeLocalReferencePath, resolvePath } from '../packages/core/src/domain/workspace/path-utils.js';
+import { replaceInContent, searchWorkspace } from '../packages/core/src/domain/workspace/workspace-search.js';
 
 describe('markdown formatting helpers', () => {
   it('wraps and unwraps bold selections', () => {

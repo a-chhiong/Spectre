@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { parseAndSanitizeSvg, sanitizeSvgString } from '../src/utils/svg-sanitizer';
+import { parseAndSanitizeSvg, sanitizeSvgString } from '../packages/ui/src/rendering/svg-sanitizer';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -76,7 +76,7 @@ describe('PlantUML engine smoke (pure-JS Graphviz + sanitizer)', () => {
     // Execute only the vendor classic scripts (Graphviz wasm2js + theme/icon packs).
     for (const file of ['viz-global-nowasm.js', 'themes.js', 'openiconic.js', 'emoji.js']) {
       window.eval(
-        fs.readFileSync(path.join(repoRoot, 'public', 'vendor', 'plantuml', file), 'utf8')
+        fs.readFileSync(path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml', file), 'utf8')
       );
     }
 
@@ -105,7 +105,7 @@ describe('PlantUML engine smoke (pure-JS Graphviz + sanitizer)', () => {
 
     try {
       const moduleUrl = `${pathToFileURL(
-        path.join(repoRoot, 'public', 'vendor', 'plantuml', 'plantuml.js')
+        path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml', 'plantuml.js')
       ).href}?smoke=${Date.now()}`;
       const puml = (await import(/* @vite-ignore */ moduleUrl)) as PlantUmlModule;
       const source = [

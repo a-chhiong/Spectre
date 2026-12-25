@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PLANTUML_MAX_SVG_SIZE,
   normalizePlantUmlMaxSvgSize,
-} from '../src/services/settings';
+} from '../packages/workspace/src/services/settings';
 
 describe('normalizePlantUmlMaxSvgSize', () => {
   it('defaults to 8192 for missing, negative, or non-finite values', () => {

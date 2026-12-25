@@ -3,7 +3,7 @@ import { Parser } from '@dbml/core';
 import {
   compileDbmlToMarkdown,
   compileDbmlToPlantUml
-} from '../src/utils/dbml-converter.js';
+} from '../packages/core/src/domain/dbml/dbml-converter.js';
 
 const SINGLE_FILE_DBML = `
 Project Demo {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROJECT_TEMPLATES, buildTemplateFiles } from '../src/utils/project-templates';
+import { PROJECT_TEMPLATES, buildTemplateFiles } from '../packages/core/src/domain/workspace/project-templates';
 
 describe('project templates', () => {
   it('builds every advertised template without leaving placeholders behind', () => {

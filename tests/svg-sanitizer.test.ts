@@ -4,7 +4,7 @@ import {
   getSvgDimensions,
   parseAndSanitizeSvg,
   sanitizeSvgString,
-} from '../src/utils/svg-sanitizer';
+} from '../packages/ui/src/rendering/svg-sanitizer';
 
 function createDocument(): Document {
   return new JSDOM('<!DOCTYPE html><html><body></body></html>').window.document;

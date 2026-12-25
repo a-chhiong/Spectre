@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectManager } from '../src/services/project-manager';
-import type { TabBar } from '../src/features/editor/tab-bar.js';
-import type { WorkspaceFile } from '../src/types/workspace';
-import '../src/features/editor/tab-bar.js';
+import { projectManager } from '../packages/workspace/src/services/project-manager';
+import type { TabBar } from '../packages/ui/src/features/editor/tab-bar.js';
+import type { WorkspaceFile } from '../packages/core/src/types/workspace';
+import '../packages/ui/src/features/editor/tab-bar.js';
 
 function makeFile(path: string, content = ''): WorkspaceFile {
   return { projectKey: 'test', path, content, type: 'file' };

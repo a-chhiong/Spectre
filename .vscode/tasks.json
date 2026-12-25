@@ -6,21 +6,21 @@
       "type": "shell",
       "command": "npm run build",
       "options": {
-        "cwd": "${workspaceFolder}/vscode-ext"
+        "cwd": "${workspaceFolder}/apps/vscode"
       },
       "problemMatcher": [],
-      "detail": "node esbuild.config.mjs"
+      "detail": "node build.mjs"
     },
     {
       "label": "npm: watch-vscode-ext",
       "type": "shell",
       "command": "npm run watch",
       "options": {
-        "cwd": "${workspaceFolder}/vscode-ext"
+        "cwd": "${workspaceFolder}/apps/vscode"
       },
       "isBackground": true,
       "problemMatcher": [],
-      "detail": "node esbuild.config.mjs --watch"
+      "detail": "node build.mjs --watch"
     }
   ]
 }

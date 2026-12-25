@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectManager } from '../src/services/project-manager';
-import { commandService } from '../src/services/commands';
-import { settingsService } from '../src/services/settings';
+import { projectManager } from '../packages/workspace/src/services/project-manager';
+import { commandService } from '../packages/workspace/src/services/commands';
+import { settingsService } from '../packages/workspace/src/services/settings';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { AppRoot } from '../src/app.js';
-import type { WorkspaceFile } from '../src/types/workspace';
-import '../src/app.js';
+import type { AppRoot } from '../packages/shell/src/app-root.js';
+import type { WorkspaceFile } from '../packages/core/src/types/workspace';
+import '../packages/shell/src/app-root.js';
 
-vi.mock('../src/components/activity-rail', () => ({}));
-vi.mock('../src/components/workspace-sidebar', () => ({}));
-vi.mock('../src/components/outline-panel', () => ({}));
-vi.mock('../src/components/format-toolbar', () => ({}));
-vi.mock('../src/components/command-palette', () => ({}));
-vi.mock('../src/components/project-manager-view', () => ({}));
-vi.mock('../src/components/workspace-search-panel', () => ({}));
+vi.mock('../packages/ui/src/components/activity-rail', () => ({}));
+vi.mock('../packages/ui/src/components/workspace-sidebar', () => ({}));
+vi.mock('../packages/ui/src/components/outline-panel', () => ({}));
+vi.mock('../packages/ui/src/components/format-toolbar', () => ({}));
+vi.mock('../packages/ui/src/components/command-palette', () => ({}));
+vi.mock('../packages/ui/src/components/project-manager-view', () => ({}));
+vi.mock('../packages/ui/src/components/workspace-search-panel', () => ({}));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: vi.fn()
 }));

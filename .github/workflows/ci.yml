@@ -51,6 +51,9 @@ jobs:
         env:
           BASE_URL: /${{ github.event.repository.name }}/
 
+      - name: Build desktop frontend
+        run: npm run build:desktop
+
   tauri-check:
     name: Tauri cargo check
     runs-on: ubuntu-22.04
@@ -87,13 +90,13 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: apps/desktop/src-tauri -> target
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build frontend assets for Tauri context
-        run: npm run build
+      - name: Build desktop frontend assets for Tauri context
+        run: npm run build:desktop
 
       - name: Cargo check
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+        run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml

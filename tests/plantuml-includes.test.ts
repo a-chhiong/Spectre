@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   resolvePlantUmlFences,
   resolvePlantUmlIncludes
-} from '../src/utils/plantuml-includes.js';
-import { computeDiagnostics } from '../src/utils/diagnostics.js';
+} from '../packages/core/src/domain/diagrams/plantuml-includes.js';
+import { computeDiagnostics } from '../packages/core/src/domain/markdown/diagnostics.js';
 
 function file(path: string, content: string) {
   return { projectKey: 'p', path, type: 'file' as const, content };
