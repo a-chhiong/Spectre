@@ -5,9 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm --prefix apps/web run dev",
-    "dev:desktop": "npm --prefix apps/desktop run dev",
     "build": "npm --prefix apps/web run build && node scripts/check-bundle.mjs && node scripts/check-architecture.mjs",
-    "build:desktop": "npm --prefix apps/desktop run build",
     "preview": "npm --prefix apps/web run preview",
     "typecheck": "tsc --noEmit",
     "typecheck:vsix": "npm --prefix apps/vscode run typecheck",
@@ -15,7 +13,7 @@
     "test:vsix": "npm --prefix apps/vscode test",
     "test:watch": "vitest",
     "build:vsix": "npm --prefix apps/vscode run build",
-    "check": "npm run typecheck && npm test && npm run build && npm run build:desktop",
+    "check": "npm run typecheck && npm test && npm run build",
     "check:all": "npm run check && npm run typecheck:vsix && npm run test:vsix && npm run build:vsix && npm run tauri:check",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",

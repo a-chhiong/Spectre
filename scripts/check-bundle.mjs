@@ -190,7 +190,6 @@ function checkAuthoredPreviewSources(repoRoot) {
   const authoredFiles = [
     ...packageSourceDirs.flatMap((dir) => findFiles(dir, isAuthoredSource)),
     ...findFiles(path.join(repoRoot, 'apps', 'web', 'src'), isAuthoredSource),
-    ...findFiles(path.join(repoRoot, 'apps', 'desktop', 'src'), isAuthoredSource),
     ...findFiles(path.join(repoRoot, 'apps', 'vscode', 'src', 'webview'), isAuthoredSource),
   ];
   for (const filePath of authoredFiles) {

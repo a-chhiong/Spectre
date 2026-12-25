@@ -51,9 +51,6 @@ jobs:
         env:
           BASE_URL: /${{ github.event.repository.name }}/
 
-      - name: Build desktop frontend
-        run: npm run build:desktop
-
   tauri-check:
     name: Tauri cargo check
     runs-on: ubuntu-22.04
@@ -95,8 +92,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build desktop frontend assets for Tauri context
-        run: npm run build:desktop
+      - name: Build shared web frontend assets for Tauri context
+        run: npm run build
 
       - name: Cargo check
         run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml

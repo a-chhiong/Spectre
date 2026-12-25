@@ -16,7 +16,6 @@
   "include": [
     "packages/*/src",
     "apps/web/src",
-    "apps/desktop/src",
     "tests"
   ]
 }

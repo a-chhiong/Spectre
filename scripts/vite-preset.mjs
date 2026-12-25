@@ -35,6 +35,7 @@ export function createSpectreAppConfig(appRoot) {
     root: appRoot,
     base: process.env.BASE_URL || '/',
     clearScreen: false,
+    cacheDir: path.join(repoRoot, '.cache', 'vite', path.basename(path.resolve(appRoot))),
     publicDir: path.join(repoRoot, 'packages/assets/public'),
     plugins: [stripPublicVendorImportQuery()],
     server: {

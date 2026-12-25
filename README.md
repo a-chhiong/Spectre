@@ -171,8 +171,8 @@ Spectre parses DBML locally using [`@dbml/core`](https://dbml.dbdiagram.io/) (`^
 Spectre/
 ??? apps/
 ?   ??? web/                               # Browser app deliverable: index.html, vite.config.ts, src/main.ts
-?   ??? desktop/                           # Tauri deliverable: thin frontend entry + apps/desktop/src-tauri/ native crate
-?   ?   ??? apps/desktop/src-tauri/                     # Cargo.toml, tauri.conf.json, capabilities/, icons/, src/
+?   ??? desktop/                           # Tauri native shell wrapping the shared web build
+?   ?   ??? src-tauri/                              # Cargo.toml, tauri.conf.json, capabilities/, icons/, src/
 ?   ??? vscode/                            # VS Code extension: host/ + webview/ + grammars/languages/media
 ?
 ??? packages/
