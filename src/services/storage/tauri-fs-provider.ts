@@ -102,13 +102,13 @@ export class TauriFSStorageProvider implements StorageProvider {
     return Date.now() - ts < SELF_WRITE_SUPPRESS_MS;
   }
 
-  async pickFolder(): Promise<string | null> {
+  async pickFolder(title = 'Open Local Folder'): Promise<string | null> {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
       directory: true,
       recursive: true,
       multiple: false,
-      title: 'Open Local Folder'
+      title
     });
     if (typeof selected === 'string' && selected.length > 0) {
       return selected;

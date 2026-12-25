@@ -14,20 +14,22 @@ import {
 } from '../../public/syntax_example.js';
 import type { WorkspaceFile } from '../types/workspace';
 
-export type ProjectTemplateId = 'sample' | 'blank' | 'api-spec' | 'database-docs' | 'adr';
+export type ProjectTemplateId = 'sample' | 'fresh' | 'blank' | 'api-spec' | 'database-docs' | 'adr';
 
 export interface ProjectTemplateMeta {
   id: ProjectTemplateId;
   label: string;
   description: string;
+  icon: string;
 }
 
 export const PROJECT_TEMPLATES: ProjectTemplateMeta[] = [
-  { id: 'sample', label: 'Sample Workspace', description: 'Merged default project with OpenAPI, Markdown, Mermaid, PlantUML, DBML, ADR & path fixtures' },
-  { id: 'api-spec', label: 'API Specification', description: 'Focused OpenAPI project with docs and diagram template' },
-  { id: 'database-docs', label: 'Database Documentation', description: 'DBML schema + Markdown database guide' },
-  { id: 'adr', label: 'ADR / RFC Document', description: 'Decision record template in Markdown' },
-  { id: 'blank', label: 'Blank OpenAPI', description: 'Minimal single openapi.yaml file' }
+  { id: 'fresh', label: 'Start Fresh', description: 'Empty project with no starter files — add your own files and folders', icon: 'file-plus' },
+  { id: 'sample', label: 'Default Project', description: 'Start from the bundled default project with OpenAPI, Markdown, Mermaid, PlantUML, DBML, ADR & path fixtures', icon: 'projects' },
+  { id: 'api-spec', label: 'API Specification', description: 'Focused OpenAPI project with docs and diagram template', icon: 'fmt-openapi' },
+  { id: 'database-docs', label: 'Database Documentation', description: 'DBML schema + Markdown database guide', icon: 'fmt-dbml' },
+  { id: 'adr', label: 'ADR / RFC Document', description: 'Decision record template in Markdown', icon: 'fmt-markdown' },
+  { id: 'blank', label: 'Blank OpenAPI', description: 'Minimal single openapi.yaml file', icon: 'fmt-yaml' }
 ];
 
 function file(key: string, path: string, content: string): WorkspaceFile {
@@ -45,6 +47,9 @@ function personalizeSample(content: string, projectName: string): string {
 export function buildTemplateFiles(key: string, template: ProjectTemplateId, projectName: string): WorkspaceFile[] {
   if (template === 'sample') {
     return getInitialProjectFiles(key) as WorkspaceFile[];
+  }
+  if (template === 'fresh') {
+    return [];
   }
   const date = new Date().toISOString().slice(0, 10);
   if (template === 'blank') {

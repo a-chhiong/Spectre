@@ -2,6 +2,7 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
 import { requestDialog } from '../utils/dialog';
+import type { PromptSelectResult } from './app-dialog';
 import { showToast } from '../utils/toast';
 import { PROJECT_TEMPLATES, type ProjectTemplateId } from '../utils/project-templates';
 import { shellIcon } from '../utils/shell-icons';
@@ -353,26 +354,27 @@ export class ProjectManagerView extends LitElement {
 
   private async handleNewProject(): Promise<void> {
     try {
-      const name = await requestDialog<string>({
+      const result = await requestDialog<PromptSelectResult>({
         title: 'New Project',
-        message: 'Enter project name:',
+        message: 'Enter a project name and choose a starting point:',
+        type: 'prompt-select',
         defaultValue: 'My Spectre API',
-        type: 'prompt'
-      });
-      if (!name) return;
-      const template = await requestDialog<ProjectTemplateId>({
-        title: 'Project Template',
-        message: 'Choose a starting point for your project:',
-        type: 'select',
+        confirmLabel: 'Create Project',
         choices: PROJECT_TEMPLATES.map((t) => ({
           value: t.id,
           label: t.label,
-          description: t.description
+          description: t.description,
+          icon: t.icon
         }))
       });
-      if (!template) return;
-      await projectManager.createNewProject(name, template === 'blank', template);
-      showToast(`Created ${name}`, 'success');
+      if (!result) return;
+      const template = result.choice as ProjectTemplateId;
+      const created = await projectManager.createNewProject(
+        result.value,
+        template === 'blank',
+        template
+      );
+      if (created) showToast(`Created ${result.value}`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err), 'error');
     }
@@ -464,9 +466,11 @@ export class ProjectManagerView extends LitElement {
           </div>
 
           <div class="project-list" role="listbox" aria-label="Projects" @keydown=${this.handleListKeydown}>
-            ${visible.length === 0
-              ? html`<div class="project-empty">No projects match <strong>${query}</strong></div>`
-              : visible.map((p, index) => {
+            ${this.projects.length === 0
+              ? html`<div class="project-empty"><strong>No projects yet.</strong><br />Create a new project or open a folder to get started.</div>`
+              : visible.length === 0
+                ? html`<div class="project-empty">No projects match <strong>${query}</strong></div>`
+                : visible.map((p, index) => {
                   const selected = p.key === this.currentKey;
                   const highlighted = index === this.highlightIndex;
                   return html`

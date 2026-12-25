@@ -101,6 +101,19 @@ export class ProjectManager {
     await dbService.saveProject(project);
   }
 
+  private clearActiveProjectState(): void {
+    this.stopWatcher();
+    localStorage.removeItem('spec_studio_current_project');
+    this.dirtyPaths.clear();
+    this.emitDirtyPaths();
+    this.conflictInfo$.next(null);
+    this.currentProjectKey$.next('');
+    this.files$.next([]);
+    this.openTabs$.next([]);
+    this.activeFile$.next(null);
+    this.fsStatus$.next('ready');
+  }
+
   /**
    * Initialize the workspace: load theme, project list, and active project.
    */
@@ -134,79 +147,10 @@ export class ProjectManager {
       await this.switchProject(targetProjKey, urlFilePath);
     } else if (projects.length > 0) {
       await this.switchProject(projects[0].key, urlFilePath);
-    } else if (!this.isTauri) {
-      // Web Sandbox mode boots with a sample Default Project
-      await this.createNewProject('Default Project');
     } else {
-      // Tauri Physical mode provisions the same starter workspace in the app data folder.
-      try {
-        await this.createSampleProjectInTauri();
-      } catch (err) {
-        console.error('Failed to provision the Tauri sample project:', err);
-        this.currentProjectKey$.next('');
-        this.files$.next([]);
-        this.openTabs$.next([]);
-        this.activeFile$.next(null);
-        this.fsStatus$.next('ready');
-      }
+      // Empty workspace: never auto-create a project. Creation is user-driven.
+      this.clearActiveProjectState();
     }
-  }
-
-  /**
-   * Provision/register the bundled starter workspace inside Tauri's app data folder.
-   * Reuses the folder if it already exists, so user edits are never overwritten.
-   */
-  async createSampleProjectInTauri(): Promise<boolean> {
-    if (!this.isTauri) return false;
-    const { invoke } = await import('@tauri-apps/api/core');
-    const rootPath = await invoke<string>('ensure_sample_project_dir');
-    const existing = this.projects$.value.find((p) => p.rootPath === rootPath);
-    if (existing) {
-      this.collapseTreeNextSwitch = true;
-      await this.switchProject(existing.key, 'openapi/openapi.yaml');
-      return true;
-    }
-
-    const key = makeProjectKey();
-    const project: ProjectRecord = {
-      key,
-      name: 'Default Project',
-      mode: 'physical',
-      rootPath,
-      locked: true,
-      activeFile: '',
-      openTabs: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
-
-    let existingFiles: WorkspaceFile[] = [];
-    try {
-      existingFiles = await this.storage.listFiles(project);
-    } catch {
-      existingFiles = [];
-    }
-
-    const existingPaths = new Set(
-      existingFiles.filter((entry) => entry.type === 'file').map((entry) => entry.path)
-    );
-    const initialFiles = getInitialProjectFiles(key) as WorkspaceFile[];
-    for (const entry of initialFiles) {
-      // Backfill files added to the bundled default project in newer releases
-      // without overwriting user edits to existing files.
-      if (existingPaths.has(entry.path)) continue;
-      if (entry.type === 'dir') {
-        await this.storage.createDir(project, entry.path);
-      } else {
-        await this.storage.writeFile(project, entry.path, entry.content);
-      }
-    }
-
-    await dbService.saveProject(project);
-    await this.refreshProjectList();
-    this.collapseTreeNextSwitch = true;
-    await this.switchProject(key, existingFiles.some((f) => f.path === 'openapi/openapi.yaml') || existingFiles.length === 0 ? 'openapi/openapi.yaml' : null);
-    return true;
   }
 
   async refreshProjectList(): Promise<void> {
@@ -244,7 +188,7 @@ export class ProjectManager {
   async openLocalFolder(): Promise<boolean> {
     if (!this.isTauri || !this.storage.pickFolder) return false;
 
-    const selectedPath = await this.storage.pickFolder();
+    const selectedPath = await this.storage.pickFolder('Open Local Folder');
     if (!selectedPath) return false;
 
     const existing = this.projects$.value.find((p) => p.rootPath === selectedPath);
@@ -281,7 +225,7 @@ export class ProjectManager {
     const project = this.getCurrentProject();
     if (!project || !this.isTauri || !this.storage.pickFolder) return false;
 
-    const selectedPath = await this.storage.pickFolder();
+    const selectedPath = await this.storage.pickFolder('Relocate Local Folder');
     if (!selectedPath) return false;
 
     project.rootPath = selectedPath;
@@ -304,7 +248,8 @@ export class ProjectManager {
       return getInitialProjectFiles(key) as WorkspaceFile[];
     };
 
-    const resolveDefaultOpen = (): string => {
+    const resolveDefaultOpen = (): string | null => {
+      if (template === 'fresh') return null;
       if (template === 'blank') return 'openapi.yaml';
       if (template === 'database-docs') return 'dbml/index.dbml';
       if (template === 'adr') return 'docs/adr-0001-template.md';
@@ -314,7 +259,7 @@ export class ProjectManager {
 
     if (this.isTauri) {
       if (!this.storage.pickFolder) return false;
-      const selectedPath = await this.storage.pickFolder();
+      const selectedPath = await this.storage.pickFolder('Choose a folder to save the new project');
       if (!selectedPath) return false;
 
       const project: ProjectRecord = {
@@ -609,14 +554,7 @@ export class ProjectManager {
       if (remaining.length > 0) {
         await this.switchProject(remaining[0].key);
       } else {
-        localStorage.removeItem('spec_studio_current_project');
-        this.dirtyPaths.clear();
-        this.emitDirtyPaths();
-        this.currentProjectKey$.next('');
-        this.files$.next([]);
-        this.openTabs$.next([]);
-        this.activeFile$.next(null);
-        this.fsStatus$.next('ready');
+        this.clearActiveProjectState();
       }
     }
   }
@@ -640,7 +578,7 @@ export class ProjectManager {
       if (remaining.length > 0) {
         await this.switchProject(remaining[0].key);
       } else {
-        await this.createNewProject('Default Project', false);
+        this.clearActiveProjectState();
       }
     }
   }
@@ -1283,7 +1221,7 @@ export class ProjectManager {
 
     if (this.isTauri) {
       if (!this.storage.pickFolder) throw new Error('Folder picker unavailable.');
-      const selectedPath = await this.storage.pickFolder();
+      const selectedPath = await this.storage.pickFolder('Choose a folder for the imported project');
       if (!selectedPath) return;
       const project: ProjectRecord = {
         key: projectKey,

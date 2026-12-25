@@ -158,7 +158,7 @@ export class ExplorerStatusFoot extends LitElement {
     }
     const active = projectManager.activeFile$.value;
     if (!active) {
-      showToast('Nothing to save', 'info');
+      showToast(project ? 'Nothing to save' : 'No project open', 'info');
       return;
     }
     void projectManager.saveActiveFileNow();
@@ -186,15 +186,20 @@ export class ExplorerStatusFoot extends LitElement {
     let dotClass = '';
 
     if (!physical) {
-      dotClass = dirty || saving ? 'dirty' : '';
-      if (saving) {
-        stateText = 'Saving…';
-        stateClass = 'is-saving';
-      } else if (dirty) {
-        stateText = 'Unsaved · ⌘S';
-        stateClass = 'is-dirty';
+      if (!project) {
+        dotClass = 'virtual';
+        stateText = 'No project open';
       } else {
-        stateText = 'Saved in browser';
+        dotClass = dirty || saving ? 'dirty' : '';
+        if (saving) {
+          stateText = 'Saving…';
+          stateClass = 'is-saving';
+        } else if (dirty) {
+          stateText = 'Unsaved · ⌘S';
+          stateClass = 'is-dirty';
+        } else {
+          stateText = 'Saved in browser';
+        }
       }
     } else if (!project) {
       dotClass = 'virtual';

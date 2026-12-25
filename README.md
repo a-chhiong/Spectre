@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.1.4](https://img.shields.io/badge/version-v0.1.4-emerald.svg)](./package.json)
+[![Version: v0.1.5](https://img.shields.io/badge/version-v0.1.5-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -15,7 +15,7 @@
 | Area | Capabilities |
 | :--- | :--- |
 | **Shell & workflow** | **46px activity rail** (Explorer / Search / Outline, `Split` / `Write` / `Read`, theme, fullscreen, Preferences), aligned **32px pane strips**, filterable **Projects popover** with ZIP/folder import-export and mode-aware delete/close, **Document stats**, **`Aa` formatting palette** (pinnable), **1px splitters**, and a **≤720px single-pane phone shell**. Writing workflow includes Quick Open, Command Palette, inline Explorer Search, Focus Mode alias, outline, scroll sync, and project templates. |
-| **Storage** | **Web Sandbox**: IndexedDB (`spec_studio_db`) with starter project, ZIP import/export, and folder upload. **Tauri Desktop**: native folder picker, direct UTF-8 file I/O, 500ms debounced autosave, recursive file watching, mtime conflict resolution, unsaved-close guards, missing-folder relocation, and OS Trash deletion. |
+| **Storage** | **Web Sandbox**: IndexedDB (`spec_studio_db`) with opt-in default project/template creation, ZIP import/export, and folder upload. **Tauri Desktop**: native folder picker (including new-project save location), direct UTF-8 file I/O, 500ms debounced autosave, recursive file watching, mtime conflict resolution, unsaved-close guards, missing-folder relocation, and OS Trash deletion. |
 | **Preview engines** | **Markdown** (GFM alerts, tasks, footnotes, emoji, TOC, table presets, highlighting, sanitized Mermaid/PlantUML blocks), **OpenAPI/Swagger** (multi-file `$ref` resolution + Swagger UI), **DBML** (multi-file Doc + ERD views with outline, breadcrumbs, and theming), **Mermaid & offline PlantUML** (pure-JS Graphviz, includes/themes, pan/zoom/fit), **YAML/JSON** tree viewer, and **sandboxed HTML** iframe. |
 | **Editor** | CodeMirror 6 with YAML/JSON/XML/HTML/Markdown/PlantUML/Mermaid/DBML support, hybrid rich Markdown, formatting/snippet/table/image/TOC tools, inline diagnostics, document formatting, `F12` / `Shift+F12` / `F2` navigation, and clickable `$ref`/include/link jumps. |
 | **Exports & security** | SVG, PNG, self-contained offline HTML, PDF (A4, optional cover), rich-text copy, and ZIP import/export; DOMPurify + allowlist SVG sanitization; strict CSP without `unsafe-eval` or `wasm-unsafe-eval`; fully offline diagram runtime. |

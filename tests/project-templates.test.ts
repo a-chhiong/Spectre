@@ -5,6 +5,10 @@ describe('project templates', () => {
   it('builds every advertised template without leaving placeholders behind', () => {
     for (const meta of PROJECT_TEMPLATES) {
       const files = buildTemplateFiles('test-key', meta.id, 'Demo Project');
+      if (meta.id === 'fresh') {
+        expect(files).toEqual([]);
+        continue;
+      }
       expect(files.length).toBeGreaterThan(0);
       for (const file of files) {
         expect(file.path).toBeTruthy();

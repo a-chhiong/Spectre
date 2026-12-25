@@ -14,7 +14,7 @@ export interface WriteFileResult {
 
 export interface StorageProvider {
   readonly mode: StorageMode;
-  pickFolder?(): Promise<string | null>;
+  pickFolder?(title?: string): Promise<string | null>;
   listFiles(project: ProjectRecord): Promise<WorkspaceFile[]>;
   readFile(project: ProjectRecord, path: string): Promise<WorkspaceFile | null>;
   writeFile(
