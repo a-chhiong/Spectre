@@ -2,7 +2,7 @@ name: Release
 
 # Deliberate releases: push a `v*.*.*` tag, or run this workflow manually.
 # Every release publishes the static web bundle, the VS Code extension (.vsix),
-# and native Tauri installers (Windows, Linux, macOS Intel + Apple Silicon) to
+# and native Tauri installers (Windows, Linux, macOS Universal) to
 # the same GitHub Release.
 on:
   push:
@@ -30,12 +30,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -135,7 +135,7 @@ jobs:
           echo "release_id=${release_id}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload web bundle as workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spectre-web-${{ steps.meta.outputs.version }}
           path: spectre-web-${{ steps.meta.outputs.version }}.zip
@@ -150,10 +150,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -194,7 +194,7 @@ jobs:
           gh release upload "${TAG}" "${vsix}" --clobber
 
       - name: Upload VSIX as workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spectre-vsix-${{ needs.prepare.outputs.version }}
           path: apps/vscode/spectre-${{ needs.prepare.outputs.version }}.vsix
@@ -209,14 +209,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: macOS Apple Silicon
-            platform: macos-latest
-            target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
-          - label: macOS Intel
-            platform: macos-latest
-            target: x86_64-apple-darwin
-            args: --target x86_64-apple-darwin
+          - label: macOS Universal
+            platform: macos-15
+            target: aarch64-apple-darwin x86_64-apple-darwin
+            args: --target universal-apple-darwin
           - label: Linux
             platform: ubuntu-22.04
             target: ""
@@ -230,7 +226,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -249,7 +245,7 @@ jobs:
             patchelf
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -278,7 +274,6 @@ jobs:
           projectPath: apps/desktop
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
-          uploadUpdaterJson: false
 
   publish:
     name: Publish release

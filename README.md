@@ -310,9 +310,9 @@ node convert-svg-to-png.js
 
 This repository uses three GitHub Actions workflows:
 
-- **[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)** — runs on pushes and pull requests: `npm ci`, `npm run typecheck`, `npm test`, and `npm run build` across Ubuntu, Windows, and macOS, plus a `cargo check` job for the Tauri Rust crate on Ubuntu.
+- **[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)** — runs on pushes and pull requests: `npm ci`, `npm run typecheck`, `npm test`, and `npm run build` across Ubuntu and Windows, plus a `cargo check` job for the Tauri Rust crate on Ubuntu.
 - **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `apps/web/dist`.
-- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `apps/desktop/tauri.conf.json`, `apps/desktop/Cargo.toml`, and `apps/vscode/package.json` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, builds/attaches the VS Code extension `spectre-<version>.vsix`, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
+- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `apps/desktop/tauri.conf.json`, `apps/desktop/Cargo.toml`, and `apps/vscode/package.json` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, builds/attaches the VS Code extension `spectre-<version>.vsix`, and builds/attaches native **Tauri v2** installers for Windows, Linux, and macOS (Universal) to the same GitHub Release.
 
 To cut a release, bump the version in `package.json`, `apps/desktop/tauri.conf.json`, `apps/desktop/Cargo.toml` (and `apps/desktop/Cargo.lock`), `apps/vscode/package.json` (and `apps/vscode/package-lock.json`), then push a matching tag such as `v0.1.0` or run the **Release** workflow manually.
 
@@ -323,7 +323,7 @@ flowchart LR
 
     D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml • apps/vscode"]
     E --> F["Verify & package web<br/>spectre-web.zip + SHA-256"]
-    E --> G["Matrix Tauri builds<br/>Windows • Linux • macOS Intel • Apple Silicon"]
+    E --> G["Matrix Tauri builds<br/>Windows • Linux • macOS Universal"]
     E --> V["Build VS Code extension<br/>spectre-&lt;version&gt;.vsix"]
     F --> H["Draft GitHub Release"]
     G --> H
