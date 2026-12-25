@@ -2,7 +2,7 @@
 
 **Spectre** is a local-first preview workspace for OpenAPI/Swagger, DBML, Markdown, Mermaid/PlantUML diagrams, YAML/JSON, and static HTML — rendered in a dedicated VS Code preview panel.
 
-This extension is the VS Code shell around Spectre's shared viewer core (`packages/ui`, `packages/workspace`, and `packages/core`), so the web app, the Tauri desktop app, and this extension all use the same rendering code.
+This extension is the VS Code shell around Spectre's shared viewer core (`packages/preview`, `packages/ui`, `packages/state`, and `packages/core`), so the web app, the Tauri desktop app, and this extension all use the same rendering code.
 
 ## Commands
 
@@ -50,7 +50,7 @@ npm run package      # builds and creates spectre-<version>.vsix
 To try it in VS Code:
 
 ```bash
-code --extensionDevelopmentPath=src-vsix
+code --extensionDevelopmentPath=apps/vscode
 # or install the packaged VSIX:
 code --install-extension spectre-<version>.vsix
 ```

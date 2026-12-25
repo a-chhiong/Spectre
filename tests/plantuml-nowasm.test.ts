@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const nowasmPath = path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml', 'viz-global-nowasm.js');
-const rawWasmPath = path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml', 'viz-global.js');
+const nowasmPath = path.join(repoRoot, 'packages', 'ui', 'public', 'vendor', 'plantuml', 'viz-global-nowasm.js');
+const rawWasmPath = path.join(repoRoot, 'packages', 'ui', 'public', 'vendor', 'plantuml', 'viz-global.js');
 
 describe('pure-JS Graphviz runtime', () => {
   it('replaces the raw Wasm Viz.js bundle without WebAssembly or dynamic code', () => {

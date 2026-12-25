@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceLayout } from '../packages/ui/src/features/layout/workspace-layout.js';
-import '../packages/ui/src/features/layout/workspace-layout.js';
+import type { WorkspaceLayout } from '../apps/web/src/layout/workspace-layout.js';
+import '../apps/web/src/layout/workspace-layout.js';
 
 function setViewportWidth(width: number): void {
   Object.defineProperty(window, 'innerWidth', {

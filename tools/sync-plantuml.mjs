@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Copies the installed @plantuml/core browser runtime files into packages/assets/public/vendor/plantuml/
+ * Copies the installed @plantuml/core browser runtime files into packages/ui/public/vendor/plantuml/
  * and generates the Wasm-free Graphviz runtime (viz-global-nowasm.js) with Binaryen wasm2js.
  * Run with: npm run sync:plantuml
  */
@@ -19,7 +19,7 @@ const pkgDir = path.dirname(pkgJsonPath);
 const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
 
 const files = ['plantuml.js', 'themes.js', 'openiconic.js', 'emoji.js', 'LICENSE'];
-const destination = path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml');
+const destination = path.join(repoRoot, 'packages', 'ui', 'public', 'vendor', 'plantuml');
 fs.mkdirSync(destination, { recursive: true });
 
 for (const file of files) {
@@ -40,4 +40,4 @@ console.log(
   `generated viz-global-nowasm.js (${(fs.statSync(nowasmDest).size / 1024).toFixed(1)} KB)`
 );
 
-console.log(`Synced @plantuml/core ${pkg.version} to packages/assets/public/vendor/plantuml/`);
+console.log(`Synced @plantuml/core ${pkg.version} to packages/ui/public/vendor/plantuml/`);

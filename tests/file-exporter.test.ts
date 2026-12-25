@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getExportFilename } from '../packages/ui/src/rendering/file-exporter.js';
+import { getExportFilename } from '../packages/preview/rendering/file-exporter.js';
 
 describe('getExportFilename', () => {
   it('derives the filename from the active document and keeps its casing', () => {

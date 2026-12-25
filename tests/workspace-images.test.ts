@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkspaceFile } from '../packages/core/src/types/workspace';
+import type { WorkspaceFile } from '../packages/core/types/workspace';
 import {
   bytesToDataUrl,
   getRasterImageMimeType,
   parseBase64DataUrl
-} from '../packages/core/src/domain/shared/image-data';
-import { findWorkspaceImageFile, getWorkspaceImageDataUrl } from '../packages/core/src/domain/workspace/workspace-images';
+} from '../packages/core/shared/image-data';
+import { findWorkspaceImageFile, getWorkspaceImageDataUrl } from '../packages/core/workspace/workspace-images';
 
 function workspaceFile(path: string, content: string): WorkspaceFile {
   return { projectKey: 'test', path, content, type: 'file' };

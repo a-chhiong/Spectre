@@ -7,8 +7,8 @@ import {
   MERMAID_THEME_CHOICES,
   type MermaidFitMode,
   type MermaidThemeChoice
-} from '../../../../packages/workspace/src/services/settings';
-import { TABLE_STYLES, type TableStyle } from '../../../../packages/core/src/domain/markdown/markdown-render';
+} from '../../../../packages/state/settings';
+import { TABLE_STYLES, type TableStyle } from '../../../../packages/core/markdown/markdown-render';
 import { postToHost } from './bridge';
 
 export interface SpectreSettingsPayload {

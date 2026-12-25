@@ -169,11 +169,11 @@ function findFirstMatch(files, pattern) {
 
 function checkAuthoredPreviewSources(repoRoot) {
   const requiredModules = [
-    'packages/ui/src/rendering/diagram-processor.js',
-    'packages/ui/src/rendering/svg-sanitizer.ts',
-    'packages/core/src/domain/shared/css-safety.ts',
-    'packages/workspace/src/services/remote-image-fetcher.ts',
-    'packages/ui/src/components/dom-safe.ts',
+    'packages/preview/rendering/diagram-processor.js',
+    'packages/preview/rendering/svg-sanitizer.ts',
+    'packages/core/shared/css-safety.ts',
+    'packages/state/remote-image-fetcher.ts',
+    'packages/ui/dom-safe.ts',
   ];
   for (const rel of requiredModules) {
     const filePath = path.join(repoRoot, rel);
@@ -182,10 +182,13 @@ function checkAuthoredPreviewSources(repoRoot) {
     }
   }
 
+  const publicDir = path.join(repoRoot, 'packages', 'ui', 'public') + path.sep;
   const isAuthoredSource = (file) =>
-    /\.(?:ts|tsx|js|jsx|mjs)$/.test(file) && !file.endsWith('.d.ts');
-  const packageSourceDirs = ['core', 'workspace', 'ui', 'shell']
-    .map((name) => path.join(repoRoot, 'packages', name, 'src'))
+    !file.startsWith(publicDir) &&
+    /\.(?:ts|tsx|js|jsx|mjs)$/.test(file) &&
+    !file.endsWith('.d.ts');
+  const packageSourceDirs = ['core', 'state', 'ui', 'preview']
+    .map((name) => path.join(repoRoot, 'packages', name))
     .filter((dir) => fs.existsSync(dir));
   const authoredFiles = [
     ...packageSourceDirs.flatMap((dir) => findFiles(dir, isAuthoredSource)),
@@ -206,7 +209,7 @@ function checkAuthoredPreviewSources(repoRoot) {
 
   for (const [rel, label] of [
     ['apps/vscode/src/host/html.ts', 'VS Code webview HTML'],
-    ['apps/desktop/src-tauri/tauri.conf.json', 'Tauri CSP configuration'],
+    ['apps/desktop/tauri.conf.json', 'Tauri CSP configuration'],
   ]) {
     const filePath = path.join(repoRoot, rel);
     const content = fs.readFileSync(filePath, 'utf8');

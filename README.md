@@ -24,11 +24,11 @@
 
 ## 🏛️ Architecture & Data Flow
 
-Spectre uses **Lit 3 Web Components** wired to a central **RxJS** `projectManager` singleton (provided via `@lit/context` in [`packages/shell/src/app-root.ts`](./packages/shell/src/app-root.ts)) and backed by a pluggable `StorageProvider` interface:
+Spectre uses **Lit 3 Web Components** wired to a central **RxJS** `projectManager` singleton (provided via `@lit/context` in [`apps/web/src/app-root.ts`](./apps/web/src/app-root.ts)) and backed by a pluggable `StorageProvider` interface:
 
 ```mermaid
 flowchart TB
-    subgraph Shell ["1. Workspace Shell & Layout (Lit 3 + RxJS)"]
+    subgraph Shell ["1. Workspace Shell & Layout (apps/web/src/)"]
         App["app-root<br/>ContextProvider • Layout/Explorer State • Shortcuts • Tauri Close Guard"]
         Rail["activity-rail<br/>Explorer/Search/Outline • Split/Write/Read • Theme • Preferences"]
         Layout["workspace-layout<br/>1px Splitters • Tablet Drawer • Phone Sheet"]
@@ -37,17 +37,17 @@ flowchart TB
         Overlays["command-palette • workspace-search-panel • app-dialog<br/>Quick Open • Inline Search • Conflict/Trash/Prompt Modals"]
     end
 
-    subgraph Viewers ["2. Preview Routing & Viewers (packages/ui/src/features/viewer/ & packages/ui/src/components/)"]
-        CodeViewer["code-viewer & ViewerController<br/>Extension Router • tool-bar • Export Dispatch"]
+    subgraph Viewers ["2. Preview Routing & Viewers (packages/preview/)"]
+        CodeViewer["code-viewer & ViewerController<br/>Extension Router • tool-bar (packages/ui) • Export Dispatch"]
         Engines["Viewers<br/>markdown-viewer • swagger-viewer • dbml-viewer (+ dbml-menu)<br/>diagram-viewer • html-viewer"]
-        Utils["Utilities (packages/core/src/domain/ + packages/ui/src/rendering/)<br/>spec-resolver • dbml-converter • diagram-processor • file-exporter"]
+        Utils["Utilities (packages/core/ + packages/preview/rendering/)<br/>spec-resolver • dbml-converter • diagram-processor • file-exporter"]
     end
 
-    subgraph Core ["3. State, Routing & Storage Providers"]
-        PM["projectManager (packages/workspace/src/services/project-manager.ts)<br/>BehaviorSubjects • 500ms Debounced Saves • Conflict Detection"]
-        Router["routerService (packages/workspace/src/router.ts)<br/>Hash Sync (#/projectKey/filePath)"]
+    subgraph Core ["3. State, Routing & Storage Providers (packages/state/)"]
+        PM["projectManager (packages/state/project-manager.ts)<br/>BehaviorSubjects • 500ms Debounced Saves • Conflict Detection"]
+        Router["routerService (packages/state/router.ts)<br/>Hash Sync (#/projectKey/filePath)"]
         IDB["IndexedDBStorageProvider + dbService<br/>Browser Sandbox (spec_studio_db v2)"]
-        TauriFS["TauriFSStorageProvider + src-tauri<br/>plugin-fs • plugin-dialog • Recursive Watch • move_to_trash"]
+        TauriFS["TauriFSStorageProvider + apps/desktop<br/>plugin-fs • plugin-dialog • Recursive Watch • move_to_trash"]
     end
 
     App --> Rail
@@ -75,7 +75,7 @@ flowchart TB
     class IDB,TauriFS provider
 ```
 
-The shell components — `<activity-rail>` (Explorer / Search / Outline, Split / Write / Read, Preferences), `<workspace-sidebar>` (strips + Files/Search/Outline slots + `<explorer-status-foot>`), `<outline-panel>`, `<tab-bar>` (tabs + Document stats + `Aa` palette), `<format-toolbar>`, `<command-palette>`, `<workspace-search-panel>`, and `<tool-bar>` — are shared web components mounted in [`packages/shell/src/app-root.ts`](./packages/shell/src/app-root.ts), so every writing feature ships to both the browser and Tauri targets.
+The shell components — `<activity-rail>` (Explorer / Search / Outline, Split / Write / Read, Preferences), `<workspace-sidebar>` (strips + Files/Search/Outline slots + `<explorer-status-foot>`), `<outline-panel>`, `<tab-bar>` (tabs + Document stats + `Aa` palette), `<format-toolbar>`, `<command-palette>`, `<workspace-search-panel>`, and `<tool-bar>` — are mounted in [`apps/web/src/app-root.ts`](./apps/web/src/app-root.ts), so every writing feature ships to both the browser and Tauri desktop targets.
 
 ### Workspace shell map
 
@@ -169,30 +169,47 @@ Spectre parses DBML locally using [`@dbml/core`](https://dbml.dbdiagram.io/) (`^
 
 ```text
 Spectre/
-??? apps/
-?   ??? web/                               # Browser app deliverable: index.html, vite.config.ts, src/main.ts
-?   ??? desktop/                           # Tauri native shell wrapping the shared web build
-?   ?   ??? src-tauri/                              # Cargo.toml, tauri.conf.json, capabilities/, icons/, src/
-?   ??? vscode/                            # VS Code extension: host/ + webview/ + grammars/languages/media
-?
-??? packages/
-?   ??? core/                              # Domain layer: pure/stateless rules + types
-?   ?   ??? src/{types,data,domain/{dbml,openapi,markdown,workspace,diagrams,shared}}/
-?   ??? workspace/                         # Application layer: state, commands, settings, storage/platform adapters
-?   ?   ??? src/{context,router.ts,services/{commands,settings,project-manager,platform,db,remote-image-fetcher,storage}}/
-?   ??? ui/                                # Presentation layer: shared Lit components, viewers, editor UI, clipboard, icons
-?   ?   ??? src/{components,features/{editor,folder,layout,viewer},rendering,styles}/
-?   ??? shell/                             # Shared app shell: app-root + bootstrap
-?   ??? assets/                            # Shared static assets: public/{icon.png,favicon.svg,vendor/plantuml}
-?
-??? tools/                                 # Shiki/token parity & grammar tooling
-??? scripts/                               # Vite preset, build, CSP/bundle and 3-layer architecture gates
-??? examples/                              # Canonical merged default project
-??? tests/                                 # Vitest unit tests
-??? docs/, labs/, icon/, .github/
-??? package.json                           # Root orchestration scripts (web/desktop/vscode/tauri)
-??? tsconfig.json                          # Strict TS config for shared packages + web/desktop shells
-??? vitest.config.ts                       # Root Vitest config
+├── apps/
+│   ├── web/                       # Web & desktop app: index.html, vite.config.ts, src/
+│   │   └── src/
+│   │       ├── main.ts, app-root.ts, workspace-context.ts
+│   │       ├── layout/            # activity-rail, command-palette, workspace-layout, workspace-sidebar
+│   │       ├── explorer/          # folder-header, folder-tree, project-manager-view, workspace-search-panel, outline-panel, explorer-status-foot
+│   │       └── editor/            # CodeMirror 6 editor, controller, tools, format-toolbar, highlight-handler, live-preview, tab-bar
+│   ├── desktop/                   # Flat Tauri v2 native wrapper around apps/web/dist
+│   │   └── Cargo.toml, tauri.conf.json, build.rs, capabilities/, icons/, src/
+│   └── vscode/                    # VS Code extension wrapping packages/preview: src/host/ + src/webview/ + grammars/languages/media
+│
+├── packages/                      # Shared across Web/Desktop & VS Code (3-layer DAG, no src/ nesting)
+│   ├── core/                      # [Domain] Pure rules, parsers, types & starter manifest
+│   │   ├── data/                  # Default project manifest (syntax_example.js)
+│   │   ├── dbml/                  # DBML parser / converter
+│   │   ├── diagrams/              # PlantUML include resolution
+│   │   ├── markdown/              # Rendering, formatting, TOC, diagnostics
+│   │   ├── openapi/               # $ref resolver & structured YAML/JSON document model
+│   │   ├── shared/                # CSS safety, diff block plugin, image data helpers
+│   │   ├── types/                 # Shared TypeScript interfaces & ambient declarations
+│   │   └── workspace/             # Path utils, outline, search, snippets, symbol refs, templates, images
+│   ├── state/                     # [Application] State, routing, settings, commands & storage adapters
+│   │   ├── router.ts, project-manager.ts, commands.ts, settings.ts, db.ts, platform.ts, remote-image-fetcher.ts
+│   │   └── storage/               # StorageProvider interface, runtime detection, IndexedDB & Tauri FS providers
+│   ├── ui/                        # [Presentation] Shared UI kit, styles, icons & public assets
+│   │   ├── app-dialog.ts, tool-bar.ts, clipboard.ts, dialog.ts, dom-safe.ts, file-icons.ts, hljs-core.ts, shell-icons.ts, toast.ts
+│   │   ├── styles/                # main.css, syntax-tokens.css, variables.css
+│   │   └── public/                # Shared static assets: icon.png, vendor/plantuml/
+│   └── preview/                   # [Presentation] All format viewers & diagram/export rendering
+│       ├── code-viewer.ts, code-viewer.css, viewer-controller.ts
+│       ├── viewers/               # markdown, swagger, dbml (+ dbml-menu), diagram, html, yaml-json
+│       └── rendering/             # diagram-processor, file-exporter, svg-sanitizer
+│
+├── tools/                         # Shiki/token parity, grammar tooling & sync-plantuml.mjs
+├── scripts/                       # Vite preset (vite-preset.mjs), build, CSP/bundle & 3-layer architecture gates
+├── examples/                      # Canonical merged default project
+├── tests/                         # Vitest unit tests
+├── docs/, labs/, icon/, .github/
+├── package.json                   # Root orchestration scripts (web/desktop/vscode/tauri)
+├── tsconfig.json                  # Strict TS config for packages/*, apps/web, tests
+└── vitest.config.ts               # Root Vitest config
 ```
 
 ---
@@ -201,7 +218,7 @@ Spectre/
 
 ### Prerequisites
 * **Node.js** (GitHub Actions CI uses **Node.js 22 LTS**; **v22.12+** required) and **npm**
-* **Rust & Cargo** (`rust-version = "1.92"` in [`apps/desktop/src-tauri/Cargo.toml`](./apps/desktop/src-tauri/Cargo.toml)) + platform Tauri prerequisites — *only required for native desktop builds*
+* **Rust & Cargo** (`rust-version = "1.92"` in [`apps/desktop/Cargo.toml`](./apps/desktop/Cargo.toml)) + platform Tauri prerequisites — *only required for native desktop builds*
 
 ### Web App & Tauri Desktop
 ```bash
@@ -226,11 +243,20 @@ npm test
 # Run typecheck + tests + production build (includes CSP/size & architecture gates)
 npm run check
 
+# Run full verification across web, VS Code extension, and Tauri Rust crate
+npm run check:all
+
+# Run the VS Code extension and Tauri checks individually
+npm run typecheck:vsix
+npm run test:vsix
+npm run build:vsix
+npm run tauri:check
+
 # Run the build gates individually
 npm run check:bundle
 npm run check:architecture
 
-# Regenerate packages/assets/public/vendor/plantuml/ from @plantuml/core (pure-JS Graphviz via wasm2js)
+# Regenerate packages/ui/public/vendor/plantuml/ from @plantuml/core (pure-JS Graphviz via wasm2js)
 npm run sync:plantuml
 
 # Launch the native Tauri v2 desktop app (starts Vite dev server automatically)
@@ -240,7 +266,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-> **Build Notes**: [`apps/web/vite.config.ts`](./apps/web/vite.config.ts) uses `process.env.BASE_URL || '/'`, runs the dev server strictly on `port: 3000` (auto-opening the browser unless `TAURI_ENV_PLATFORM` is set), targets `esnext`, and loads `/vendor/plantuml/plantuml.js` dynamically from `packages/assets/public/vendor/plantuml/` via a Vite-ignored dynamic import (no `new Function`). `npm run build` fails if preview/runtime artifacts contain WebAssembly APIs, `eval`/`new Function`, embedded `.wasm`, external diagram CDNs, or authored `innerHTML`/network sinks, or if CSPs reintroduce `'unsafe-eval'`/`'wasm-unsafe-eval'`, or if bundle sizes exceed their ceilings. The VS Code extension build (`apps/vscode/`) runs the same gate on its host/webview output and contributes PlantUML (jebbs) + Mermaid TextMate grammars and Markdown code-block injections.
+> **Build Notes**: [`apps/web/vite.config.ts`](./apps/web/vite.config.ts) delegates to the shared preset in [`scripts/vite-preset.mjs`](./scripts/vite-preset.mjs), uses `process.env.BASE_URL || '/'`, runs the dev server strictly on `port: 3000` (auto-opening the browser unless `TAURI_ENV_PLATFORM` is set), targets `esnext`, and loads `/vendor/plantuml/plantuml.js` dynamically from `packages/ui/public/vendor/plantuml/` via a Vite-ignored dynamic import (no `new Function`). `npm run build` fails if preview/runtime artifacts contain WebAssembly APIs, `eval`/`new Function`, embedded `.wasm`, external diagram CDNs, or authored `innerHTML`/network sinks, or if CSPs reintroduce `'unsafe-eval'`/`'wasm-unsafe-eval'`, or if bundle sizes exceed their ceilings. The VS Code extension build (`apps/vscode/`) runs the same gate on its host/webview output and contributes PlantUML (jebbs) + Mermaid TextMate grammars and Markdown code-block injections.
 
 ### Syntax Parity & Icon Tooling
 ```bash
@@ -253,7 +279,7 @@ node dbml-highlight-audit.mjs
 # Refresh TextMate grammars in tools/syntaxes/
 node fetch-grammars.mjs
 
-# Regenerate packages/assets/public/icon.png (1024x1024) from icon/icon.svg
+# Regenerate packages/ui/public/icon.png (1024x1024) from icon/icon.svg
 cd ../icon
 npm install
 node convert-svg-to-png.js
@@ -272,7 +298,7 @@ node convert-svg-to-png.js
 | **Formatting & Validation** | `@codemirror/search`, `@codemirror/lint`, `yaml` | `^6.x` / `^6.x` / `^2.x` | In-file search/replace, diagnostics, comment-preserving YAML formatting |
 | **OpenAPI / Swagger** | [swagger-ui-dist](https://swagger.io/tools/swagger-ui/) & [js-yaml](https://github.com/nodeca/js-yaml) | `^5.36.0` / `^4.1.0` | Multi-file `$ref` resolution & interactive API docs |
 | **DBML Engine** | [`@dbml/core`](https://dbml.dbdiagram.io/) | `^8.3.0` | Multi-file DBML AST parsing for Docs & ERDs |
-| **Diagram Engines** | [Mermaid](https://mermaid.js.org/), [PlantUML](https://plantuml.com/), [d3-zoom](https://d3js.org/d3-zoom) | `^11.15.0` / vendored / `^3.0.0` | Offline vector diagram rendering & interactive canvas pan/zoom (`d3-zoom` imported in `diagram-viewer.js`) |
+| **Diagram Engines** | [Mermaid](https://mermaid.js.org/), [PlantUML](https://plantuml.com/), [d3-zoom](https://d3js.org/d3-zoom) | `^11.15.0` / vendored / `^3.0.0` | Offline vector diagram rendering & interactive canvas pan/zoom (`d3-zoom` imported in `diagram-viewer.ts`) |
 | **Archive I/O** | [JSZip](https://stuk.github.io/jszip/) | `^3.10.1` | Browser project ZIP import and export |
 | **Desktop Shell** | [Tauri v2](https://v2.tauri.app/) (`fs`, `dialog`, `trash`) | `^2.13.0` (Rust `2.13.0`) | Native disk access, recursive file watching & OS Trash deletion |
 | **Build & Types** | [Vite](https://vite.dev/), [TypeScript](https://www.typescriptlang.org/), [Binaryen](https://github.com/WebAssembly/binaryen) & [Terser](https://terser.org/) | `^8.4.4` / `^7.0.2` / `132.0.0` / `5.51.4` | Fast HMR dev server, static bundling, `wasm2js` Graphviz generation & strict CSP/size gates |
@@ -285,17 +311,17 @@ node convert-svg-to-png.js
 This repository uses three GitHub Actions workflows:
 
 - **[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)** — runs on pushes and pull requests: `npm ci`, `npm run typecheck`, `npm test`, and `npm run build` across Ubuntu, Windows, and macOS, plus a `cargo check` job for the Tauri Rust crate on Ubuntu.
-- **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `./dist`.
-- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, and `apps/vscode/package.json` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, builds/attaches the VS Code extension `spectre-<version>.vsix`, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
+- **[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)** — continuously deploys the pure web app to **GitHub Pages** on every push to `main` or `master` (or manual `workflow_dispatch`): runs typecheck, tests, and `npm run build` with `BASE_URL=/${{ github.event.repository.name }}/`, then publishes `apps/web/dist`.
+- **[`.github/workflows/release.yml`](./.github/workflows/release.yml)** — publishes a combined release when you push a `v*.*.*` tag (or trigger it manually from the Actions tab). It validates that `package.json`, `apps/desktop/tauri.conf.json`, `apps/desktop/Cargo.toml`, and `apps/vscode/package.json` share the same version, verifies the web build, attaches `spectre-web-<version>.zip` + SHA-256 checksum, builds/attaches the VS Code extension `spectre-<version>.vsix`, and builds/attaches native **Tauri v2** installers for Windows, Linux, macOS Intel, and macOS Apple Silicon to the same GitHub Release.
 
-To cut a release, bump the version in `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml` (and `apps/desktop/src-tauri/Cargo.lock`), `apps/vscode/package.json` (and `apps/vscode/package-lock.json`), then push a matching tag such as `v0.1.0` or run the **Release** workflow manually.
+To cut a release, bump the version in `package.json`, `apps/desktop/tauri.conf.json`, `apps/desktop/Cargo.toml` (and `apps/desktop/Cargo.lock`), `apps/vscode/package.json` (and `apps/vscode/package-lock.json`), then push a matching tag such as `v0.1.0` or run the **Release** workflow manually.
 
 ```mermaid
 flowchart LR
     A["Push to main / master"] --> B["CI checks<br/>typecheck • tests • build"]
     B --> C["Deploy workflow<br/>GitHub Pages (web app)"]
 
-    D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml • src-vsix"]
+    D["Push v*.*.* tag<br/>or manual Release"] --> E["Validate versions<br/>package.json • tauri.conf.json • Cargo.toml • apps/vscode"]
     E --> F["Verify & package web<br/>spectre-web.zip + SHA-256"]
     E --> G["Matrix Tauri builds<br/>Windows • Linux • macOS Intel • Apple Silicon"]
     E --> V["Build VS Code extension<br/>spectre-&lt;version&gt;.vsix"]

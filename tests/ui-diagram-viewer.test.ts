@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { settingsService } from '../packages/workspace/src/services/settings';
-import type { DiagramViewer } from '../packages/ui/src/components/diagram-viewer.js';
-import type { WorkspaceFile } from '../packages/core/src/types/workspace';
-import { renderDiagrams } from '../packages/ui/src/rendering/diagram-processor.js';
-import { resolvePlantUmlIncludes } from '../packages/core/src/domain/diagrams/plantuml-includes.js';
-import '../packages/ui/src/components/diagram-viewer.js';
+import { settingsService } from '../packages/state/settings';
+import type { DiagramViewer } from '../packages/preview/viewers/diagram-viewer.js';
+import type { WorkspaceFile } from '../packages/core/types/workspace';
+import { renderDiagrams } from '../packages/preview/rendering/diagram-processor.js';
+import { resolvePlantUmlIncludes } from '../packages/core/diagrams/plantuml-includes.js';
+import '../packages/preview/viewers/diagram-viewer.js';
 
-vi.mock('../packages/ui/src/rendering/diagram-processor.js', () => ({
+vi.mock('../packages/preview/rendering/diagram-processor.js', () => ({
   renderDiagrams: vi.fn()
 }));
 
-vi.mock('../packages/core/src/domain/diagrams/plantuml-includes.js', () => ({
+vi.mock('../packages/core/diagrams/plantuml-includes.js', () => ({
   resolvePlantUmlIncludes: vi.fn()
 }));
 

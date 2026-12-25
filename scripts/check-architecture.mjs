@@ -1,17 +1,24 @@
 /**
- * Enforces runtime and 3-layer dependency boundaries.
+ * Enforces runtime and 3-layer + capability dependency boundaries.
  *
- * Browser/shared layers:
- * - packages/core: pure domain layer; may only import packages/core.
- * - packages/workspace: application layer; may import core/workspace only.
- * - packages/ui + packages/shell: presentation layer; may import core/workspace/ui.
- * - apps/web, apps/desktop: browser shells; may import packages/*.
- * - apps/vscode/src/webview: VS Code webview shell; may import packages/*.
+ * Layer 1 — Domain:
+ * - packages/core: pure domain logic, types, parsers, starter data; may only import core.
+ *
+ * Layer 2 — Application:
+ * - packages/state: state, routing, commands, settings, storage/platform; may import core, state.
+ *
+ * Layer 3 — Presentation (shared across apps):
+ * - packages/ui: shared UI kit, styles, icons, public assets; may import core, state, ui.
+ * - packages/preview: preview viewers & rendering/export; may import core, state, ui, preview.
+ *
+ * Shells:
+ * - apps/web: browser & desktop app shell (incl. editor/ and shell/); may import packages/*.
+ * - apps/vscode/src/webview: VS Code preview webview; may import core, state, ui, preview.
+ * - apps/vscode/src/host: Node + vscode only; must not import packages/*, app, or webview/.
  *
  * Runtime boundaries:
  * - Browser/shared code must not import vscode or Node builtins.
- * - apps/vscode/src/host may use Node + vscode, but must not import shared
- *   browser packages or apps/vscode/src/webview.
+ * - core and state layers must not import lit or @lit/*.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +28,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
 const IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  /(?:^|[\r\n;])[ \t]*(?:import|export)\s+(?:type\s+)?(?:(?:[^{;'"\r\n]+|\{[^}]*\})\s+from\s+)?['"]([^'"]+)['"]/gm;
 const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 const NODE_BUILTIN_RE =
   /^(?:node:|fs$|path$|crypto$|url$|os$|util$|events$|stream$|buffer$|child_process$|worker_threads$|module$|http$|https$|zlib$)/;
@@ -34,7 +41,7 @@ function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'target') continue;
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'target' || entry.name === 'public') continue;
       out.push(...walk(full));
     } else if (SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
       out.push(full);
@@ -51,22 +58,28 @@ function boundaryFor(rel) {
   if (rel.startsWith('apps/vscode/src/host/')) return 'host';
   if (rel.startsWith('apps/vscode/src/webview/')) return 'webview';
   if (rel.startsWith('packages/core/')) return 'core';
-  if (rel.startsWith('packages/workspace/')) return 'workspace';
-  if (rel.startsWith('packages/ui/') || rel.startsWith('packages/shell/')) return 'ui';
-  if (rel.startsWith('apps/web/src/') || rel.startsWith('apps/desktop/src/')) return 'app';
+  if (rel.startsWith('packages/state/')) return 'state';
+  if (rel.startsWith('packages/ui/')) return 'ui';
+  if (rel.startsWith('packages/preview/')) return 'preview';
+  if (rel.startsWith('apps/web/src/')) return 'app';
   return undefined;
 }
 
 function classifyRelative(relTarget) {
-  if (relTarget.startsWith('apps/vscode/src/host/')) return 'host';
-  if (relTarget.startsWith('apps/vscode/src/webview/')) return 'webview';
-  if (relTarget.startsWith('packages/core/')) return 'core';
-  if (relTarget.startsWith('packages/workspace/')) return 'workspace';
-  if (relTarget.startsWith('packages/ui/') || relTarget.startsWith('packages/shell/')) return 'ui';
-  if (relTarget.startsWith('apps/web/src/') || relTarget.startsWith('apps/desktop/src/')) return 'app';
+  const found = boundaryFor(relTarget);
+  if (found) return found;
   if (relTarget.startsWith('packages/')) return 'shared';
   return undefined;
 }
+
+const ALLOWED_DEPS = {
+  core: new Set(['core']),
+  state: new Set(['core', 'state']),
+  ui: new Set(['core', 'state', 'ui']),
+  preview: new Set(['core', 'state', 'ui', 'preview']),
+  webview: new Set(['core', 'state', 'ui', 'preview', 'webview']),
+  app: new Set(['core', 'state', 'ui', 'preview', 'app']),
+};
 
 function classifyTarget(filePath, specifier) {
   if (specifier.startsWith('vscode')) return 'vscode';
@@ -86,7 +99,6 @@ const violations = [];
 const sourceRoots = [
   path.join(repoRoot, 'packages'),
   path.join(repoRoot, 'apps', 'web', 'src'),
-  path.join(repoRoot, 'apps', 'desktop', 'src'),
   path.join(repoRoot, 'apps', 'vscode', 'src')
 ];
 
@@ -120,33 +132,20 @@ for (const file of sourceRoots.flatMap((rootDir) => walk(rootDir))) {
     if (boundary === 'host') {
       if (target === 'webview') {
         violations.push(`${location}: host/ must not import webview/ (${specifier})`);
-      }
-      if (target === 'core' || target === 'workspace' || target === 'ui' || target === 'app' || target === 'shared') {
+      } else if (target && target !== 'host') {
         violations.push(`${location}: host/ must not import shared browser packages (${specifier})`);
       }
       continue;
     }
 
-    if (boundary === 'core') {
-      if (target && target !== 'core') {
-        violations.push(`${location}: core layer must not depend on ${target} (${specifier})`);
-      }
-    } else if (boundary === 'workspace') {
-      if (target && target !== 'core' && target !== 'workspace') {
-        violations.push(`${location}: workspace layer must not depend on ${target} (${specifier})`);
-      }
-    } else if (boundary === 'ui') {
-      if (target && target !== 'core' && target !== 'workspace' && target !== 'ui') {
-        violations.push(`${location}: presentation layer must not depend on ${target} (${specifier})`);
-      }
-    } else if (boundary === 'webview') {
-      if (target === 'host') {
-        violations.push(`${location}: webview/ must not import host/ (${specifier})`);
-      }
-    } else if (boundary === 'app') {
-      if (target === 'host' || target === 'webview') {
-        violations.push(`${location}: app shell must not import runtime-specific host/webview modules (${specifier})`);
-      }
+    if ((boundary === 'core' || boundary === 'state') && (specifier === 'lit' || specifier.startsWith('lit/') || specifier.startsWith('@lit/'))) {
+      violations.push(`${location}: ${boundary} layer must not import UI library (${specifier})`);
+      continue;
+    }
+
+    const allowed = ALLOWED_DEPS[boundary];
+    if (allowed && target && !allowed.has(target)) {
+      violations.push(`${location}: ${boundary} package must not depend on ${target} (${specifier})`);
     }
   }
 }

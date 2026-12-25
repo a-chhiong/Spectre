@@ -17,6 +17,6 @@
   "include": [
     "src/webview/**/*.ts",
     "src/webview/**/*.d.ts",
-    "../../packages/core/src/types/env.d.ts"
+    "../../packages/core/types/env.d.ts"
   ]
 }

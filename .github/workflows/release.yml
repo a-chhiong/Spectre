@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           pkg_version=$(node -p "require('./package.json').version")
-          tauri_version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
-          cargo_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' apps/desktop/src-tauri/Cargo.toml | head -n 1)
+          tauri_version=$(node -p "require('./apps/desktop/tauri.conf.json').version")
+          cargo_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' apps/desktop/Cargo.toml | head -n 1)
           vsix_version=$(node -p "require('./apps/vscode/package.json').version")
           if [[ "${pkg_version}" != "${tauri_version}" || "${pkg_version}" != "${cargo_version}" || "${pkg_version}" != "${vsix_version}" ]]; then
             echo "ERROR: Version mismatch: package.json=${pkg_version}, tauri.conf.json=${tauri_version}, Cargo.toml=${cargo_version}, apps/vscode/package.json=${vsix_version}" >&2
@@ -265,7 +265,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri -> target
+          workspaces: apps/desktop -> target
 
       - name: Install frontend dependencies
         run: npm ci

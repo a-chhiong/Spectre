@@ -14,8 +14,14 @@
     "useDefineForClassFields": false
   },
   "include": [
-    "packages/*/src",
+    "packages/core",
+    "packages/state",
+    "packages/ui",
+    "packages/preview",
     "apps/web/src",
     "tests"
+  ],
+  "exclude": [
+    "packages/ui/public"
   ]
 }

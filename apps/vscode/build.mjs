@@ -27,7 +27,7 @@ function copyDir(source, destination) {
 }
 
 function copyAssets() {
-  const plantumlSrc = path.join(repoRoot, 'packages', 'assets', 'public', 'vendor', 'plantuml');
+  const plantumlSrc = path.join(repoRoot, 'packages', 'ui', 'public', 'vendor', 'plantuml');
   const plantumlDest = path.join(webviewOutDir, 'vendor', 'plantuml');
   if (fs.existsSync(plantumlSrc)) {
     copyDir(plantumlSrc, plantumlDest);
@@ -73,15 +73,15 @@ const rawImportPlugin = {
 
 /**
  * Redirects the shared app's platform/projectManager imports to VS Code
- * webview shims so `src/` stays untouched.
+ * webview shims so `packages/` stays untouched.
  */
 const hostShimsPlugin = {
   name: 'spectre-vscode-shims',
   setup(build) {
-    build.onResolve({ filter: /(?:^|\/)services\/platform(?:\.[cm]?[jt]s)?$/ }, () => ({
+    build.onResolve({ filter: /(?:^|\/)state\/platform(?:\.[cm]?[jt]s)?$/ }, () => ({
       path: path.join(extensionRoot, 'src', 'webview', 'shims', 'platform-shim.ts')
     }));
-    build.onResolve({ filter: /(?:^|\/)services\/project-manager(?:\.[cm]?[jt]s)?$/ }, () => ({
+    build.onResolve({ filter: /(?:^|\/)state\/project-manager(?:\.[cm]?[jt]s)?$/ }, () => ({
       path: path.join(extensionRoot, 'src', 'webview', 'shims', 'project-manager-shim.ts')
     }));
   }

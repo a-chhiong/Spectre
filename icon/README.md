@@ -23,9 +23,8 @@ This directory contains the master vector icon (`icon.svg`) for the **Spectre** 
    node convert-svg-to-png.js
    ```
 
-   This script will read `icon.svg` and automatically generate perfectly sized `1024x1024` PNGs, saving them to the following locations:
-   - `../vscode-ext/media/icons/icon.png`
-   - `../packages/assets/public/icon.png`
+   This script will read `icon.svg` and automatically generate perfectly sized `1024x1024` PNGs, saving them to the following location:
+   - `../packages/ui/public/icon.png`
 
 ## 🎨 Editing the Icon
 If you want to update the design, simply edit `icon.svg` using your preferred text editor or vector graphics tool (like Figma, Illustrator, or Inkscape), and then run the conversion script again to update all the project assets automatically!

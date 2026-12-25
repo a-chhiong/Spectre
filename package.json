@@ -19,7 +19,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "sync:plantuml": "node tools/sync-plantuml.mjs",
     "tauri": "cd apps/desktop && tauri",
-    "tauri:check": "cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml"
+    "tauri:check": "cargo check --manifest-path apps/desktop/Cargo.toml"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.0",

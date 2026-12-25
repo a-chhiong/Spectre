@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Parser, type Database } from '@dbml/core';
-import type { DbmlMenu } from '../packages/ui/src/components/dbml-menu.js';
-import '../packages/ui/src/components/dbml-menu.js';
+import type { DbmlMenu } from '../packages/preview/viewers/dbml-menu.js';
+import '../packages/preview/viewers/dbml-menu.js';
 
 const SAMPLE_DBML = `
 Project Demo {

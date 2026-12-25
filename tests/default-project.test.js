@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getInitialProjectFiles } from '../packages/core/src/data/syntax_example.js';
+import { getInitialProjectFiles } from '../packages/core/data/syntax_example.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

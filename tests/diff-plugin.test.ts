@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classifyDiffLine, renderDiffBlock } from '../packages/core/src/domain/shared/diff-plugin';
-import { renderMarkdownToHtml } from '../packages/core/src/domain/markdown/markdown-render';
+import { classifyDiffLine, renderDiffBlock } from '../packages/core/shared/diff-plugin';
+import { renderMarkdownToHtml } from '../packages/core/markdown/markdown-render';
 
 describe('diff fence rendering', () => {
   it('marks added, removed, hunk, and context lines', () => {

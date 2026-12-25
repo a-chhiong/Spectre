@@ -1,27 +1,27 @@
 import { LitElement, html, type TemplateResult } from 'lit';
-import type { WorkspaceFile } from '../../../../packages/core/src/types/workspace';
-import { exporterService, extractExportableContent } from '../../../../packages/ui/src/rendering/file-exporter.js';
-import { resolverService } from '../../../../packages/core/src/domain/openapi/spec-resolver.js';
-import { copyPlainText, copyRichHtml } from '../../../../packages/ui/src/clipboard';
-import { showToast } from '../../../../packages/ui/src/components/toast';
+import type { WorkspaceFile } from '../../../../packages/core/types/workspace';
+import { exporterService, extractExportableContent } from '../../../../packages/preview/rendering/file-exporter.js';
+import { resolverService } from '../../../../packages/core/openapi/spec-resolver.js';
+import { copyPlainText, copyRichHtml } from '../../../../packages/ui/clipboard';
+import { showToast } from '../../../../packages/ui/toast';
 import {
   classifyStructuredDocument,
   countStructuredNodes,
   parseStructuredContent
-} from '../../../../packages/core/src/domain/openapi/structured-document';
-import { findWorkspaceFile, resolvePath } from '../../../../packages/core/src/domain/workspace/path-utils';
+} from '../../../../packages/core/openapi/structured-document';
+import { findWorkspaceFile, resolvePath } from '../../../../packages/core/workspace/path-utils';
 import { postToHost } from './bridge';
 import { setShimActiveFile } from './shims/project-manager-shim';
 
-import '../../../../packages/ui/src/components/markdown-viewer';
-import '../../../../packages/ui/src/components/dbml-viewer.js';
-import '../../../../packages/ui/src/components/diagram-viewer.js';
-import '../../../../packages/ui/src/components/swagger-viewer';
-import '../../../../packages/ui/src/components/html-viewer';
-import '../../../../packages/ui/src/components/yaml-json-viewer';
-import '../../../../packages/ui/src/components/tool-bar';
-import type { DbmlBreadcrumb } from '../../../../packages/ui/src/components/tool-bar';
-import '../../../../packages/ui/src/features/viewer/code-viewer.css';
+import '../../../../packages/preview/viewers/markdown-viewer';
+import '../../../../packages/preview/viewers/dbml-viewer.js';
+import '../../../../packages/preview/viewers/diagram-viewer.js';
+import '../../../../packages/preview/viewers/swagger-viewer';
+import '../../../../packages/preview/viewers/html-viewer';
+import '../../../../packages/preview/viewers/yaml-json-viewer';
+import '../../../../packages/ui/tool-bar';
+import type { DbmlBreadcrumb } from '../../../../packages/ui/tool-bar';
+import '../../../../packages/preview/code-viewer.css';
 import './preview-shell.css';
 
 interface HostActiveFile {

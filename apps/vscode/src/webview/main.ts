@@ -1,4 +1,4 @@
-import '../../../../packages/ui/src/styles/main.css';
+import '../../../../packages/ui/styles/main.css';
 import 'highlight.js/styles/github.css';
 import './preview-shell.css';
 

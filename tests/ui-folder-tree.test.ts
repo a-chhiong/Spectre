@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectManager } from '../packages/workspace/src/services/project-manager';
-import type { FolderTree } from '../packages/ui/src/features/folder/folder-tree.js';
-import type { FolderTreeDialogOptions } from '../packages/ui/src/features/folder/folder-tree.js';
-import type { EntryType, WorkspaceFile } from '../packages/core/src/types/workspace';
-import '../packages/ui/src/features/folder/folder-tree.js';
+import { projectManager } from '../packages/state/project-manager';
+import type { FolderTree } from '../apps/web/src/explorer/folder-tree.js';
+import type { FolderTreeDialogOptions } from '../apps/web/src/explorer/folder-tree.js';
+import type { EntryType, WorkspaceFile } from '../packages/core/types/workspace';
+import '../apps/web/src/explorer/folder-tree.js';
 
 function makeFile(path: string, type: EntryType = 'file', content = ''): WorkspaceFile {
   return { projectKey: 'test', path, type, content };

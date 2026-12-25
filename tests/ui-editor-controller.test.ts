@@ -2,13 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import { language } from '@codemirror/language';
-import { projectManager } from '../packages/workspace/src/services/project-manager';
-import { settingsService } from '../packages/workspace/src/services/settings';
+import { projectManager } from '../packages/state/project-manager';
+import { settingsService } from '../packages/state/settings';
 import {
   EditorController,
   type EditorControllerHost
-} from '../packages/ui/src/features/editor/editor-controller.js';
-import type { WorkspaceFile } from '../packages/core/src/types/workspace';
+} from '../apps/web/src/editor/editor-controller.js';
+import type { WorkspaceFile } from '../packages/core/types/workspace';
 
 function makeFile(path: string, content: string): WorkspaceFile {
   return { projectKey: 'test', path, content, type: 'file' };

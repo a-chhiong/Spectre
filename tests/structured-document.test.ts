@@ -4,7 +4,7 @@ import {
   countStructuredNodes,
   isOpenApiRootContent,
   parseStructuredContent
-} from '../packages/core/src/domain/openapi/structured-document.js';
+} from '../packages/core/openapi/structured-document.js';
 
 function file(path: string, content: string) {
   return { projectKey: 'p', path, type: 'file' as const, content };
