@@ -4,9 +4,9 @@ import { projectManager } from '../services/project-manager';
 import { settingsService } from '../services/settings';
 import { getSnippetsForPath, type SnippetDefinition } from '../utils/snippets';
 import { isMarkdownPath } from '../utils/path-utils';
-import { readFileAsDataUrl } from '../utils/clipboard';
-import { showToast } from '../utils/toast';
-import { shellIcon } from '../utils/shell-icons';
+import { readFileAsDataUrl } from '../services/clipboard';
+import { showToast } from './toast';
+import { shellIcon } from './shell-icons';
 import type { WorkspaceFile } from '../types/workspace';
 
 export class FormatToolbar extends LitElement {

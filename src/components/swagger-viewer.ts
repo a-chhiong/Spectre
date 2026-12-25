@@ -1,6 +1,6 @@
 import { LitElement, html, type PropertyValues } from 'lit';
 import { resolverService, sanitizeSpec } from '../utils/spec-resolver.js';
-import { htmlToFragment } from '../utils/dom-safe';
+import { htmlToFragment } from './dom-safe';
 import type { WorkspaceFile } from '../types/workspace';
 import './swagger-viewer.css';
 

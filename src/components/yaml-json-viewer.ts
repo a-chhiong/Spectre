@@ -1,7 +1,7 @@
 import { LitElement, html, type TemplateResult } from 'lit';
 import { formatDocument } from '../utils/format-document';
 import { parseStructuredContent, detectStructuredFormat } from '../utils/structured-document';
-import { showToast } from '../utils/toast';
+import { showToast } from './toast';
 import type { WorkspaceFile } from '../types/workspace';
 import './yaml-json-viewer.css';
 

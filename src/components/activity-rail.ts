@@ -2,7 +2,7 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
 import { settingsService } from '../services/settings';
-import { shellIcon } from '../utils/shell-icons';
+import { shellIcon } from './shell-icons';
 import packageJson from '../../package.json';
 
 export type ExplorerView = 'files' | 'search' | 'outline' | 'projects';

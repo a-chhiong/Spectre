@@ -2,8 +2,8 @@ import { LitElement, html, type TemplateResult } from 'lit';
 import type { WorkspaceFile } from '../../../src/types/workspace';
 import { exporterService, extractExportableContent } from '../../../src/utils/file-exporter.js';
 import { resolverService } from '../../../src/utils/spec-resolver.js';
-import { copyPlainText, copyRichHtml } from '../../../src/utils/clipboard';
-import { showToast } from '../../../src/utils/toast';
+import { copyPlainText, copyRichHtml } from '../../../src/services/clipboard';
+import { showToast } from '../../../src/components/toast';
 import {
   classifyStructuredDocument,
   countStructuredNodes,

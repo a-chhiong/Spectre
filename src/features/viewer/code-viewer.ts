@@ -3,7 +3,7 @@ import { ViewerController } from './viewer-controller';
 import { projectManager } from '../../services/project-manager';
 import { commandService } from '../../services/commands';
 import { settingsService } from '../../services/settings';
-import { showToast } from '../../utils/toast';
+import { showToast } from '../../components/toast';
 import { parseStructuredContent, countStructuredNodes } from '../../utils/structured-document';
 import './code-viewer.css';
 import 'highlight.js/styles/github.css';

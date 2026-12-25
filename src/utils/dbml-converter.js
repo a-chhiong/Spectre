@@ -316,6 +316,7 @@ function renderHtmlTable(headers, rows) {
  * @param {string|null} [activeNodePath] Optional path to filter tables by
  * @param {Object} [options] Rendering options
  * @param {string} [options.groupingMode] Grouping mode ("schema" or "tableGroup")
+ * @param {boolean} [options.isExport] Whether the markdown is being generated for export
  * @param {Object} [options.plantUmlTheme] PlantUML theme colors
  * @returns {string} Compiled markdown string
  */

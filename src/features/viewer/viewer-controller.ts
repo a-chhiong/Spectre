@@ -3,8 +3,8 @@ import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
 import { resolverService } from '../../utils/spec-resolver.js';
 import { exporterService, extractExportableContent } from '../../utils/file-exporter.js';
-import { copyPlainText, copyRichHtml } from '../../utils/clipboard';
-import { showToast } from '../../utils/toast';
+import { copyPlainText, copyRichHtml } from '../../services/clipboard';
+import { showToast } from '../../components/toast';
 import { classifyStructuredDocument } from '../../utils/structured-document';
 import type { WorkspaceFile } from '../../types/workspace';
 

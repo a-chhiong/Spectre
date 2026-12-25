@@ -1,4 +1,6 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues, type TemplateResult } from 'lit';
+
+export type WorkspacePanel = 'tree' | 'editor' | 'preview';
 
 const STORAGE_WIDTH_KEY = 'spectre_explorer_width';
 const STORAGE_RATIO_KEY = 'spectre_split_ratio';
@@ -7,7 +9,7 @@ const MAX_TREE_WIDTH = 450;
 const MIN_RATIO = 0.1;
 const MAX_RATIO = 0.9;
 
-function readNumber(key, fallback, min, max) {
+function readNumber(key: string, fallback: number, min: number, max: number): number {
   try {
     const raw = localStorage.getItem(key);
     if (raw === null) return fallback;
@@ -19,7 +21,7 @@ function readNumber(key, fallback, min, max) {
   }
 }
 
-function writeNumber(key, value) {
+function writeNumber(key: string, value: number): void {
   try {
     localStorage.setItem(key, String(value));
   } catch {
@@ -341,6 +343,19 @@ export class WorkspaceLayout extends LitElement {
     }
   `;
 
+  treeVisible = true;
+  editorVisible = true;
+  previewVisible = true;
+  phoneMode = false;
+  isMobileLayout = false;
+  treeWidth: number;
+  editorWidthPercent: number;
+  previewWidthPercent: number;
+  previewHeightPercent: number;
+  editorHeightPercent: number;
+  private _mediaQuery: MediaQueryList | null = null;
+  private _syncBreakpoint: (() => void) | null = null;
+
   constructor() {
     super();
     this.treeVisible = true;
@@ -358,11 +373,12 @@ export class WorkspaceLayout extends LitElement {
     this.editorHeightPercent = 50;
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
-    this._mediaQuery = window.matchMedia('(max-width: 1023px)');
+    const mediaQuery = window.matchMedia('(max-width: 1023px)');
+    this._mediaQuery = mediaQuery;
     this._syncBreakpoint = () => {
-      const nextMobile = this.phoneMode ? false : this._mediaQuery.matches;
+      const nextMobile = this.phoneMode ? false : mediaQuery.matches;
       if (this.isMobileLayout !== nextMobile) {
         this.isMobileLayout = nextMobile;
       }
@@ -370,17 +386,17 @@ export class WorkspaceLayout extends LitElement {
       this.updateLayoutColumns();
       this.dispatchEvent(new CustomEvent('workspace-resize', { bubbles: true, composed: true }));
     };
-    this._mediaQuery.addEventListener('change', this._syncBreakpoint);
+    mediaQuery.addEventListener('change', this._syncBreakpoint);
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this._mediaQuery && this._syncBreakpoint) {
       this._mediaQuery.removeEventListener('change', this._syncBreakpoint);
     }
   }
 
-  firstUpdated() {
+  firstUpdated(): void {
     this._applyLayoutClasses();
     this.updateLayoutColumns();
     requestAnimationFrame(() => {
@@ -388,7 +404,7 @@ export class WorkspaceLayout extends LitElement {
     });
   }
 
-  updated(changedProperties) {
+  updated(changedProperties: PropertyValues): void {
     if (changedProperties.has('phoneMode') || changedProperties.has('isMobileLayout')) {
       this._applyLayoutClasses();
     }
@@ -404,15 +420,15 @@ export class WorkspaceLayout extends LitElement {
     }
   }
 
-  _applyLayoutClasses() {
+  private _applyLayoutClasses(): void {
     const vertical = this.phoneMode || this.isMobileLayout;
     this.classList.toggle('layout-vertical', vertical);
     this.classList.toggle('phone-layout', !!this.phoneMode);
   }
 
-  updateLayoutColumns() {
-    const editorCol = this.renderRoot?.querySelector('.editor-col');
-    const previewCol = this.renderRoot?.querySelector('.previewer-col');
+  updateLayoutColumns(): void {
+    const editorCol = this.renderRoot?.querySelector<HTMLElement>('.editor-col');
+    const previewCol = this.renderRoot?.querySelector<HTMLElement>('.previewer-col');
 
     if (this.phoneMode || this.isMobileLayout) {
       this.style.gridTemplateColumns = '';
@@ -460,13 +476,13 @@ export class WorkspaceLayout extends LitElement {
     this.style.gridTemplateColumns = `${treeSpec} ${split1Spec} ${editorSpec} ${split2Spec} ${previewSpec}`;
   }
 
-  startSplitter1Drag(e) {
+  startSplitter1Drag(e: PointerEvent): void {
     e.preventDefault();
-    const splitter = e.currentTarget;
+    const splitter = e.currentTarget as HTMLElement;
     splitter.classList.add('dragging');
     document.body.classList.add('is-resizing');
 
-    const handlePointerMove = (moveEvent) => {
+    const handlePointerMove = (moveEvent: PointerEvent) => {
       const containerRect = this.getBoundingClientRect();
       const newWidth = moveEvent.clientX - containerRect.left;
       this.treeWidth = Math.max(MIN_TREE_WIDTH, Math.min(MAX_TREE_WIDTH, newWidth));
@@ -486,13 +502,13 @@ export class WorkspaceLayout extends LitElement {
     window.addEventListener('pointerup', handlePointerUp);
   }
 
-  startSplitter2Drag(e) {
+  startSplitter2Drag(e: PointerEvent): void {
     e.preventDefault();
-    const splitter = e.currentTarget;
+    const splitter = e.currentTarget as HTMLElement;
     splitter.classList.add('dragging');
     document.body.classList.add('is-resizing');
 
-    const handlePointerMove = (moveEvent) => {
+    const handlePointerMove = (moveEvent: PointerEvent) => {
       const containerRect = this.getBoundingClientRect();
 
       if (this.isMobileLayout || this.phoneMode) {
@@ -530,7 +546,7 @@ export class WorkspaceLayout extends LitElement {
     window.addEventListener('pointerup', handlePointerUp);
   }
 
-  handleSplitter1DoubleClick() {
+  handleSplitter1DoubleClick(): void {
     this.dispatchEvent(
       new CustomEvent('toggle-panel', {
         detail: { panel: 'tree' },
@@ -540,7 +556,7 @@ export class WorkspaceLayout extends LitElement {
     );
   }
 
-  handleSplitter2DoubleClick() {
+  handleSplitter2DoubleClick(): void {
     this.dispatchEvent(
       new CustomEvent('toggle-panel', {
         detail: { panel: 'preview' },
@@ -550,7 +566,7 @@ export class WorkspaceLayout extends LitElement {
     );
   }
 
-  togglePanel(panel) {
+  togglePanel(panel: WorkspacePanel): void {
     this.dispatchEvent(
       new CustomEvent('toggle-panel', {
         detail: { panel },
@@ -560,7 +576,7 @@ export class WorkspaceLayout extends LitElement {
     );
   }
 
-  render() {
+  render(): TemplateResult {
     const allHidden = !this.treeVisible && !this.editorVisible && !this.previewVisible;
     const showBackdrop = (this.phoneMode || this.isMobileLayout) && this.treeVisible;
 

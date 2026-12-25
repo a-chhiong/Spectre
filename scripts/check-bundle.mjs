@@ -172,8 +172,8 @@ function checkAuthoredPreviewSources(repoRoot) {
     'src/utils/diagram-processor.js',
     'src/utils/svg-sanitizer.ts',
     'src/utils/css-safety.ts',
-    'src/utils/remote-image-fetcher.ts',
-    'src/utils/dom-safe.ts',
+    'src/services/remote-image-fetcher.ts',
+    'src/components/dom-safe.ts',
   ];
   for (const rel of requiredModules) {
     const filePath = path.join(repoRoot, rel);

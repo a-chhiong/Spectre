@@ -189,17 +189,16 @@ Spectre/
 │   └── vendor/plantuml/                   # Offline TeaVM PlantUML + pure-JS Graphviz runtime (plantuml.js, viz-global-nowasm.js)
 ├── src/
 │   ├── main.ts                            # App bootstrap & global stylesheet imports
-│   ├── app.js                             # <app-root> workspace shell, layout/explorer state, commands, shortcuts & Tauri close guard
+│   ├── app.ts                             # <app-root> workspace shell, layout/explorer state, commands, shortcuts & Tauri close guard
 │   ├── assets/                            # Static brand images & framework SVGs
-│   ├── components/                        # Shared Lit viewers & UI chrome (TypeScript-first):
-│   │                                      # activity-rail (views, Split/Write/Read, theme/fullscreen, Preferences),
-│   │                                      # workspace-sidebar, explorer-status-foot, outline-panel, format-toolbar,
-│   │                                      # tab-bar is in features/editor; command-palette, workspace-search-panel,
-│   │                                      # markdown-viewer, swagger-viewer, yaml-json-viewer, tool-bar (format glyph +
-│   │                                      # Document/ERD switch), app-dialog
+│   ├── components/                        # Shared Lit viewers, UI chrome & UI helpers:
+│   │                                      # activity-rail, workspace-sidebar, explorer-status-foot, outline-panel,
+│   │                                      # format-toolbar, command-palette, workspace-search-panel, markdown-viewer,
+│   │                                      # swagger-viewer, yaml-json-viewer, tool-bar, app-dialog, dbml/diagram viewers,
+│   │                                      # icons, toast, dialog, dom-safe, hljs-core
 │   ├── context/workspace-context.ts       # @lit/context token for ProjectManager
 │   ├── features/
-│   │   ├── editor/                        # <code-editor>, EditorController, editor-tools.ts, <tab-bar> (Editor strip + palette)
+│   │   ├── editor/                        # <code-editor>, EditorController, editor-tools, highlight-handler, live-preview, <tab-bar>
 │   │   ├── folder/                        # <folder-tree>, <folder-header> (Explorer strip + Projects popover + confirm)
 │   │   ├── layout/                        # <workspace-layout> 1px split grid, tablet drawer & phone slide-over sheet
 │   │   └── viewer/                        # <code-viewer> & ViewerController (scroll sync, rich copy, exports)
@@ -208,17 +207,18 @@ Spectre/
 │   │   ├── commands.ts                    # Command registry for Command Palette & menus
 │   │   ├── settings.ts                    # Persisted writing preferences (spellcheck, fonts, hybrid, tables)
 │   │   ├── platform.ts                    # Native Tauri save dialogs ↔ browser download fallback
+│   │   ├── clipboard.ts                   # Browser clipboard & file/paste conversion adapter
+│   │   ├── remote-image-fetcher.ts        # Guarded remote image fetching for standalone HTML export
 │   │   ├── db.ts                          # IndexedDB wrapper (spec_studio_db v2)
 │   │   ├── project-manager.ts             # Central RxJS workspace, templates, workspace edits & persistence
 │   │   └── storage/                       # StorageProvider, runtime detection, IndexedDB & Tauri FS providers
 │   ├── styles/                            # main.css, variables.css (Light/Dark HSL), syntax-tokens.css (GitHub Primer)
 │   ├── types/                             # TypeScript domain interfaces & ambient module types
-│   └── utils/                             # TS writing toolkit: markdown-render, markdown-format, markdown-toc,
-│                                          # live-preview, outline, workspace-search, diagnostics, format-document,
-│                                          # snippets, project-templates, symbol-refs, structured-document,
-│                                          # plantuml-includes, svg-sanitizer, css-safety, remote-image-fetcher,
-│                                          # clipboard, dialogs, toast, shell-icons, dbml-converter,
-│                                          # diagram-processor, spec-resolver, file-exporter, ...
+│   └── utils/                             # Pure/stateless helpers: markdown-render, markdown-format, markdown-toc,
+│                                          # outline, workspace-search, diagnostics, format-document, snippets,
+│                                          # project-templates, symbol-refs, structured-document, plantuml-includes,
+│                                          # svg-sanitizer, css-safety, dbml-converter, diagram-processor,
+│                                          # spec-resolver, file-exporter, ...
 ├── src-tauri/
 │   ├── Cargo.toml & build.rs              # Tauri v2 Rust crate (tauri 2.13, fs, dialog, log, trash 5)
 │   ├── tauri.conf.json                    # Window config (1280x820), bundle & devUrl (localhost:3000)

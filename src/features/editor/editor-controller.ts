@@ -1,7 +1,9 @@
+import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
 import { settingsService } from '../../services/settings';
 import { EditorView, keymap, drawSelection, highlightActiveLine, dropCursor, lineNumbers, highlightActiveLineGutter, rectangularSelection, crosshairCursor } from "@codemirror/view";
-import { EditorState, Compartment } from "@codemirror/state";
+import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, indentWithTab, addCursorAbove, addCursorBelow } from "@codemirror/commands";
 import { yaml } from "@codemirror/lang-yaml";
 import { json } from "@codemirror/lang-json";
@@ -21,31 +23,45 @@ import {
   editorTheme,
   highlightStyle,
   refLinkPlugin
-} from '../../utils/highlight-handler.js';
+} from './highlight-handler.js';
 import { createSnippetCompletionSource, createDiagnosticsSource } from './editor-tools';
-import { hybridMarkdown } from '../../utils/live-preview';
-import { htmlToMarkdown, readFileAsDataUrl } from '../../utils/clipboard';
+import { hybridMarkdown } from './live-preview';
+import { htmlToMarkdown, readFileAsDataUrl } from '../../services/clipboard';
 import { isMarkdownPath } from '../../utils/path-utils';
+import type { WorkspaceFile } from '../../types/workspace';
 
-export class EditorController {
-  constructor(host) {
-    (this.host = host).addController(this);
+export interface EditorControllerHost extends ReactiveControllerHost, HTMLElement {
+  activeFile: WorkspaceFile | null;
+  theme: string;
+  visibleLineNumbers: boolean;
+  locked: boolean;
+}
+
+export class EditorController implements ReactiveController {
+  host: EditorControllerHost;
+  editorView: EditorView | null = null;
+  private subs: Subscription[] = [];
+
+  // CodeMirror configuration compartments
+  themeCompartment = new Compartment();
+  lineNumbersCompartment = new Compartment();
+  langCompartment = new Compartment();
+  readOnlyCompartment = new Compartment();
+  spellcheckCompartment = new Compartment();
+  hybridCompartment = new Compartment();
+  private _suppressDocChange = false;
+  private _scrollHandler: (() => void) | null = null;
+  private _resizeHandler: () => void = () => {};
+
+  constructor(host: EditorControllerHost) {
+    this.host = host;
+    host.addController(this);
     
     this.editorView = null;
     this.subs = [];
-
-    // CodeMirror configuration compartments
-    this.themeCompartment = new Compartment();
-    this.lineNumbersCompartment = new Compartment();
-    this.langCompartment = new Compartment();
-    this.readOnlyCompartment = new Compartment();
-    this.spellcheckCompartment = new Compartment();
-    this.hybridCompartment = new Compartment();
-    this._suppressDocChange = false;
-    this._scrollHandler = null;
   }
 
-  hostConnected() {
+  hostConnected(): void {
     this.subs.push(projectManager.activeFile$.subscribe(af => {
       const prevPath = this.host.activeFile ? this.host.activeFile.path : '';
       this.host.activeFile = af;
@@ -102,7 +118,7 @@ export class EditorController {
     window.addEventListener('resize', this._resizeHandler);
   }
 
-  hostDisconnected() {
+  hostDisconnected(): void {
     this.subs.forEach(s => s.unsubscribe());
     this.subs = [];
     window.removeEventListener('workspace-resize', this._resizeHandler);
@@ -110,7 +126,7 @@ export class EditorController {
     this._destroyView();
   }
 
-  _destroyView() {
+  private _destroyView(): void {
     if (this.editorView) {
       if (this._scrollHandler) {
         this.editorView.scrollDOM.removeEventListener('scroll', this._scrollHandler);
@@ -121,7 +137,7 @@ export class EditorController {
     }
   }
 
-  initializeEditor(container) {
+  initializeEditor(container: HTMLElement | null): void {
     if (!container) return;
 
     const content = this.host.activeFile ? this.host.activeFile.content : '';
@@ -151,7 +167,7 @@ export class EditorController {
     this._emitCursorLine();
   }
 
-  _emitCursorLine() {
+  private _emitCursorLine(): void {
     if (!this.editorView) return;
     const sel = this.editorView.state.selection.main;
     const line = this.editorView.state.doc.lineAt(sel.head).number;
@@ -160,9 +176,9 @@ export class EditorController {
     }));
   }
 
-  async _insertImageFiles(files, pos) {
+  private async _insertImageFiles(files: File[], pos: number): Promise<void> {
     if (!this.editorView || !files || files.length === 0) return;
-    const markdownParts = [];
+    const markdownParts: string[] = [];
     for (const file of files) {
       try {
         const dataUrl = await readFileAsDataUrl(file);
@@ -184,7 +200,7 @@ export class EditorController {
     view.focus();
   }
 
-  createEditorState(content, path) {
+  createEditorState(content: string, path: string): EditorState {
     const lowerPath = (path || '').toLowerCase();
     const isYaml = lowerPath.endsWith('.yaml') || lowerPath.endsWith('.yml');
     const isJson = lowerPath.endsWith('.json');
@@ -204,7 +220,7 @@ export class EditorController {
     const isMermaid = lowerPath.endsWith('.mermaid') || lowerPath.endsWith('.mmd');
     const isDbml = lowerPath.endsWith('.dbml');
 
-    let languageExtension = [];
+    let languageExtension: Extension = [];
     if (isYaml) languageExtension = yaml();
     else if (isJson) languageExtension = json();
     else if (isXml) languageExtension = xml();
@@ -426,28 +442,28 @@ export class EditorController {
     });
   }
 
-  updateEditorTheme() {
+  updateEditorTheme(): void {
     if (!this.editorView) return;
     this.editorView.dispatch({
       effects: this.themeCompartment.reconfigure(EditorView.theme({}, { dark: this.host.theme === 'dark' }))
     });
   }
 
-  updateEditorLineNumbers() {
+  updateEditorLineNumbers(): void {
     if (!this.editorView) return;
     this.editorView.dispatch({
       effects: this.lineNumbersCompartment.reconfigure(this.host.visibleLineNumbers ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : [])
     });
   }
 
-  updateEditorReadOnly() {
+  updateEditorReadOnly(): void {
     if (!this.editorView) return;
     this.editorView.dispatch({
       effects: this.readOnlyCompartment.reconfigure(EditorView.editable.of(!this.host.locked))
     });
   }
 
-  updateSpellcheck() {
+  updateSpellcheck(): void {
     if (!this.editorView) return;
     this.editorView.dispatch({
       effects: this.spellcheckCompartment.reconfigure(
@@ -458,7 +474,7 @@ export class EditorController {
     });
   }
 
-  updateHybrid() {
+  updateHybrid(): void {
     if (!this.editorView) return;
     const isMd = isMarkdownPath(this.host.activeFile ? this.host.activeFile.path : '');
     this.editorView.dispatch({

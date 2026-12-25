@@ -1,5 +1,5 @@
 import { LitElement, html, css } from 'lit';
-import { shellIcon } from '../utils/shell-icons';
+import { shellIcon } from './shell-icons';
 
 export type DialogType =
   | 'confirm'

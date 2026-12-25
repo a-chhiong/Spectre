@@ -1,5 +1,6 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, type TemplateResult } from 'lit';
 import { ContextProvider } from '@lit/context';
+import type { Subscription } from 'rxjs';
 import { WorkspaceContext } from './context/workspace-context';
 import { projectManager } from './services/project-manager';
 import { commandService } from './services/commands';
@@ -7,6 +8,9 @@ import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from './ser
 import { findPointerLine } from './utils/symbol-refs';
 import { resolvePath } from './utils/path-utils';
 import { gotoLineWhenReady } from './features/editor/editor-tools';
+import type { DialogOptions } from './components/app-dialog';
+import type { WorkspaceFile } from './types/workspace';
+import type { TableStyle } from './utils/markdown-render';
 import './components/activity-rail';
 import './components/workspace-sidebar';
 import './components/outline-panel';
@@ -15,8 +19,50 @@ import './components/command-palette';
 import './components/project-manager-view';
 import './components/workspace-search-panel';
 
-const LAYOUTS = ['split', 'editor', 'preview'];
-const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects'];
+const LAYOUTS = ['split', 'editor', 'preview'] as const;
+const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects'] as const;
+type AppLayout = (typeof LAYOUTS)[number];
+type ExplorerView = (typeof EXPLORER_VIEWS)[number];
+
+function isAppLayout(value: unknown): value is AppLayout {
+  return typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value);
+}
+
+function isExplorerView(value: unknown): value is ExplorerView {
+  return typeof value === 'string' && (EXPLORER_VIEWS as readonly string[]).includes(value);
+}
+
+interface ShowGlobalDialogDetail {
+  options: DialogOptions;
+  resolve: (value: unknown) => void;
+}
+
+interface ShowGlobalDialogRequest {
+  detail: ShowGlobalDialogDetail;
+}
+
+interface TogglePanelDetail {
+  panel?: string;
+}
+
+interface OpenRefFileDetail {
+  refPath?: string;
+  pointer?: string | null;
+}
+
+interface FolderTreeElement extends HTMLElement {
+  promptCreateFile?: (parentPath?: string) => Promise<void>;
+  promptCreateFolder?: (parentPath?: string) => Promise<void>;
+}
+
+interface SearchPanelElement extends HTMLElement {
+  setQuery?: (value: string) => void;
+  focusSearch?: () => void;
+}
+
+interface GlobalDialogElement extends HTMLElement {
+  open: (options: DialogOptions) => Promise<unknown>;
+}
 
 export class AppRoot extends LitElement {
   static properties = {
@@ -28,8 +74,27 @@ export class AppRoot extends LitElement {
     files: { type: Array }
   };
 
+  treeVisible = true;
+  explorerView: ExplorerView = 'files';
+  layout: AppLayout = 'split';
+  phoneMode = false;
+  activeFile: WorkspaceFile | null = null;
+  files: WorkspaceFile[] = [];
+
+  private _desktopSnapshot: { treeVisible: boolean } | null = null;
+  private _focusRestore: { layout: AppLayout; treeVisible: boolean } | null = null;
+  private _phoneMq: MediaQueryList | null = null;
+  private subs: Subscription[] = [];
+  private _commandDisposers: Array<() => void> = [];
+  private _windowOpenRefHandler: ((e: Event) => void) | null = null;
+  private _keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private _beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
+  private _unlistenClose: (() => void) | null = null;
+  private _destroyed = false;
+  private _isHandlingClose = false;
+
   // Render in Light DOM to allow clean layout flows
-  createRenderRoot() {
+  createRenderRoot(): this {
     return this;
   }
 
@@ -38,15 +103,15 @@ export class AppRoot extends LitElement {
     const initialWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const isPhone = typeof window !== 'undefined' && initialWidth <= 720;
 
-    let savedLayout = 'split';
-    let savedOpen = null;
-    let savedView = 'files';
+    let savedLayout: AppLayout = 'split';
+    let savedOpen: string | null = null;
+    let savedView: ExplorerView = 'files';
     try {
       const layoutRaw = localStorage.getItem('spectre_layout');
-      if (LAYOUTS.includes(layoutRaw)) savedLayout = layoutRaw;
+      if (isAppLayout(layoutRaw)) savedLayout = layoutRaw;
       savedOpen = localStorage.getItem('spectre_explorer_open');
       const viewRaw = localStorage.getItem('spectre_explorer_view');
-      if (EXPLORER_VIEWS.includes(viewRaw)) savedView = viewRaw;
+      if (isExplorerView(viewRaw)) savedView = viewRaw;
       else if (localStorage.getItem('spectre_sidebar_tab') === 'outline') savedView = 'outline';
     } catch {
       // ignore storage failures
@@ -74,7 +139,7 @@ export class AppRoot extends LitElement {
     new ContextProvider(this, { context: WorkspaceContext, initialValue: projectManager });
   }
 
-  async connectedCallback() {
+  async connectedCallback(): Promise<void> {
     super.connectedCallback();
 
     // Subscribe to state streams
@@ -93,7 +158,7 @@ export class AppRoot extends LitElement {
 
     // Handle relative file jumps in editor or markdown previewer
     this.addEventListener('open-ref-file', this.handleOpenRefFile);
-    this._windowOpenRefHandler = (e) => this.handleOpenRefFile(e);
+    this._windowOpenRefHandler = (e: Event) => this.handleOpenRefFile(e);
     window.addEventListener('spectre-open-ref', this._windowOpenRefHandler);
 
     // Catch global dialog requests from anywhere in the app tree
@@ -104,10 +169,10 @@ export class AppRoot extends LitElement {
 
     // Phone breakpoint tracker
     this._phoneMq = window.matchMedia('(max-width: 720px)');
-    this._phoneMq.addEventListener('change', this._handlePhoneBreakpoint);
+    this._phoneMq.addEventListener('change', this.handlePhoneBreakpoint);
 
     // Global keyboard shortcuts
-    this._keydownHandler = (e) => {
+    this._keydownHandler = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
@@ -148,7 +213,7 @@ export class AppRoot extends LitElement {
     window.addEventListener('keydown', this._keydownHandler);
 
     this._destroyed = false;
-    this._beforeUnloadHandler = (e) => {
+    this._beforeUnloadHandler = (e: BeforeUnloadEvent) => {
       if (!projectManager.isTauri && projectManager.hasUnsavedChanges()) {
         e.preventDefault();
         e.returnValue = '';
@@ -164,7 +229,7 @@ export class AppRoot extends LitElement {
     await projectManager.init();
   }
 
-  async _setupTauriCloseGuard() {
+  private async _setupTauriCloseGuard(): Promise<void> {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     if (this._destroyed) return;
     const appWindow = getCurrentWindow();
@@ -182,8 +247,8 @@ export class AppRoot extends LitElement {
             ? `Save changes to "${names[0]}" before closing? Your changes will be lost if you don't save them.`
             : `You have ${dirty.length} unsaved files (${names.join(', ')}${dirty.length > 3 ? ', ...' : ''}). Save changes before closing?`;
 
-        const choice = await new Promise((resolve) => {
-          this.handleShowGlobalDialog({
+        const choice = await new Promise<unknown>((resolve) => {
+          void this.handleShowGlobalDialog({
             detail: {
               options: {
                 title: 'Unsaved Changes',
@@ -213,7 +278,7 @@ export class AppRoot extends LitElement {
     }
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     this._destroyed = true;
     this.subs.forEach((s) => s.unsubscribe());
@@ -232,7 +297,7 @@ export class AppRoot extends LitElement {
       window.removeEventListener('spectre-open-ref', this._windowOpenRefHandler);
     }
     if (this._phoneMq) {
-      this._phoneMq.removeEventListener('change', this._handlePhoneBreakpoint);
+      this._phoneMq.removeEventListener('change', this.handlePhoneBreakpoint);
     }
     this._commandDisposers.forEach((d) => d());
     this._commandDisposers = [];
@@ -250,7 +315,7 @@ export class AppRoot extends LitElement {
 
   /* ── Persistence & shell state ─────────────────────────── */
 
-  persistLayout() {
+  persistLayout(): void {
     if (this.phoneMode) return;
     try {
       localStorage.setItem('spectre_layout', this.layout);
@@ -259,7 +324,7 @@ export class AppRoot extends LitElement {
     }
   }
 
-  persistExplorer() {
+  persistExplorer(): void {
     if (this.phoneMode) return;
     try {
       localStorage.setItem('spectre_explorer_open', String(this.treeVisible));
@@ -269,28 +334,28 @@ export class AppRoot extends LitElement {
     }
   }
 
-  requestWorkspaceResize() {
+  requestWorkspaceResize(): void {
     requestAnimationFrame(() => window.dispatchEvent(new Event('workspace-resize')));
   }
 
-  setLayout(layout) {
-    if (!LAYOUTS.includes(layout)) return;
+  setLayout(layout: unknown): void {
+    if (!isAppLayout(layout)) return;
     if (this.layout === layout) return;
     this.layout = layout;
     this.persistLayout();
     this.requestWorkspaceResize();
   }
 
-  showExplorerView(view) {
-    if (!EXPLORER_VIEWS.includes(view)) return;
+  showExplorerView(view: unknown): void {
+    if (!isExplorerView(view)) return;
     this.explorerView = view;
     this.treeVisible = true;
     this.persistExplorer();
     this.requestWorkspaceResize();
   }
 
-  toggleExplorerView(view) {
-    if (!EXPLORER_VIEWS.includes(view)) return;
+  toggleExplorerView(view: unknown): void {
+    if (!isExplorerView(view)) return;
     if (this.treeVisible && this.explorerView === view) {
       this.treeVisible = false;
     } else {
@@ -301,13 +366,13 @@ export class AppRoot extends LitElement {
     this.requestWorkspaceResize();
   }
 
-  openSearchView(initialQuery = '') {
+  openSearchView(initialQuery = ''): void {
     this.explorerView = 'search';
     this.treeVisible = true;
     this.persistExplorer();
     this.requestWorkspaceResize();
     void this.updateComplete.then(() => {
-      const panel = this.querySelector('workspace-search-panel');
+      const panel = this.querySelector<SearchPanelElement>('workspace-search-panel');
       if (!panel) return;
       if (initialQuery && typeof panel.setQuery === 'function') {
         panel.setQuery(initialQuery);
@@ -316,42 +381,42 @@ export class AppRoot extends LitElement {
     });
   }
 
-  handleExplorerToggle = (e) => {
-    this.toggleExplorerView(e.detail?.view);
+  handleExplorerToggle = (e: Event): void => {
+    this.toggleExplorerView((e as CustomEvent<{ view?: unknown }>).detail?.view);
   };
 
-  handleLayoutChange = (e) => {
-    this.setLayout(e.detail?.layout);
+  handleLayoutChange = (e: Event): void => {
+    this.setLayout((e as CustomEvent<{ layout?: unknown }>).detail?.layout);
   };
 
-  handleExplorerViewRequest = (e) => {
-    this.showExplorerView(e.detail?.view);
+  handleExplorerViewRequest = (e: Event): void => {
+    this.showExplorerView((e as CustomEvent<{ view?: unknown }>).detail?.view);
   };
 
-  handleLockToggle = () => {
+  handleLockToggle = (): void => {
     projectManager.toggleLock();
   };
 
-  handleCreateFile = () => {
-    const tree = this.querySelector('folder-tree');
+  handleCreateFile = (): void => {
+    const tree = this.querySelector<FolderTreeElement>('folder-tree');
     if (tree && typeof tree.promptCreateFile === 'function') {
       void tree.promptCreateFile('');
     }
   };
 
-  handleCreateFolder = () => {
-    const tree = this.querySelector('folder-tree');
+  handleCreateFolder = (): void => {
+    const tree = this.querySelector<FolderTreeElement>('folder-tree');
     if (tree && typeof tree.promptCreateFolder === 'function') {
       void tree.promptCreateFolder('');
     }
   };
 
-  handlePhoneBreakpoint = () => {
+  handlePhoneBreakpoint = (): void => {
     const next = this._phoneMq ? this._phoneMq.matches : false;
     this.setPhoneMode(next);
   };
 
-  setPhoneMode(next) {
+  setPhoneMode(next: boolean): void {
     if (next === this.phoneMode) return;
     if (next) {
       this._desktopSnapshot = { treeVisible: this.treeVisible };
@@ -367,11 +432,11 @@ export class AppRoot extends LitElement {
     this.requestWorkspaceResize();
   }
 
-  async handleResolveFsConflict() {
+  async handleResolveFsConflict(): Promise<void> {
     const conflict = projectManager.conflictInfo$.value;
     if (!conflict) return;
-    const choice = await new Promise((resolve) => {
-      this.handleShowGlobalDialog({
+    const choice = await new Promise<unknown>((resolve) => {
+      void this.handleShowGlobalDialog({
         detail: {
           options: {
             title: 'File Changed on Disk',
@@ -388,9 +453,9 @@ export class AppRoot extends LitElement {
     }
   }
 
-  async handleShowGlobalDialog(e) {
-    const { options, resolve } = e.detail;
-    const dialogEl = document.getElementById('global-dialog');
+  async handleShowGlobalDialog(e: Event | ShowGlobalDialogRequest): Promise<void> {
+    const { options, resolve } = (e as ShowGlobalDialogRequest).detail;
+    const dialogEl = document.getElementById('global-dialog') as GlobalDialogElement | null;
 
     if (dialogEl) {
       const result = await dialogEl.open(options);
@@ -400,7 +465,7 @@ export class AppRoot extends LitElement {
     }
   }
 
-  handleFilePicked = () => {
+  handleFilePicked = (): void => {
     if (
       typeof window !== 'undefined' &&
       (this.phoneMode || (window.innerWidth < 1024 && this.treeVisible))
@@ -413,8 +478,8 @@ export class AppRoot extends LitElement {
     }
   };
 
-  handleTogglePanel(e) {
-    const { panel } = e.detail || {};
+  handleTogglePanel(e: Event | { detail?: TogglePanelDetail }): void {
+    const { panel } = (e as { detail?: TogglePanelDetail }).detail || {};
     if (panel === 'tree') {
       this.treeVisible = !this.treeVisible;
       this.persistExplorer();
@@ -428,7 +493,7 @@ export class AppRoot extends LitElement {
     }
   }
 
-  toggleFocusAlias() {
+  toggleFocusAlias(): void {
     const inFocus = this.layout === 'editor' && !this.treeVisible;
     if (inFocus) {
       if (this._focusRestore) {
@@ -449,7 +514,7 @@ export class AppRoot extends LitElement {
     this.requestWorkspaceResize();
   }
 
-  registerGlobalCommands() {
+  registerGlobalCommands(): void {
     const disposers = [
       commandService.register({
         id: 'view.toggleFocus',
@@ -565,7 +630,7 @@ export class AppRoot extends LitElement {
         run: () => settingsService.resetFontSize()
       })
     ];
-    const styles = ['unified', 'github', 'striped', 'bordered', 'minimal'];
+    const styles: TableStyle[] = ['unified', 'github', 'striped', 'bordered', 'minimal'];
     for (const style of styles) {
       disposers.push(
         commandService.register({
@@ -631,8 +696,8 @@ export class AppRoot extends LitElement {
     this._commandDisposers.push(...disposers);
   }
 
-  handleOpenRefFile(e) {
-    const { refPath, pointer } = e.detail;
+  handleOpenRefFile(e: Event | { detail?: OpenRefFileDetail }): void {
+    const { refPath, pointer } = (e as { detail?: OpenRefFileDetail }).detail || {};
     const active = this.activeFile;
     if (!active || !refPath) return;
 
@@ -640,7 +705,7 @@ export class AppRoot extends LitElement {
     if (!referencePath) return;
     const resolved = resolvePath(active.path, referencePath);
 
-    let fileExists = this.files.find((f) => f.path === resolved && f.type === 'file');
+    let fileExists: WorkspaceFile | undefined = this.files.find((f) => f.path === resolved && f.type === 'file');
     if (!fileExists) {
       const extensions = ['.dbml', '.md', '.markdown', '.yaml', '.yml'];
       for (const ext of extensions) {
@@ -671,7 +736,7 @@ export class AppRoot extends LitElement {
         let content = '';
         const lowerResolved = resolved.toLowerCase();
         if (lowerResolved.endsWith('.md') || lowerResolved.endsWith('.markdown')) {
-          content = `# ${resolved.split('/').pop().replace(/\.(md|markdown)$/i, '')}\n\nDocumentation.`;
+          content = `# ${(resolved.split('/').pop() || '').replace(/\.(md|markdown)$/i, '')}\n\nDocumentation.`;
         } else if (lowerResolved.endsWith('.yaml') || lowerResolved.endsWith('.yml')) {
           content = `# Reference schema\ntype: object`;
         } else if (lowerResolved.endsWith('.json')) {
@@ -706,7 +771,7 @@ export class AppRoot extends LitElement {
     }
   }
 
-  render() {
+  render(): TemplateResult {
     const editorVisible = this.layout !== 'preview';
     const previewVisible = this.layout !== 'editor';
     return html`

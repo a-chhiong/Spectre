@@ -1,8 +1,8 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
-import { showToast } from '../../utils/toast';
-import { shellIcon } from '../../utils/shell-icons';
+import { showToast } from '../../components/toast';
+import { shellIcon } from '../../components/shell-icons';
 import type { ProjectRecord, StorageMode } from '../../types/workspace';
 
 export class FolderHeader extends LitElement {

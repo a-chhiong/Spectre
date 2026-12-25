@@ -1,11 +1,11 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
-import { requestDialog } from '../utils/dialog';
+import { requestDialog } from './dialog';
 import type { PromptSelectResult } from './app-dialog';
-import { showToast } from '../utils/toast';
+import { showToast } from './toast';
 import { PROJECT_TEMPLATES, type ProjectTemplateId } from '../utils/project-templates';
-import { shellIcon } from '../utils/shell-icons';
+import { shellIcon } from './shell-icons';
 import type { ProjectRecord, StorageMode } from '../types/workspace';
 
 export class ProjectManagerView extends LitElement {

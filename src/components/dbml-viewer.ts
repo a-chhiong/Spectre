@@ -1,16 +1,35 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, type PropertyValues, type TemplateResult } from 'lit';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { skip } from 'rxjs/operators';
+import type { Subscription } from 'rxjs';
+import type { Database } from '@dbml/core';
 import { settingsService } from '../services/settings';
-import { highlightCodeBlock } from '../utils/hljs-core';
-import { htmlToFragment } from '../utils/dom-safe';
+import { highlightCodeBlock } from './hljs-core';
+import { htmlToFragment } from './dom-safe';
 import {
   compileDbmlToMarkdown,
   compileDbmlToPlantUml
 } from '../utils/dbml-converter.js';
+import type { WorkspaceFile } from '../types/workspace';
+import type { DbmlMenu } from './dbml-menu.js';
+import type { DiagramViewer } from './diagram-viewer.js';
 
-function cssVar(name) {
+type Rgb = [number, number, number];
+
+interface PlantUmlTheme {
+  entityBackground: string;
+  entityBorder: string;
+  textColor: string;
+  lineColor: string;
+}
+
+interface DbmlBreadcrumbDetail {
+  target?: string;
+  path?: string;
+}
+
+function cssVar(name: string): string {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
   try {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -19,17 +38,17 @@ function cssVar(name) {
   }
 }
 
-function parseRgbColor(value) {
+function parseRgbColor(value: unknown): Rgb | null {
   const match = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(
     String(value || '').trim()
   );
   if (!match) return null;
   return [match[1], match[2], match[3]].map((part) =>
     Math.max(0, Math.min(255, Math.round(Number(part))))
-  );
+  ) as Rgb;
 }
 
-function parseCssColor(value) {
+function parseCssColor(value: unknown): Rgb | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
   const rgb = parseRgbColor(raw);
@@ -66,12 +85,12 @@ function parseCssColor(value) {
     else if (hue < 240) [rp, gp, bp] = [0, x, chroma];
     else if (hue < 300) [rp, gp, bp] = [x, 0, chroma];
     else [rp, gp, bp] = [chroma, 0, x];
-    return [rp, gp, bp].map((channel) => Math.round((channel + m) * 255));
+    return [rp, gp, bp].map((channel) => Math.round((channel + m) * 255)) as Rgb;
   }
   return null;
 }
 
-function resolveThemeColor(raw, fallback) {
+function resolveThemeColor(raw: unknown, fallback: Rgb): Rgb {
   if (typeof document !== 'undefined' && document.body && raw) {
     try {
       const probe = document.createElement('span');
@@ -79,7 +98,7 @@ function resolveThemeColor(raw, fallback) {
       probe.style.left = '-9999px';
       probe.style.top = '0';
       probe.style.visibility = 'hidden';
-      probe.style.color = raw;
+      probe.style.color = String(raw);
       document.body.appendChild(probe);
       const computed = getComputedStyle(probe).color;
       probe.remove();
@@ -92,7 +111,7 @@ function resolveThemeColor(raw, fallback) {
   return parseCssColor(raw) || fallback;
 }
 
-function rgbToHex(rgb) {
+function rgbToHex(rgb: Rgb): string {
   return (
     '#' +
     rgb
@@ -101,11 +120,11 @@ function rgbToHex(rgb) {
   );
 }
 
-function mixRgb(base, tint, amount) {
-  return [0, 1, 2].map((index) => base[index] + (tint[index] - base[index]) * amount);
+function mixRgb(base: Rgb, tint: Rgb, amount: number): Rgb {
+  return [0, 1, 2].map((index) => base[index] + (tint[index] - base[index]) * amount) as Rgb;
 }
 
-function getPlantUmlTheme(isDark) {
+function getPlantUmlTheme(isDark: boolean): PlantUmlTheme {
   const surface = resolveThemeColor(
     cssVar('--viewer-surface-raised'),
     isDark ? [42, 44, 49] : [255, 255, 255]
@@ -134,8 +153,8 @@ function getPlantUmlTheme(isDark) {
   };
 }
 
-let cachedDbmlParser = null;
-async function getDbmlParser() {
+let cachedDbmlParser: typeof import('@dbml/core').Parser | null = null;
+async function getDbmlParser(): Promise<typeof import('@dbml/core').Parser> {
   if (!cachedDbmlParser) {
     const mod = await import('@dbml/core');
     cachedDbmlParser = mod.Parser;
@@ -159,8 +178,8 @@ let _scrollSpyCounter = 0;
  * A resolved-promise await only drains microtasks, so it never paints; rAF +
  * setTimeout guarantees the next task runs after the frame is presented.
  */
-function yieldToPaint() {
-  return new Promise((resolve) => {
+function yieldToPaint(): Promise<void> {
+  return new Promise<void>((resolve) => {
     if (typeof requestAnimationFrame !== 'function') {
       setTimeout(resolve, 0);
       return;
@@ -180,7 +199,21 @@ export class DbmlViewer extends LitElement {
     database: { type: Object }
   };
 
-  createRenderRoot() {
+  activeFile: WorkspaceFile | null = null;
+  files: WorkspaceFile[] = [];
+  theme = 'light';
+  database: Database | null = null;
+  viewMode: 'document' | 'diagram' = 'document';
+  private _rawContent: string | null = null;
+  activeEntityPath: string | null = null;
+  groupingMode = 'schema';
+  private _scrollToElementId: string | null = null;
+  private _docClean = false;
+  private _renderToken = 0;
+  private _settingsSubs: Subscription[] = [];
+  private _tintTimer: ReturnType<typeof setTimeout> | null = null;
+
+  createRenderRoot(): this {
     return this; // Render in light DOM for global CSS inheritance
   }
 
@@ -201,7 +234,7 @@ export class DbmlViewer extends LitElement {
     this._tintTimer = null;
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
     this._settingsSubs.push(
       settingsService.tintColor$.pipe(skip(1)).subscribe(() => {
@@ -214,7 +247,7 @@ export class DbmlViewer extends LitElement {
     );
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     this._settingsSubs.forEach((sub) => sub.unsubscribe());
     this._settingsSubs = [];
@@ -226,7 +259,7 @@ export class DbmlViewer extends LitElement {
     this._renderToken += 1;
   }
 
-  refreshDiagramTheme() {
+  refreshDiagramTheme(): void {
     this._docClean = false;
     if (this.viewMode === 'document') {
       this.renderContent();
@@ -235,7 +268,7 @@ export class DbmlViewer extends LitElement {
     }
   }
 
-  updated(changedProperties) {
+  updated(changedProperties: PropertyValues): void {
     const viewModeChanged = changedProperties.has('viewMode');
     const contentChanged =
       changedProperties.has('activeFile') ||
@@ -258,38 +291,39 @@ export class DbmlViewer extends LitElement {
   }
 
   // Exposed method for toolbar to call when view mode changes
-  setViewMode(mode) {
-    if (['document', 'diagram'].includes(mode)) {
+  setViewMode(mode: string): void {
+    if (mode === 'document' || mode === 'diagram') {
       this.viewMode = mode;
       this.requestUpdate();
     }
   }
 
-  handleBreadcrumbNavigation(detail) {
+  handleBreadcrumbNavigation(detail: DbmlBreadcrumbDetail): void {
     if (detail.target === 'root') {
       this.activeEntityPath = null;
     } else if (detail.target === 'group') {
-      this.activeEntityPath = detail.path;
+      this.activeEntityPath = detail.path ?? null;
     }
     this._emitBreadcrumb();
     this.renderContent();
   }
 
-  handleSidebarNodeClick(e) {
-    this._scrollToElementId = e.detail.path;
-    this.activeEntityPath = e.detail.path;
+  handleSidebarNodeClick(e: Event): void {
+    const detail = (e as CustomEvent<{ path: string }>).detail;
+    this._scrollToElementId = detail.path;
+    this.activeEntityPath = detail.path;
     this.requestUpdate();
     this.renderContent();
   }
 
-  handleGroupingModeChange(e) {
-    this.groupingMode = e.detail.mode;
+  handleGroupingModeChange(e: Event): void {
+    this.groupingMode = (e as CustomEvent<{ mode: string }>).detail.mode;
     this.activeEntityPath = null;
     this.requestUpdate();
     this.renderContent();
   }
 
-  _emitBreadcrumb() {
+  private _emitBreadcrumb(): void {
     const projectName = this.database && this.database.name ? this.database.name : 'Project';
     const b = { project: projectName, group: '', entity: '', groupPath: '' };
 
@@ -314,11 +348,11 @@ export class DbmlViewer extends LitElement {
     this.dispatchEvent(new CustomEvent('breadcrumb-change', { detail: b }));
   }
 
-  async renderContent() {
+  async renderContent(): Promise<void> {
     if (!this.activeFile) return;
 
-    const mainContainer = this.renderRoot.querySelector('.dbml-main-content');
-    const layout = this.renderRoot.querySelector('.dbml-viewer-layout');
+    const mainContainer = this.renderRoot.querySelector<HTMLElement>('.dbml-main-content');
+    const layout = this.renderRoot.querySelector<HTMLElement>('.dbml-viewer-layout');
     if (!mainContainer || !layout) return;
 
     const token = ++this._renderToken;
@@ -354,7 +388,7 @@ export class DbmlViewer extends LitElement {
       }
 
       const activeAbsPath = this.activeFile.path.startsWith('/') ? this.activeFile.path : '/' + this.activeFile.path;
-      const filename = this.activeFile.path.split('/').pop();
+      const filename = this.activeFile.path.split('/').pop() || 'schema.dbml';
 
       // Look for parent index.dbml in workspace
       const parentFile = this.files.find(f => f.type === 'file' && f.path.toLowerCase().endsWith('index.dbml'));
@@ -368,7 +402,7 @@ export class DbmlViewer extends LitElement {
       this.database = database;
       
       // Notify sidebar of update if it exists
-      const sidebar = this.querySelector('dbml-menu') || this.renderRoot?.querySelector('dbml-menu');
+      const sidebar = this.querySelector<DbmlMenu>('dbml-menu') || this.renderRoot.querySelector<DbmlMenu>('dbml-menu');
       if (sidebar) {
         sidebar.database = this.database;
         sidebar.requestUpdate();
@@ -385,7 +419,7 @@ export class DbmlViewer extends LitElement {
       const markdownContent = compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, {
         groupingMode: this.groupingMode,
         plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
-      });
+      }) as string;
       
       // Store raw DBML content for Raw view mode
       this._rawContent = markdownContent;
@@ -397,7 +431,7 @@ export class DbmlViewer extends LitElement {
       previewContainer.replaceChildren(htmlToFragment(htmlContent, mainContainer.ownerDocument));
       mainContainer.replaceChildren(previewContainer);
       
-      mainContainer.querySelectorAll('.markdown-preview pre code').forEach((block) => {
+      mainContainer.querySelectorAll<HTMLElement>('.markdown-preview pre code').forEach((block) => {
         if (
           !block.classList.contains('language-plantuml') &&
           !block.classList.contains('language-puml')
@@ -407,7 +441,10 @@ export class DbmlViewer extends LitElement {
       });
 
       const isDark = this.theme === 'dark';
-      await renderDiagrams(mainContainer.querySelector('.markdown-preview'), isDark, { enableZoom: true });
+      const previewEl = mainContainer.querySelector<HTMLElement>('.markdown-preview');
+      if (previewEl) {
+        await renderDiagrams(previewEl, isDark, { enableZoom: true });
+      }
       if (token !== this._renderToken) return;
 
       // Handle scrolling: scroll to target table if navigating from a reference, otherwise scroll to top (original)
@@ -442,7 +479,7 @@ export class DbmlViewer extends LitElement {
         errorEl.style.padding = '2rem';
         errorEl.style.color = 'var(--color-error)';
         errorEl.style.fontFamily = 'monospace';
-        errorEl.textContent = `Error compiling DBML: ${err?.message || String(err)}`;
+        errorEl.textContent = `Error compiling DBML: ${err instanceof Error ? err.message : String(err)}`;
         mainContainer.replaceChildren(errorEl);
       }
     } finally {
@@ -452,7 +489,7 @@ export class DbmlViewer extends LitElement {
     }
   }
 
-  showLoaderOverlay(container) {
+  showLoaderOverlay(container: HTMLElement | null): void {
     if (!container) return;
     this.hideLoaderOverlay(container);
     const overlay = document.createElement('div');
@@ -476,7 +513,7 @@ export class DbmlViewer extends LitElement {
     container.appendChild(overlay);
   }
 
-  hideLoaderOverlay(container) {
+  hideLoaderOverlay(container: HTMLElement | null): void {
     if (!container) return;
     const existing = container.querySelector('.render-loader-overlay');
     if (existing) {
@@ -487,7 +524,7 @@ export class DbmlViewer extends LitElement {
 
 
   // Copy to Clipboard functionality
-  async copyToClipboard(text) {
+  async copyToClipboard(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
       this.showToast('Copied to clipboard!');
@@ -496,7 +533,7 @@ export class DbmlViewer extends LitElement {
     }
   }
 
-  showToast(message, type = 'success') {
+  showToast(message: string, type = 'success'): void {
     // Remove existing toasts
     document.querySelectorAll('.toast').forEach(toast => toast.remove());
 
@@ -508,9 +545,11 @@ export class DbmlViewer extends LitElement {
   }
 
   // Handle copy, link, and modal note clicks from rendered content
-  _handleContentClick(e) {
+  private _handleContentClick(e: Event): void {
+    const target = e.target as Element | null;
+    if (!target) return;
     // 1. Handle copy
-    const btn = e.target.closest('.copy-btn');
+    const btn = target.closest<HTMLElement>('.copy-btn');
     if (btn && btn.dataset.copyText) {
       const text = btn.dataset.copyText;
       const originalLabel = btn.textContent || '';
@@ -527,15 +566,16 @@ export class DbmlViewer extends LitElement {
     }
 
     // 2. Handle internal links to tables
-    const link = e.target.closest('a');
-    if (link && link.getAttribute('href') && link.getAttribute('href').startsWith('#table-')) {
+    const link = target.closest('a');
+    const href = link?.getAttribute('href');
+    if (link && href && href.startsWith('#table-')) {
       e.preventDefault();
-      const targetPath = link.getAttribute('href').substring(1); // removes '#'
+      const targetPath = href.substring(1); // removes '#'
       this._scrollToElementId = targetPath;
       this.activeEntityPath = targetPath;
       
       // Also notify sidebar so it can highlight if needed
-      const sidebar = this.renderRoot?.querySelector('dbml-menu') || this.querySelector('dbml-menu');
+      const sidebar = this.renderRoot.querySelector<DbmlMenu>('dbml-menu') || this.querySelector<DbmlMenu>('dbml-menu');
       if (sidebar) {
         sidebar.activeNodePath = targetPath;
         sidebar.requestUpdate();
@@ -547,10 +587,10 @@ export class DbmlViewer extends LitElement {
     }
 
     // 3. Handle column note dialog opening (bypasses CSP on inline onclick)
-    const noteBtn = e.target.closest('.dbdocs-note-text-btn') || e.target.closest('.dbdocs-note-icon-btn');
+    const noteBtn = target.closest('.dbdocs-note-text-btn') || target.closest('.dbdocs-note-icon-btn');
     if (noteBtn) {
       e.preventDefault();
-      const dialog = noteBtn.nextElementSibling;
+      const dialog = noteBtn.nextElementSibling as HTMLDialogElement | null;
       if (dialog && dialog.tagName === 'DIALOG') {
         dialog.showModal();
       }
@@ -558,10 +598,10 @@ export class DbmlViewer extends LitElement {
     }
 
     // 4. Handle column note dialog close button (bypasses CSP on inline onclick)
-    const closeBtn = e.target.closest('.dbdocs-modal-close');
+    const closeBtn = target.closest('.dbdocs-modal-close');
     if (closeBtn) {
       e.preventDefault();
-      const dialog = closeBtn.closest('dialog');
+      const dialog = closeBtn.closest<HTMLDialogElement>('dialog');
       if (dialog) {
         dialog.close();
       }
@@ -569,32 +609,32 @@ export class DbmlViewer extends LitElement {
     }
 
     // 5. Handle dialog backdrop click to close (bypasses CSP on inline onclick)
-    const dialog = e.target.closest('dialog.dbdocs-modal');
-    if (dialog && e.target === dialog) {
+    const dialog = target.closest<HTMLDialogElement>('dialog.dbdocs-modal');
+    if (dialog && target === dialog) {
       dialog.close();
     }
   }
 
   // Get view mode specific class for styling
-  _getViewModeClass() {
+  private _getViewModeClass(): string {
     return `view-mode-${this.viewMode || 'document'}`;
   }
 
-  getExportMarkdown() {
+  getExportMarkdown(): string {
     if (!this.database) return '';
-    const filename = this.activeFile ? this.activeFile.path.split('/').pop() : 'schema.dbml';
+    const filename = this.activeFile ? this.activeFile.path.split('/').pop() || 'schema.dbml' : 'schema.dbml';
     return compileDbmlToMarkdown(this.database, filename, this.activeEntityPath, {
       groupingMode: this.groupingMode,
       isExport: true,
       plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
-    });
+    }) as string;
   }
 
-  async getExportHtml() {
+  async getExportHtml(): Promise<string> {
     if (this.viewMode === 'diagram') {
-      const diagramViewer = this.renderRoot?.querySelector('diagram-viewer') || this.querySelector('diagram-viewer');
+      const diagramViewer = this.renderRoot.querySelector<DiagramViewer>('diagram-viewer') || this.querySelector<DiagramViewer>('diagram-viewer');
       if (diagramViewer) {
-        const canvas = diagramViewer.renderRoot?.querySelector('.diagram-viewer-canvas') || diagramViewer.querySelector('.diagram-viewer-canvas');
+        const canvas = diagramViewer.renderRoot?.querySelector<HTMLElement>('.diagram-viewer-canvas') || diagramViewer.querySelector<HTMLElement>('.diagram-viewer-canvas');
         return canvas ? canvas.innerHTML : '';
       }
       return '';
@@ -609,7 +649,7 @@ export class DbmlViewer extends LitElement {
         htmlToFragment(DOMPurify.sanitize(String(rawHtml), DBML_SANITIZE_OPTIONS), document)
       );
       
-      tempDiv.querySelectorAll('pre code').forEach((block) => {
+      tempDiv.querySelectorAll<HTMLElement>('pre code').forEach((block) => {
         if (
           !block.classList.contains('language-plantuml') &&
           !block.classList.contains('language-puml')
@@ -635,11 +675,11 @@ export class DbmlViewer extends LitElement {
     }
   }
 
-  render() {
+  render(): TemplateResult {
     const diagramCode = this.database
       ? compileDbmlToPlantUml(this.database, this.activeEntityPath, this.groupingMode, {
           plantUmlTheme: getPlantUmlTheme(this.theme === 'dark')
-        })
+        }) as string
       : '';
 
     return html`

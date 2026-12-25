@@ -6,7 +6,7 @@ import { sanitizeSpec } from './spec-resolver.js';
 import { formatDocument } from './format-document';
 import { saveFilePlatform } from '../services/platform';
 import { isTauri } from '../services/storage/runtime';
-import { fetchRemoteImages, isRemoteImageSource } from './remote-image-fetcher';
+import { fetchRemoteImages, isRemoteImageSource } from '../services/remote-image-fetcher';
 import { dirname } from './path-utils';
 
 const SWAGGER_UI_VERSION = '5.36.0';

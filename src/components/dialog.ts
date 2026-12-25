@@ -1,4 +1,4 @@
-import type { DialogOptions } from '../components/app-dialog';
+import type { DialogOptions } from './app-dialog';
 
 interface DialogElement extends HTMLElement {
   open(options: DialogOptions): Promise<unknown>;

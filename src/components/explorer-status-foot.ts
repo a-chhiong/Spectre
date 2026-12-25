@@ -1,7 +1,7 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
-import { showToast } from '../utils/toast';
+import { showToast } from './toast';
 import type { FsStatus, ProjectRecord, StorageMode } from '../types/workspace';
 
 export class ExplorerStatusFoot extends LitElement {

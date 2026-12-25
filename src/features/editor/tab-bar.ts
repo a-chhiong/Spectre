@@ -1,7 +1,21 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type TemplateResult } from 'lit';
+import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
-import { formatColorForPath, formatIconForPath, shellIcon } from '../../utils/shell-icons';
+import { formatColorForPath, formatIconForPath, shellIcon } from '../../components/shell-icons';
+import type { WorkspaceFile } from '../../types/workspace';
 import '../../components/format-toolbar';
+
+interface TabContextMenu {
+  x: number;
+  y: number;
+  path: string;
+}
+
+interface WordStats {
+  words: number;
+  chars: number;
+  lines: number;
+}
 
 export class TabBar extends LitElement {
   static properties = {
@@ -450,6 +464,24 @@ export class TabBar extends LitElement {
     }
   `;
 
+  tabs: string[] = [];
+  activeFile: WorkspaceFile | null = null;
+  dirtyPaths: string[] = [];
+  locked = true;
+  contextMenu: TabContextMenu | null = null;
+  private _statsOpen = false;
+  private _formatPaletteOpen = false;
+  private _formatPinned = false;
+  private _overflowLeft = false;
+  private _overflowRight = false;
+  private subs: Subscription[] = [];
+  private draggedIndex: number | null = null;
+  private _overflowRaf = 0;
+  private _clickOutside?: (e: MouseEvent) => void;
+  private _keydown?: (e: KeyboardEvent) => void;
+  private _closeMenuHandler?: () => void;
+  private _resizeObserver?: ResizeObserver;
+
   constructor() {
     super();
     this.tabs = [];
@@ -472,7 +504,7 @@ export class TabBar extends LitElement {
     }
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
     this.subs.push(projectManager.openTabs$.subscribe((t) => (this.tabs = t)));
     this.subs.push(
@@ -495,9 +527,9 @@ export class TabBar extends LitElement {
       })
     );
 
-    this._clickOutside = (e) => {
+    this._clickOutside = (e: MouseEvent) => {
       const path = e.composedPath ? e.composedPath() : [];
-      const inside = (classes, tags = []) =>
+      const inside = (classes: string[], tags: string[] = []) =>
         path.some(
           (el) =>
             el instanceof Element &&
@@ -516,7 +548,7 @@ export class TabBar extends LitElement {
     };
     window.addEventListener('click', this._clickOutside);
 
-    this._keydown = (e) => {
+    this._keydown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (this._formatPaletteOpen) {
         e.preventDefault();
@@ -529,7 +561,7 @@ export class TabBar extends LitElement {
     window.addEventListener('keydown', this._keydown);
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
@@ -540,7 +572,7 @@ export class TabBar extends LitElement {
     if (this._overflowRaf) cancelAnimationFrame(this._overflowRaf);
   }
 
-  firstUpdated() {
+  firstUpdated(): void {
     const container = this.shadowRoot?.querySelector('.tabs');
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(() => this._updateOverflow());
@@ -549,11 +581,11 @@ export class TabBar extends LitElement {
     this._scheduleOverflowUpdate();
   }
 
-  updated() {
+  updated(): void {
     this._scheduleOverflowUpdate();
   }
 
-  _scheduleOverflowUpdate() {
+  private _scheduleOverflowUpdate(): void {
     if (typeof requestAnimationFrame === 'undefined') {
       this._updateOverflow();
       return;
@@ -565,8 +597,8 @@ export class TabBar extends LitElement {
     });
   }
 
-  _updateOverflow() {
-    const container = this.shadowRoot?.querySelector('.tabs');
+  private _updateOverflow(): void {
+    const container = this.shadowRoot?.querySelector<HTMLElement>('.tabs');
     if (!container) return;
     const max = container.scrollWidth - container.clientWidth;
     const left = max > 1 && container.scrollLeft > 1;
@@ -575,12 +607,12 @@ export class TabBar extends LitElement {
     if (right !== this._overflowRight) this._overflowRight = right;
   }
 
-  handleTabsScroll() {
+  handleTabsScroll(): void {
     this._updateOverflow();
   }
 
-  handleTabsWheel(e) {
-    const container = e.currentTarget;
+  handleTabsWheel(e: WheelEvent): void {
+    const container = e.currentTarget as HTMLElement;
     const max = container.scrollWidth - container.clientWidth;
     if (max <= 1) return;
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -589,7 +621,7 @@ export class TabBar extends LitElement {
     }
   }
 
-  _wordStats() {
+  private _wordStats(): WordStats {
     const content =
       this.activeFile && typeof this.activeFile.content === 'string' ? this.activeFile.content : '';
     const trimmed = content.trim();
@@ -600,7 +632,7 @@ export class TabBar extends LitElement {
     };
   }
 
-  persistPinned() {
+  persistPinned(): void {
     try {
       localStorage.setItem('spectre_format_pinned', String(this._formatPinned));
     } catch {
@@ -608,13 +640,13 @@ export class TabBar extends LitElement {
     }
   }
 
-  handleStatsToggle() {
+  handleStatsToggle(): void {
     if (!this.activeFile) return;
     this._statsOpen = !this._statsOpen;
     if (this._statsOpen) this._formatPaletteOpen = false;
   }
 
-  handleFormatToggle() {
+  handleFormatToggle(): void {
     if (!this.activeFile || this.locked) return;
     if (this._formatPinned) {
       this._formatPinned = false;
@@ -626,30 +658,30 @@ export class TabBar extends LitElement {
     if (this._formatPaletteOpen) this._statsOpen = false;
   }
 
-  handlePinFormat() {
+  handlePinFormat(): void {
     this._formatPinned = true;
     this._formatPaletteOpen = false;
     this.persistPinned();
   }
 
-  handleUnpinFormat() {
+  handleUnpinFormat(): void {
     this._formatPinned = false;
     this._formatPaletteOpen = false;
     this.persistPinned();
   }
 
-  handleTabClick(path) {
+  handleTabClick(path: string): void {
     projectManager.setActiveFile(path);
   }
 
-  _requestUnsavedCloseDialog(dirtyPaths) {
+  private _requestUnsavedCloseDialog(dirtyPaths: string[]): Promise<string | null> {
     const names = dirtyPaths.slice(0, 3).map((p) => p.split('/').pop() || p);
     const message =
       dirtyPaths.length === 1
         ? `Save changes to "${names[0]}" before closing? Your changes will be lost if you don't save them.`
         : `You have ${dirtyPaths.length} unsaved files (${names.join(', ')}${dirtyPaths.length > 3 ? ', ...' : ''}). Save changes before closing?`;
 
-    return new Promise((resolve) => {
+    return new Promise<string | null>((resolve) => {
       this.dispatchEvent(
         new CustomEvent('show-global-dialog', {
           detail: {
@@ -658,7 +690,7 @@ export class TabBar extends LitElement {
               message,
               type: 'unsaved-close'
             },
-            resolve
+            resolve: resolve as (value: unknown) => void
           },
           bubbles: true,
           composed: true
@@ -667,7 +699,7 @@ export class TabBar extends LitElement {
     });
   }
 
-  async _confirmClosePaths(pathsToClose) {
+  private async _confirmClosePaths(pathsToClose: string[]): Promise<boolean> {
     const dirty = projectManager.getDirtyPaths(pathsToClose);
     if (dirty.length === 0) return true;
 
@@ -682,40 +714,43 @@ export class TabBar extends LitElement {
     return false;
   }
 
-  async handleTabClose(e, path) {
+  async handleTabClose(e: Event, path: string): Promise<void> {
     e.stopPropagation();
     if (await this._confirmClosePaths([path])) {
       projectManager.closeTab(path);
     }
   }
 
-  handleDragStart(e, index) {
+  handleDragStart(e: DragEvent, index: number): void {
     this.draggedIndex = index;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(index));
-    e.currentTarget.style.opacity = '0.5';
+    const dataTransfer = e.dataTransfer;
+    if (dataTransfer) {
+      dataTransfer.effectAllowed = 'move';
+      dataTransfer.setData('text/plain', String(index));
+    }
+    (e.currentTarget as HTMLElement).style.opacity = '0.5';
   }
 
-  handleDragEnd(e) {
-    e.currentTarget.style.opacity = '1';
+  handleDragEnd(e: DragEvent): void {
+    (e.currentTarget as HTMLElement).style.opacity = '1';
     this.draggedIndex = null;
-    const allTabs = this.shadowRoot.querySelectorAll('.tab');
-    allTabs.forEach((t) => t.classList.remove('drag-over'));
+    const allTabs = this.shadowRoot?.querySelectorAll('.tab');
+    allTabs?.forEach((t) => t.classList.remove('drag-over'));
   }
 
-  handleDragOver(e, index) {
+  handleDragOver(e: DragEvent, index: number): void {
     e.preventDefault();
     if (this.draggedIndex === index) return;
-    e.currentTarget.classList.add('drag-over');
+    (e.currentTarget as HTMLElement).classList.add('drag-over');
   }
 
-  handleDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
+  handleDragLeave(e: DragEvent): void {
+    (e.currentTarget as HTMLElement).classList.remove('drag-over');
   }
 
-  handleDrop(e, targetIndex) {
+  handleDrop(e: DragEvent, targetIndex: number): void {
     e.preventDefault();
-    const sourceIndex = parseInt(e.dataTransfer.getData('text/plain'));
+    const sourceIndex = parseInt(e.dataTransfer?.getData('text/plain') || '');
     if (isNaN(sourceIndex) || sourceIndex === targetIndex) return;
 
     const rearranged = [...this.tabs];
@@ -724,10 +759,10 @@ export class TabBar extends LitElement {
     projectManager.reorderTabs(rearranged);
   }
 
-  scrollToActiveTab() {
+  scrollToActiveTab(): void {
     if (!this.activeFile) return;
-    const container = this.shadowRoot?.querySelector('.tabs');
-    const activeTab = container && container.querySelector('.tab.active');
+    const container = this.shadowRoot?.querySelector<HTMLElement>('.tabs');
+    const activeTab = container && container.querySelector<HTMLElement>('.tab.active');
     if (!container || !activeTab) return;
     const cRect = container.getBoundingClientRect();
     const tRect = activeTab.getBoundingClientRect();
@@ -748,9 +783,10 @@ export class TabBar extends LitElement {
     }
   }
 
-  render() {
+  render(): TemplateResult {
     const stats = this._wordStats();
     const hasFile = !!this.activeFile;
+    const contextMenu = this.contextMenu;
     const paletteOpen = this._formatPaletteOpen && !this._formatPinned && hasFile && !this.locked;
     const pinned = this._formatPinned && hasFile && !this.locked;
     const formatActive = paletteOpen || pinned;
@@ -782,13 +818,13 @@ export class TabBar extends LitElement {
                     aria-selected=${isActive}
                     draggable="true"
                     title=${tabPath}
-                    @dragstart=${(e) => this.handleDragStart(e, index)}
+                    @dragstart=${(e: DragEvent) => this.handleDragStart(e, index)}
                     @dragend=${this.handleDragEnd}
-                    @dragover=${(e) => this.handleDragOver(e, index)}
+                    @dragover=${(e: DragEvent) => this.handleDragOver(e, index)}
                     @dragleave=${this.handleDragLeave}
-                    @drop=${(e) => this.handleDrop(e, index)}
+                    @drop=${(e: DragEvent) => this.handleDrop(e, index)}
                     @click=${() => this.handleTabClick(tabPath)}
-                    @contextmenu=${(e) => this.handleContextMenu(e, tabPath)}
+                    @contextmenu=${(e: MouseEvent) => this.handleContextMenu(e, tabPath)}
                   >
                     <span class="tab-fmt" style="color: ${formatColorForPath(tabPath)}">
                       ${formatIconForPath(tabPath, 'ic fmt-ico')}
@@ -800,7 +836,7 @@ export class TabBar extends LitElement {
                       class="tab-close"
                       title="Close ${filename}"
                       aria-label="Close ${filename}"
-                      @click=${(e) => this.handleTabClose(e, tabPath)}
+                      @click=${(e: Event) => this.handleTabClose(e, tabPath)}
                     >${shellIcon('close')}</button>
                   </div>
                 `;
@@ -854,7 +890,7 @@ export class TabBar extends LitElement {
               class="format-palette"
               role="dialog"
               aria-label="Formatting palette"
-              @click=${(e) => e.stopPropagation()}
+              @click=${(e: Event) => e.stopPropagation()}
             >
               <format-toolbar mode="palette" @format-pin=${this.handlePinFormat}></format-toolbar>
             </div>
@@ -864,14 +900,14 @@ export class TabBar extends LitElement {
         ? html`<format-toolbar mode="pinned" @format-unpin=${this.handleUnpinFormat}></format-toolbar>`
         : ''}
 
-      ${this.contextMenu
+      ${contextMenu
         ? html`
             <div
               class="context-menu"
-              style="left: ${this.contextMenu.x}px; top: ${this.contextMenu.y}px;"
+              style="left: ${contextMenu.x}px; top: ${contextMenu.y}px;"
             >
-              <div class="context-menu-item" @click=${() => this.handleMenuClose(this.contextMenu.path)}>Close</div>
-              <div class="context-menu-item" @click=${() => this.handleMenuCloseOthers(this.contextMenu.path)}>Close Others</div>
+              <div class="context-menu-item" @click=${() => this.handleMenuClose(contextMenu.path)}>Close</div>
+              <div class="context-menu-item" @click=${() => this.handleMenuCloseOthers(contextMenu.path)}>Close Others</div>
               <div class="context-menu-item" @click=${() => this.handleMenuCloseAll()}>Close All</div>
             </div>
           `
@@ -879,27 +915,27 @@ export class TabBar extends LitElement {
     `;
   }
 
-  handleContextMenu(e, path) {
+  handleContextMenu(e: MouseEvent, path: string): void {
     e.preventDefault();
     this.contextMenu = { x: e.clientX, y: e.clientY, path };
     if (this._closeMenuHandler) window.removeEventListener('click', this._closeMenuHandler);
     this._closeMenuHandler = () => {
       this.contextMenu = null;
-      window.removeEventListener('click', this._closeMenuHandler);
+      if (this._closeMenuHandler) window.removeEventListener('click', this._closeMenuHandler);
     };
     setTimeout(() => {
-      window.addEventListener('click', this._closeMenuHandler);
+      if (this._closeMenuHandler) window.addEventListener('click', this._closeMenuHandler);
     }, 0);
   }
 
-  async handleMenuClose(path) {
+  async handleMenuClose(path: string): Promise<void> {
     this.contextMenu = null;
     if (await this._confirmClosePaths([path])) {
       projectManager.closeTab(path);
     }
   }
 
-  async handleMenuCloseOthers(path) {
+  async handleMenuCloseOthers(path: string): Promise<void> {
     this.contextMenu = null;
     const toClose = this.tabs.filter((t) => t !== path);
     if (await this._confirmClosePaths(toClose)) {
@@ -907,7 +943,7 @@ export class TabBar extends LitElement {
     }
   }
 
-  async handleMenuCloseAll() {
+  async handleMenuCloseAll(): Promise<void> {
     this.contextMenu = null;
     if (await this._confirmClosePaths([...this.tabs])) {
       projectManager.closeAllTabs();

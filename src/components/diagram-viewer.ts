@@ -1,8 +1,19 @@
-import { LitElement, html } from 'lit';
-import { zoom } from 'd3-zoom';
+import { LitElement, html, type PropertyValues, type TemplateResult } from 'lit';
+import { zoom, type ZoomBehavior } from 'd3-zoom';
 import { skip } from 'rxjs/operators';
+import type { Subscription } from 'rxjs';
 import { settingsService } from '../services/settings';
+import type { WorkspaceFile } from '../types/workspace';
 import './diagram-viewer.css';
+
+type PointerPosition = { x: number; y: number };
+
+interface PinchState {
+  distance: number;
+  scale: number;
+  worldX: number;
+  worldY: number;
+}
 
 export class DiagramViewer extends LitElement {
   static properties = {
@@ -20,7 +31,39 @@ export class DiagramViewer extends LitElement {
     translateY: { type: Number, state: true }
   };
 
-  createRenderRoot() {
+  code = '';
+  type: 'plantuml' | 'mermaid' = 'plantuml';
+  theme = 'light';
+  files: WorkspaceFile[] = [];
+  activeFilePath = '';
+  hideFloatingControls = false;
+  loading = true;
+  errorMessage = '';
+  infoMessage = '';
+  scale = 1.0;
+  translateX = 0;
+  translateY = 0;
+
+  // Pan / pinch state
+  isDragging = false;
+  startX = 0;
+  startY = 0;
+  panX = 0;
+  panY = 0;
+  private _pointers = new Map<number, PointerPosition>();
+  private _pinch: PinchState | null = null;
+
+  // d3-zoom behavior
+  zoomBehavior: ZoomBehavior<Element, unknown> | null = null;
+  private _zoomKnobScale = 1.0; // Separate knob scale for mouse wheel
+  private _settingsSubs: Subscription[] = [];
+  private _rendering = false;
+  private _renderRequested = false;
+  private _renderToken = 0;
+  private _nativeWidth: number | null = null;
+  private _nativeHeight: number | null = null;
+
+  createRenderRoot(): this {
     return this; // Render in Light DOM so styles, fonts, and Mermaid libraries work flawlessly
   }
 
@@ -57,7 +100,7 @@ export class DiagramViewer extends LitElement {
     this._renderToken = 0;
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
     const onStyleChange = () => {
       if (this.type === 'mermaid') this.renderDiagram();
@@ -73,7 +116,7 @@ export class DiagramViewer extends LitElement {
     );
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     this._settingsSubs.forEach((s) => s.unsubscribe());
     this._settingsSubs = [];
@@ -83,7 +126,7 @@ export class DiagramViewer extends LitElement {
     this._renderRequested = false;
   }
 
-  updated(changedProperties) {
+  updated(changedProperties: PropertyValues): void {
     const codeChanged =
       changedProperties.has('code') ||
       changedProperties.has('type') ||
@@ -105,7 +148,7 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  _isIncludeOnlyFragment() {
+  private _isIncludeOnlyFragment(): boolean {
     if (this.type !== 'plantuml') return false;
     const code = String(this.code || '');
     const withoutCompatComments = code
@@ -121,7 +164,7 @@ export class DiagramViewer extends LitElement {
     );
   }
 
-  async resolvePumlCode() {
+  async resolvePumlCode(): Promise<string> {
     if (this.type !== 'plantuml' || !this.activeFilePath || !Array.isArray(this.files)) {
       return this.code;
     }
@@ -138,7 +181,7 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  renderDiagram() {
+  renderDiagram(): void {
     // Invalidate any in-flight render immediately so stale output (including a
     // previous file's diagram or error) can never be painted when inputs change.
     this._renderToken += 1;
@@ -147,7 +190,7 @@ export class DiagramViewer extends LitElement {
     void this._drainRenderQueue();
   }
 
-  async _drainRenderQueue() {
+  private async _drainRenderQueue(): Promise<void> {
     this._rendering = true;
     try {
       while (this._renderRequested) {
@@ -159,7 +202,7 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  async _renderOnce() {
+  private async _renderOnce(): Promise<void> {
     if (!this.code) {
       this.errorMessage = 'No diagram source code provided.';
       this.loading = false;
@@ -190,7 +233,7 @@ export class DiagramViewer extends LitElement {
     const resolvedCode = await this.resolvePumlCode();
     if (token !== this._renderToken) return;
 
-    const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-canvas');
     if (canvas) {
       // Wrap diagram code inside a dedicated paper background element
       const paperNode = document.createElement('div');
@@ -211,8 +254,10 @@ export class DiagramViewer extends LitElement {
       // Import the dynamic diagram processor
       const { renderDiagrams } = await import('../utils/diagram-processor.js');
       if (token !== this._renderToken) return;
-      const paper = canvas ? canvas.querySelector('.diagram-viewer-paper') : null;
-      await renderDiagrams(paper, this.theme === 'dark');
+      const paper = canvas ? canvas.querySelector<HTMLElement>('.diagram-viewer-paper') : null;
+      if (paper) {
+        await renderDiagrams(paper, this.theme === 'dark');
+      }
       if (token !== this._renderToken) return;
 
       const svg = paper ? paper.querySelector('svg') : null;
@@ -236,18 +281,18 @@ export class DiagramViewer extends LitElement {
       }
     } catch (err) {
       if (token !== this._renderToken) return;
-      this.errorMessage = err.message || 'Error rendering diagram.';
+      this.errorMessage = (err instanceof Error ? err.message : '') || 'Error rendering diagram.';
       this.loading = false;
     }
   }
 
-  _getSVGDimensions() {
+  private _getSVGDimensions(): { width: number; height: number } {
     if (this._nativeWidth && this._nativeHeight) {
       return { width: this._nativeWidth, height: this._nativeHeight };
     }
 
-    const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
-    const svg = canvas?.querySelector('svg');
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-canvas');
+    const svg = canvas?.querySelector<SVGSVGElement>('svg');
     if (!svg) {
       return { width: 800, height: 600 }; // Ultimate fallback if SVG doesn't exist
     }
@@ -279,8 +324,8 @@ export class DiagramViewer extends LitElement {
     return { width: svgWidth, height: svgHeight };
   }
 
-  applyTransform(smooth = false) {
-    const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
+  applyTransform(smooth = false): void {
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-canvas');
     if (!canvas) return;
 
     if (smooth) {
@@ -301,12 +346,12 @@ export class DiagramViewer extends LitElement {
     canvas.style.transform = `translate(${this.translateX}px, ${this.translateY}px)`;
   }
 
-  fitToScreen() {
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
-    const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
+  fitToScreen(): void {
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-canvas');
     if (!viewport || !canvas) return;
 
-    const svg = canvas.querySelector('svg');
+    const svg = canvas.querySelector<SVGSVGElement>('svg');
     if (!svg) return;
 
     // Reset styles temporarily to read native size
@@ -315,12 +360,12 @@ export class DiagramViewer extends LitElement {
     canvas.style.height = '';
 
     // Reset the paper and wrapper containers
-    const paper = canvas.querySelector('.diagram-viewer-paper');
+    const paper = canvas.querySelector<HTMLElement>('.diagram-viewer-paper');
     if (paper) {
       paper.style.width = '';
       paper.style.height = '';
     }
-    const wrapper = svg.parentElement;
+    const wrapper = svg.parentElement as HTMLElement | null;
     if (wrapper && wrapper !== paper) {
       wrapper.style.width = '';
       wrapper.style.height = '';
@@ -358,9 +403,9 @@ export class DiagramViewer extends LitElement {
     this.applyTransform(true);
   }
 
-  resetZoom() {
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
-    const canvas = this.renderRoot.querySelector('.diagram-viewer-canvas');
+  resetZoom(): void {
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
+    const canvas = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-canvas');
     if (!viewport || !canvas) return;
 
     const svg = canvas.querySelector('svg');
@@ -378,16 +423,16 @@ export class DiagramViewer extends LitElement {
     this.applyTransform(true);
   }
 
-  zoomIn() {
+  zoomIn(): void {
     this.zoomBy(1.15);
   }
 
-  zoomOut() {
+  zoomOut(): void {
     this.zoomBy(1 / 1.15);
   }
 
-  zoomBy(factor) {
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+  zoomBy(factor: number): void {
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
     if (!viewport) return;
 
     const oldScale = this.scale;
@@ -405,9 +450,9 @@ export class DiagramViewer extends LitElement {
   }
 
   // Pointer interaction events (Pan + two-finger pinch zoom)
-  onPointerDown(e) {
-    if (e.target.closest('.diagram-viewer-controls')) return;
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+  onPointerDown(e: PointerEvent): void {
+    if ((e.target as Element | null)?.closest('.diagram-viewer-controls')) return;
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
 
     if (e.pointerType === 'touch') {
       this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -457,8 +502,8 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  onPointerMove(e) {
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+  onPointerMove(e: PointerEvent): void {
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
 
     if (e.pointerType === 'touch' && this._pointers.has(e.pointerId)) {
       this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -492,8 +537,8 @@ export class DiagramViewer extends LitElement {
     this.applyTransform(false);
   }
 
-  onPointerUp(e) {
-    const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+  onPointerUp(e: PointerEvent): void {
+    const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
     if (e.pointerType === 'touch') {
       this._pointers.delete(e.pointerId);
     }
@@ -515,7 +560,7 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  onWheel(e) {
+  onWheel(e: WheelEvent): void {
     e.preventDefault();
 
     if (e.ctrlKey) {
@@ -531,7 +576,7 @@ export class DiagramViewer extends LitElement {
 
       newScale = Math.max(0.1, Math.min(10, newScale));
 
-      const viewport = this.renderRoot.querySelector('.diagram-viewer-viewport');
+      const viewport = this.renderRoot.querySelector<HTMLElement>('.diagram-viewer-viewport');
       if (!viewport) return;
 
       const rect = viewport.getBoundingClientRect();
@@ -552,18 +597,18 @@ export class DiagramViewer extends LitElement {
     }
   }
 
-  onDoubleClick(e) {
-    if (e.target.closest('.diagram-viewer-controls')) return;
+  onDoubleClick(e: MouseEvent): void {
+    if ((e.target as Element | null)?.closest('.diagram-viewer-controls')) return;
     this.fitToScreen();
   }
 
   // Helper method to retrieve the inner SVG node for exports
-  getSVGElement() {
-    return this.renderRoot.querySelector('.diagram-viewer-paper svg') ||
-           this.renderRoot.querySelector('.diagram-viewer-canvas svg');
+  getSVGElement(): SVGSVGElement | null {
+    return this.renderRoot.querySelector<SVGSVGElement>('.diagram-viewer-paper svg') ||
+           this.renderRoot.querySelector<SVGSVGElement>('.diagram-viewer-canvas svg');
   }
 
-  render() {
+  render(): TemplateResult {
     const zoomPct = Math.round(this.scale * 100);
 
     return html`

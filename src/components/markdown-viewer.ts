@@ -2,14 +2,14 @@ import { LitElement, html, type PropertyValues } from 'lit';
 import type { Subscription } from 'rxjs';
 import { skip } from 'rxjs/operators';
 import DOMPurify from 'dompurify';
-import { highlightCodeBlock } from '../utils/hljs-core';
+import { highlightCodeBlock } from './hljs-core';
 import {
   applyDiagramFitMode,
   getDiagramRenderKey,
   renderDiagrams
 } from '../utils/diagram-processor.js';
 import { MARKDOWN_ADD_ATTR, renderMarkdownToHtml } from '../utils/markdown-render';
-import { htmlToFragment } from '../utils/dom-safe';
+import { htmlToFragment } from './dom-safe';
 import { resolvePlantUmlFences } from '../utils/plantuml-includes';
 import { isImagePath } from '../utils/path-utils';
 import { findWorkspaceImageFile, getWorkspaceImageDataUrl } from '../utils/workspace-images';

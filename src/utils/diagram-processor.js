@@ -1,5 +1,5 @@
 import { settingsService } from '../services/settings';
-import { showToast } from '../utils/toast';
+import { showToast } from '../components/toast';
 import { parseAndSanitizeSvg, sanitizeSvgString } from './svg-sanitizer';
 
 // Cache dynamically loaded Mermaid engine

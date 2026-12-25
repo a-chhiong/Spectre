@@ -1,10 +1,31 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type TemplateResult } from 'lit';
+import type { Subscription } from 'rxjs';
 import { projectManager } from '../../services/project-manager';
-import { renderEntryIcon } from '../../utils/file-icons';
+import { renderEntryIcon } from '../../components/file-icons';
+import type { EntryType, WorkspaceFile } from '../../types/workspace';
 
-function getStarterContent(filename) {
+export interface FolderTreeDialogOptions {
+  title: string;
+  message: string;
+  type?: 'prompt' | 'alert' | 'confirm' | string;
+  defaultValue?: string;
+}
+
+interface TreeNode {
+  name: string;
+  type: EntryType;
+  path: string;
+  children: Record<string, TreeNode>;
+}
+
+interface ShowGlobalDialogDetail {
+  options: FolderTreeDialogOptions;
+  resolve: (value: unknown) => void;
+}
+
+function getStarterContent(filename: string): string {
   const lower = filename.toLowerCase();
-  const baseName = filename.split('/').pop().replace(/\.[^/.]+$/, '') || 'untitled';
+  const baseName = (filename.split('/').pop() || '').replace(/\.[^/.]+$/, '') || 'untitled';
 
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
     return `# ${baseName}\n\nAdd documentation here.\n`;
@@ -238,17 +259,18 @@ export class FolderTree extends LitElement {
     }
   `;
 
+  files: WorkspaceFile[] = [];
+  activeFile: WorkspaceFile | null = null;
+  collapsedPaths: Set<string> = new Set();
+  locked = true;
+  dirtyPaths: string[] = [];
+  private subs: Subscription[] = [];
+
   constructor() {
     super();
-    this.files = [];
-    this.activeFile = null;
-    this.collapsedPaths = new Set();
-    this.locked = true;
-    this.dirtyPaths = [];
-    this.subs = [];
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
     this.subs.push(projectManager.files$.subscribe((f) => {
       this.files = f;
@@ -263,24 +285,26 @@ export class FolderTree extends LitElement {
     this.subs.push(projectManager.dirtyPaths$.subscribe((p) => (this.dirtyPaths = p)));
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
   }
 
-  _requestDialog(options) {
-    return new Promise((resolve) => {
-      const event = new CustomEvent('show-global-dialog', {
+  private _requestDialog<T = string | boolean | null>(
+    options: FolderTreeDialogOptions
+  ): Promise<T> {
+    return new Promise<T>((resolve) => {
+      const event = new CustomEvent<ShowGlobalDialogDetail>('show-global-dialog', {
         bubbles: true,
         composed: true,
-        detail: { options, resolve }
+        detail: { options, resolve: resolve as (value: unknown) => void }
       });
       this.dispatchEvent(event);
     });
   }
 
-  toggleFolder(path) {
+  toggleFolder(path: string): void {
     const nextCollapsed = new Set(this.collapsedPaths);
     if (nextCollapsed.has(path)) {
       nextCollapsed.delete(path);
@@ -290,13 +314,13 @@ export class FolderTree extends LitElement {
     this.collapsedPaths = nextCollapsed;
   }
 
-  handleFileClick(path) {
+  handleFileClick(path: string): void {
     projectManager.openTab(path);
     this.dispatchEvent(new CustomEvent('file-picked', { bubbles: true, composed: true }));
   }
 
-  async promptCreateFile(parentPath = '') {
-    const filename = await this._requestDialog({
+  async promptCreateFile(parentPath = ''): Promise<void> {
+    const filename = await this._requestDialog<string | null | undefined>({
       title: 'Create New File',
       message: 'Enter filename (e.g. schema.yaml, data.json, page.html, model.dbml, readme.md, flow.mmd, or diagram.puml):',
       type: 'prompt'
@@ -318,8 +342,8 @@ export class FolderTree extends LitElement {
     projectManager.createFile(fullPath, 'file', getStarterContent(filename));
   }
 
-  async promptCreateFolder(parentPath = '') {
-    const foldername = await this._requestDialog({
+  async promptCreateFolder(parentPath = ''): Promise<void> {
+    const foldername = await this._requestDialog<string | null | undefined>({
       title: 'Create New Folder',
       message: 'Enter folder name:',
       type: 'prompt'
@@ -341,7 +365,7 @@ export class FolderTree extends LitElement {
     projectManager.createFile(fullPath, 'dir', '');
   }
 
-  async handleDeleteNode(e, path, type) {
+  async handleDeleteNode(e: Event, path: string, type: EntryType): Promise<void> {
     e.stopPropagation();
     const isTauri = projectManager.isTauri;
     const isDir = type === 'dir';
@@ -356,7 +380,7 @@ export class FolderTree extends LitElement {
         ? `Delete folder "${path}" and all its contents?`
         : `Delete file "${path}"?`);
 
-    const confirmed = await this._requestDialog({
+    const confirmed = await this._requestDialog<boolean>({
       title,
       message: promptMsg,
       type: 'confirm'
@@ -367,13 +391,13 @@ export class FolderTree extends LitElement {
     }
   }
 
-  async handleRenameNode(e, path, type) {
+  async handleRenameNode(e: Event, path: string, type: EntryType): Promise<void> {
     e.stopPropagation();
     const segments = path.split('/');
-    const oldName = segments.pop();
+    const oldName = segments.pop() || '';
     const parent = segments.join('/');
 
-    const newName = await this._requestDialog({
+    const newName = await this._requestDialog<string | null | undefined>({
       title: 'Rename Resource',
       message: `Rename "${oldName}" to:`,
       defaultValue: oldName,
@@ -396,8 +420,8 @@ export class FolderTree extends LitElement {
     projectManager.renameFile(path, newPath, type);
   }
 
-  buildTree(files) {
-    const root = { name: '', type: 'dir', children: {}, path: '' };
+  buildTree(files: WorkspaceFile[]): TreeNode {
+    const root: TreeNode = { name: '', type: 'dir', children: {}, path: '' };
 
     files.forEach((file) => {
       const parts = file.path.split('/');
@@ -430,7 +454,7 @@ export class FolderTree extends LitElement {
     return root;
   }
 
-  renderNode(node, depth = 0) {
+  renderNode(node: TreeNode, depth = 0): TemplateResult {
     const isRoot = depth === 0;
     const sortedKeys = Object.keys(node.children).sort((a, b) => {
       const nodeA = node.children[a];
@@ -448,7 +472,7 @@ export class FolderTree extends LitElement {
     `;
   }
 
-  renderRow(node, depth) {
+  renderRow(node: TreeNode, depth: number): TemplateResult {
     const isDir = node.type === 'dir';
     const isCollapsed = this.collapsedPaths.has(node.path);
     const isActive = this.activeFile && this.activeFile.path === node.path;
@@ -485,10 +509,10 @@ export class FolderTree extends LitElement {
         <div class="row-actions">
           ${!this.locked && isDir
             ? html`
-                <button class="row-btn" title="Add File" @click=${(e) => { e.stopPropagation(); this.promptCreateFile(node.path); }}>
+                <button class="row-btn" title="Add File" @click=${(e: Event) => { e.stopPropagation(); this.promptCreateFile(node.path); }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 </button>
-                <button class="row-btn" title="Add Folder" @click=${(e) => { e.stopPropagation(); this.promptCreateFolder(node.path); }}>
+                <button class="row-btn" title="Add Folder" @click=${(e: Event) => { e.stopPropagation(); this.promptCreateFolder(node.path); }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
                 </button>
               `
@@ -496,10 +520,10 @@ export class FolderTree extends LitElement {
           }
           ${!this.locked
             ? html`
-                <button class="row-btn" title="Rename" @click=${(e) => this.handleRenameNode(e, node.path, node.type)}>
+                <button class="row-btn" title="Rename" @click=${(e: Event) => this.handleRenameNode(e, node.path, node.type)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="16 3 21 8 8 21 3 21 3 16 16 3"></polygon></svg>
                 </button>
-                <button class="row-btn" style="color: var(--color-error);" title="Delete" @click=${(e) => this.handleDeleteNode(e, node.path, node.type)}>
+                <button class="row-btn" style="color: var(--color-error);" title="Delete" @click=${(e: Event) => this.handleDeleteNode(e, node.path, node.type)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
               `
@@ -510,7 +534,7 @@ export class FolderTree extends LitElement {
     `;
   }
 
-  render() {
+  render(): TemplateResult {
     const tree = this.buildTree(this.files);
     return html`
       <div class="tree-content" role="tree" aria-label="Workspace files">

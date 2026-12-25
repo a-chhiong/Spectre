@@ -2,7 +2,7 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../services/project-manager';
 import { searchWorkspace, type SearchMatch, type SearchOptions } from '../utils/workspace-search';
-import { shellIcon } from '../utils/shell-icons';
+import { shellIcon } from './shell-icons';
 
 export class WorkspaceSearchPanel extends LitElement {
   static properties = {

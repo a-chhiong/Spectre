@@ -1,4 +1,16 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type TemplateResult } from 'lit';
+import type { Database, Table } from '@dbml/core';
+
+export type DbmlGroupingMode = 'schema' | 'tableGroup';
+
+export interface DbmlTreeNode {
+  name: string;
+  type: 'schema' | 'group' | 'table' | 'enum';
+  path: string;
+  children?: DbmlTreeNode[];
+}
+
+type GroupTableLike = Table & { tableName?: string; schemaName?: string };
 
 export class DbmlMenu extends LitElement {
   static properties = {
@@ -388,6 +400,15 @@ export class DbmlMenu extends LitElement {
     }
   `;
 
+  database: Database | null = null;
+  isOpen = false;
+  groupingMode: DbmlGroupingMode = 'schema';
+  collapsedPaths: Set<string> = new Set();
+  searchValue = '';
+  activeNodePath = '';
+  searchPlaceholder = 'Search tables...';
+  private _keydownHandler: (e: KeyboardEvent) => void;
+
   constructor() {
     super();
     this.database = null;
@@ -397,38 +418,38 @@ export class DbmlMenu extends LitElement {
     this.searchValue = '';
     this.activeNodePath = '';
     this.searchPlaceholder = 'Search tables...';
-    this._keydownHandler = (e) => {
+    this._keydownHandler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.isOpen) {
         this.isOpen = false;
       }
     };
   }
 
-  connectedCallback() {
+  connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('keydown', this._keydownHandler);
   }
 
-  disconnectedCallback() {
+  disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('keydown', this._keydownHandler);
   }
 
-  _isPhoneViewport() {
+  _isPhoneViewport(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
   }
 
-  handleSearch(e) {
-    this.searchValue = e.target.value;
+  handleSearch(e: Event): void {
+    this.searchValue = (e.target as HTMLInputElement).value;
   }
 
-  clearSearch() {
+  clearSearch(): void {
     this.searchValue = '';
-    const input = this.shadowRoot.querySelector('.panel-search input');
+    const input = this.shadowRoot?.querySelector<HTMLInputElement>('.panel-search input');
     if (input) input.value = '';
   }
 
-  setGroupingMode(mode) {
+  setGroupingMode(mode: DbmlGroupingMode): void {
     if (this.groupingMode === mode) return;
     this.groupingMode = mode;
     this.collapsedPaths.clear();
@@ -439,7 +460,7 @@ export class DbmlMenu extends LitElement {
     }));
   }
 
-  toggleNode(path) {
+  toggleNode(path: string): void {
     const newCollapsed = new Set(this.collapsedPaths);
     if (newCollapsed.has(path)) {
       newCollapsed.delete(path);
@@ -449,7 +470,7 @@ export class DbmlMenu extends LitElement {
     this.collapsedPaths = newCollapsed;
   }
 
-  scrollToEntity(path) {
+  scrollToEntity(path: string): void {
     this.activeNodePath = path;
     // On phones the outline is a modal sheet; close it so the selected table
     // is visible after the preview scrolls to it.
@@ -461,16 +482,16 @@ export class DbmlMenu extends LitElement {
     }));
   }
 
-  buildSidebarTree() {
+  buildSidebarTree(): DbmlTreeNode[] {
     if (!this.database) return [];
     
-    let rootNodes = [];
+    const rootNodes: DbmlTreeNode[] = [];
 
     // Grouping by Schema Driven
     if (this.groupingMode === 'schema') {
       this.database.schemas.forEach(schema => {
         const schemaName = schema.name || 'public';
-        const schemaNode = {
+        const schemaNode: DbmlTreeNode = {
           name: schemaName,
           type: 'schema',
           path: `schema-${schemaName}`,
@@ -478,7 +499,7 @@ export class DbmlMenu extends LitElement {
         };
         
         schema.tables.forEach(table => {
-          schemaNode.children.push({
+          schemaNode.children!.push({
             name: table.name,
             type: 'table',
             path: `table-${schemaName}-${table.name}`
@@ -486,26 +507,26 @@ export class DbmlMenu extends LitElement {
         });
         
         schema.enums.forEach(enm => {
-          schemaNode.children.push({
+          schemaNode.children!.push({
             name: enm.name,
             type: 'enum',
             path: `enum-${schemaName}-${enm.name}`
           });
         });
         
-        if (schemaNode.children.length > 0) {
+        if (schemaNode.children!.length > 0) {
           rootNodes.push(schemaNode);
         }
       });
     } else {
       // Grouping by TableGroup Driven (Flattened layout ignoring schema)
-      const groupedTableNames = new Set();
+      const groupedTableNames = new Set<string>();
       
       this.database.schemas.forEach(schema => {
         const schemaName = schema.name || 'public';
         
         schema.tableGroups.forEach(tg => {
-          const groupNode = {
+          const groupNode: DbmlTreeNode = {
             name: tg.name,
             type: 'group',
             path: `tablegroup-${schemaName}-${tg.name}`,
@@ -513,11 +534,12 @@ export class DbmlMenu extends LitElement {
           };
           
           (tg.tables || []).forEach(groupTable => {
-            const tSchema = (groupTable.schema && groupTable.schema.name) || groupTable.schemaName || schemaName;
-            const tName = groupTable.tableName || groupTable.name;
+            const tableLike = groupTable as GroupTableLike;
+            const tSchema = tableLike.schema?.name || tableLike.schemaName || schemaName;
+            const tName = tableLike.tableName || tableLike.name;
             // Track globally by schema+name
             groupedTableNames.add(`${tSchema}-${tName}`);
-            groupNode.children.push({
+            groupNode.children!.push({
               name: tName,
               type: 'table',
               path: `table-${tSchema}-${tName}`
@@ -554,13 +576,13 @@ export class DbmlMenu extends LitElement {
     return rootNodes;
   }
 
-  _isNodeVisible(node) {
+  _isNodeVisible(node: DbmlTreeNode): boolean {
     if (!this.searchValue) return true;
     const term = this.searchValue.toLowerCase().trim();
     if (!term) return true;
 
     // Check if the node itself matches
-    const nameMatches = node.name && node.name.toLowerCase().includes(term);
+    const nameMatches = Boolean(node.name && node.name.toLowerCase().includes(term));
     if (nameMatches) return true;
 
     // Check if any child matches
@@ -571,7 +593,7 @@ export class DbmlMenu extends LitElement {
     return false;
   }
 
-  renderSidebarNode(node, depth = 0) {
+  renderSidebarNode(node: DbmlTreeNode, depth = 0): TemplateResult {
     if (!this._isNodeVisible(node)) return html``;
 
     const visibleChildren = (node.children || []).filter(child => this._isNodeVisible(child));
@@ -580,7 +602,7 @@ export class DbmlMenu extends LitElement {
     const indentStyles = Array.from({ length: depth }).map(() => html`<div class="dbml-tree-indent"></div>`);
     
     // Icons
-    let icon = '';
+    let icon: TemplateResult | '' = '';
     if (node.type === 'schema') {
       icon = html`<svg class="dbml-tree-icon schema" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
     } else if (node.type === 'group') {
@@ -604,7 +626,7 @@ export class DbmlMenu extends LitElement {
               <svg 
                 class="dbml-tree-arrow ${!isCollapsed ? 'open' : ''}" 
                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
-                @click=${(e) => {
+                @click=${(e: Event) => {
                   e.stopPropagation();
                   this.toggleNode(node.path);
                 }}
@@ -622,7 +644,7 @@ export class DbmlMenu extends LitElement {
     `;
   }
 
-  render() {
+  render(): TemplateResult {
     const sidebarTree = this.buildSidebarTree();
 
     return html`

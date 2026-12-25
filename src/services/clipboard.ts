@@ -1,6 +1,6 @@
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
-import { htmlToFragment } from './dom-safe';
+import { htmlToFragment } from '../components/dom-safe';
 
 let turndownInstance: TurndownService | null = null;
 

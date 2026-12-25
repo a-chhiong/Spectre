@@ -3,8 +3,8 @@ import type { Diagnostic } from '@codemirror/lint';
 import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { projectManager } from '../../services/project-manager';
-import { showToast } from '../../utils/toast';
-import { promptDialog } from '../../utils/dialog';
+import { showToast } from '../../components/toast';
+import { promptDialog } from '../../components/dialog';
 import { computeDiagnostics } from '../../utils/diagnostics';
 import { formatDocument } from '../../utils/format-document';
 import {
