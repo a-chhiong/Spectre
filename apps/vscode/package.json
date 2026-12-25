@@ -2,7 +2,7 @@
   "name": "spectre",
   "displayName": "Spectre",
   "description": "Local-first preview workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "a-chhiong",
   "license": "MIT",
   "icon": "media/icon.png",
