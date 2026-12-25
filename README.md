@@ -186,7 +186,7 @@ Spectre/
 ?   ??? assets/                            # Shared static assets: public/{icon.png,favicon.svg,vendor/plantuml}
 ?
 ??? tools/                                 # Shiki/token parity & grammar tooling
-??? scripts/                               # Build, CSP/bundle and 3-layer architecture gates
+??? scripts/                               # Vite preset, build, CSP/bundle and 3-layer architecture gates
 ??? examples/                              # Canonical merged default project
 ??? tests/                                 # Vitest unit tests
 ??? docs/, labs/, icon/, .github/
