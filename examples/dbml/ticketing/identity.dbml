@@ -1,0 +1,42 @@
+// Auth / IAM domain schema — owned by the Identity team.
+
+Enum iam.user_status {
+  active
+  suspended
+  pending_verification
+}
+
+Table iam.roles {
+  id int [pk, increment, note: 'Primary key for role']
+  name varchar [not null, unique, note: 'Role identifier (guest, organizer, admin)']
+  permissions varchar [note: 'Comma-separated capability scopes']
+
+  Note: 'RBAC role definitions enforced by the API Gateway.'
+}
+
+Table iam.users {
+  id int [pk, increment, note: 'Primary key for user']
+  email varchar [not null, unique, note: 'Verified login email']
+  display_name varchar [not null, note: 'Name printed on digital tickets']
+  role_id int [not null, ref: > iam.roles.id, note: 'Assigned RBAC role']
+  status iam.user_status [default: 'active', note: 'Account status']
+  created_at timestamp [default: `now()`, note: 'Account creation timestamp']
+
+  Note: 'Platform user directory shared across ticketing and commerce services.'
+}
+
+Table iam.sessions {
+  id varchar [pk, note: 'Opaque session token ID']
+  user_id int [not null, ref: > iam.users.id, note: 'Owner account']
+  issued_at timestamp [default: `now()`, note: 'Session creation time']
+  expires_at timestamp [not null, note: 'Session expiry time']
+  ip_address varchar [note: 'Client IP snapshot']
+
+  Note: 'Active SSO sessions mirrored in Redis for fast gateway verification.'
+}
+
+TableGroup "Identity & IAM" [note: 'Owned by the Auth / IAM service team'] {
+  iam.users
+  iam.roles
+  iam.sessions
+}

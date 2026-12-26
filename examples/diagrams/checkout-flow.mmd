@@ -1,0 +1,31 @@
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#e0f2fe"
+    primaryTextColor: "#0c4a6e"
+    primaryBorderColor: "#0284c7"
+    lineColor: "#64748b"
+    actorBkg: "#f0f9ff"
+    actorBorder: "#0284c7"
+    actorTextColor: "#0c4a6e"
+    actorLineColor: "#94a3b8"
+---
+sequenceDiagram
+  autonumber
+  actor Buyer as Alice Brown
+  participant Web as Web Storefront
+  participant API as Spectre Commerce API
+  participant DB as PostgreSQL (core)
+  participant Pay as Payment Provider
+  participant WH as Partner Webhook
+
+  Buyer->>Web: Confirm Order #ORD-2026-8842
+  Web->>API: POST /v2/orders (Bearer JWT)
+  API->>DB: Insert core.orders & core.order_items
+  API->>Pay: Capture $174.10
+  Pay-->>API: Captured (txn_8842_ok)
+  API->>DB: Insert core.payment_transactions
+  API-->>WH: POST /webhooks/orders (HMAC-SHA256)
+  API-->>Web: 201 Created + Receipt
+  Web-->>Buyer: Render order-confirmation.html

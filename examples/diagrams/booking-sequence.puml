@@ -1,0 +1,15 @@
+@startuml
+!include "./shared/style.puml"
+!includesub "./shared/actors.puml!ACTORS"
+
+title Smart Ticketing & Booking Sequence
+
+Buyer -> Gateway : POST /v2/orders (JWT)
+Gateway -> Ticketing : Reserve seat tier quota
+Ticketing -> DB : BEGIN / INSERT booking.orders & booking.tickets
+DB --> Ticketing : Committed (TKT-9017-A)
+Ticketing --> Gateway : 201 Created + Signed QR Payload
+Gateway --> Buyer : Render Digital Pass
+
+!includesub "./shared/actors.puml!FOOTER"
+@enduml

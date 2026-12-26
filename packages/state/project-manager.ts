@@ -251,10 +251,11 @@ export class ProjectManager {
     const resolveDefaultOpen = (): string | null => {
       if (template === 'fresh') return null;
       if (template === 'blank') return 'openapi.yaml';
-      if (template === 'database-docs') return 'dbml/index.dbml';
-      if (template === 'adr') return 'docs/adr-0001-template.md';
-      if (template === 'api-spec' || template === 'sample') return 'openapi/openapi.yaml';
-      return cleanStart ? 'openapi.yaml' : 'openapi/openapi.yaml';
+      if (template === 'database-docs') return 'dbml/ticketing/index.dbml';
+      if (template === 'adr') return 'docs/adr-0001-docs-as-code.md';
+      if (template === 'api-spec') return 'openapi/openapi.yaml';
+      if (template === 'sample') return 'README.md';
+      return cleanStart ? 'openapi.yaml' : 'README.md';
     };
 
     if (this.isTauri) {

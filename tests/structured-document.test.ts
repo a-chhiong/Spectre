@@ -34,6 +34,35 @@ describe('structured-document classification', () => {
     expect(classifyStructuredDocument(files, schemaFragment)).toBe('swagger');
   });
 
+  it('classifies coexisting YAML and JSON OpenAPI specs and shared JSON schema fragments as Swagger', () => {
+    const yamlRoot = file(
+      'openapi/openapi.yaml',
+      'openapi: 3.0.3\ninfo:\n  title: Main\n  version: 1.0.0\npaths:\n  /products:\n    $ref: "./paths/products.yaml"\ncomponents:\n  schemas:\n    ApiError:\n      $ref: "./components/schemas/error.json"\n'
+    );
+    const jsonRoot = file(
+      'openapi/openapi.json',
+      JSON.stringify({
+        openapi: '3.0.3',
+        info: { title: 'Partner', version: '1.0.0' },
+        paths: {},
+        components: { schemas: { ApiError: { $ref: './components/schemas/error.json' } } }
+      })
+    );
+    const yamlOnlyPath = file(
+      'openapi/paths/products.yaml',
+      'get:\n  responses:\n    "200":\n      description: OK\n'
+    );
+    const sharedJsonError = file(
+      'openapi/components/schemas/error.json',
+      JSON.stringify({ type: 'object', properties: { detail: { type: 'string' } } })
+    );
+    const coexisting = [jsonRoot, yamlRoot, yamlOnlyPath, sharedJsonError];
+    expect(classifyStructuredDocument(coexisting, yamlRoot)).toBe('swagger');
+    expect(classifyStructuredDocument(coexisting, jsonRoot)).toBe('swagger');
+    expect(classifyStructuredDocument(coexisting, yamlOnlyPath)).toBe('swagger');
+    expect(classifyStructuredDocument(coexisting, sharedJsonError)).toBe('swagger');
+  });
+
   it('routes conventional YAML/JSON to the generic tree viewer', () => {
     expect(classifyStructuredDocument(files, plainYaml)).toBe('yaml');
     expect(classifyStructuredDocument(files, plainJson)).toBe('json');

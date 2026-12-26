@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "description": "RFC 7807 Problem Details error payload shared by both YAML and JSON OpenAPI specs.",
+  "required": ["type", "title", "status", "detail"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "format": "uri",
+      "example": "https://api.spectre-commerce.example/problems/not-found"
+    },
+    "title": {
+      "type": "string",
+      "example": "Resource Not Found"
+    },
+    "status": {
+      "type": "integer",
+      "example": 404
+    },
+    "detail": {
+      "type": "string",
+      "example": "Order ORD-2026-9999 could not be located."
+    },
+    "instance": {
+      "type": "string",
+      "example": "/v2/orders/ORD-2026-9999"
+    },
+    "traceId": {
+      "type": "string",
+      "example": "req_01JGM9X7K2Q8V4W1N3P5"
+    }
+  }
+}

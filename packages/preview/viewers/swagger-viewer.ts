@@ -91,14 +91,25 @@ export class SwaggerViewer extends LitElement {
            path === 'swagger.json' || path.endsWith('/swagger.json');
   }
 
-  findRootSpecFile(): WorkspaceFile | undefined {
-    return this.files.find(f =>
-      f.type === 'file' &&
-      (f.path === 'openapi.yaml' || f.path.endsWith('/openapi.yaml') ||
-       f.path === 'swagger.yaml' || f.path.endsWith('/swagger.yaml') ||
-       f.path === 'openapi.json' || f.path.endsWith('/openapi.json') ||
-       f.path === 'swagger.json' || f.path.endsWith('/swagger.json'))
-    );
+  findParentRootSpec(targetPath: string): WorkspaceFile | undefined {
+    const candidates = this.files
+      .filter(f => f.type === 'file' && f.path !== targetPath && this.isRootCandidate(f.path))
+      .sort((a, b) => {
+        const aYaml = /\.(?:ya?ml)$/i.test(a.path) ? 0 : 1;
+        const bYaml = /\.(?:ya?ml)$/i.test(b.path) ? 0 : 1;
+        return aYaml - bYaml || a.path.localeCompare(b.path);
+      });
+    for (const candidate of candidates) {
+      const rootResult = resolverService.resolve(this.files, candidate.path) as {
+        spec?: Record<string, unknown>;
+        resolvedFiles?: Set<string>;
+      } | null;
+      if (rootResult && rootResult.spec && rootResult.resolvedFiles &&
+          rootResult.resolvedFiles.has(targetPath)) {
+        return candidate;
+      }
+    }
+    return undefined;
   }
 
   async renderContent(): Promise<void> {
@@ -129,54 +140,47 @@ export class SwaggerViewer extends LitElement {
     const entrypoint = this.activeFile.path;
     const filename = this.activeFile.path.split('/').pop() || '';
 
-    // Check if this is a child spec fragment
+    // Check if this is a child spec fragment referenced by any root spec
     if (!this.isRootCandidate(entrypoint)) {
-      const rootFile = this.findRootSpecFile();
+      const rootFile = this.findParentRootSpec(this.activeFile.path);
       if (rootFile) {
-        const rootResult = resolverService.resolve(this.files, rootFile.path) as {
-          spec?: Record<string, unknown>;
-          resolvedFiles?: Set<string>;
-        } | null;
-        if (rootResult && rootResult.spec && rootResult.resolvedFiles &&
-            rootResult.resolvedFiles.has(this.activeFile.path)) {
-          // This is a child fragment — show placeholder
-          this.cleanupSwagger();
-          const parentName = rootFile.path.split('/').pop() || '';
-          host.replaceChildren(
-            htmlToFragment(
-              `
-            <div class="swagger-viewer-placeholder">
-              <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-                <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
-                <path d="M9 15h6"/>
-                <path d="M12 12v6"/>
-              </svg>
-              <h3>Child Reference YAML</h3>
-              <p>
-                This file (<code>${escapeHtml(filename)}</code>) is a fragment referenced by the main OpenAPI specification.
-                It is not a standalone Swagger root document.
-              </p>
-              <button class="btn-primary" id="open-parent-btn">
-                Open Parent Swagger (${escapeHtml(parentName)})
-              </button>
-            </div>
-          `,
-              host.ownerDocument
-            )
-          );
-          const btn = host.querySelector('#open-parent-btn');
-          if (btn) {
-            btn.addEventListener('click', () => {
-              this.dispatchEvent(new CustomEvent('open-tab', {
-                detail: { path: rootFile.path },
-                bubbles: true,
-                composed: true
-              }));
-            });
-          }
-          return;
+        // This is a child fragment — show placeholder
+        this.cleanupSwagger();
+        const parentName = rootFile.path.split('/').pop() || '';
+        host.replaceChildren(
+          htmlToFragment(
+            `
+          <div class="swagger-viewer-placeholder">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+              <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+              <path d="M9 15h6"/>
+              <path d="M12 12v6"/>
+            </svg>
+            <h3>Child Reference Fragment</h3>
+            <p>
+              This file (<code>${escapeHtml(filename)}</code>) is a fragment referenced by the main OpenAPI specification.
+              It is not a standalone Swagger root document.
+            </p>
+            <button class="btn-primary" id="open-parent-btn">
+              Open Parent Swagger (${escapeHtml(parentName)})
+            </button>
+          </div>
+        `,
+            host.ownerDocument
+          )
+        );
+        const btn = host.querySelector('#open-parent-btn');
+        if (btn) {
+          btn.addEventListener('click', () => {
+            this.dispatchEvent(new CustomEvent('open-tab', {
+              detail: { path: rootFile.path },
+              bubbles: true,
+              composed: true
+            }));
+          });
         }
+        return;
       }
     }
 

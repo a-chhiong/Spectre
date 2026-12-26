@@ -1,0 +1,27 @@
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#dcfce7"
+    primaryTextColor: "#14532d"
+    primaryBorderColor: "#16a34a"
+    lineColor: "#64748b"
+  flowchart:
+    curve: basis
+---
+flowchart LR
+  Client["Web / Mobile Client"] --> Gateway["API Gateway"]
+  Gateway --> Auth["Auth / IAM Service"]
+  Gateway --> Commerce["Commerce API<br/>(openapi.yaml)"]
+  Gateway --> Partner["Partner API<br/>(openapi.json)"]
+  Gateway --> Ticketing["Ticketing Service"]
+  Commerce --> EcomDB[("PostgreSQL<br/>ecommerce.dbml")]
+  Ticketing --> TicketDB[("PostgreSQL<br/>ticketing/*.dbml")]
+  Ticketing --> Cache[("Redis Sessions")]
+
+  classDef client fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+  classDef service fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+  classDef data fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+  class Client client
+  class Gateway,Auth,Commerce,Partner,Ticketing service
+  class EcomDB,TicketDB,Cache data

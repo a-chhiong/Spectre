@@ -1,0 +1,62 @@
+@startuml
+' Deployment topology for Smart Ticketing & Commerce (CJK folder !include QA fixture)
+skinparam linetype polyline
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam dpi 150
+
+skinparam actor {
+    BackgroundColor #0f172a
+    BorderColor #0f172a
+    FontColor #0f172a
+}
+
+skinparam rectangle {
+    BackgroundColor #f8fafc
+    BorderColor #94a3b8
+    FontColor #0f172a
+}
+
+skinparam database {
+    BackgroundColor #ecfdf5
+    BorderColor #059669
+    FontColor #064e3b
+}
+
+title Smart Ticketing & Spectre Commerce — Production Deployment
+
+actor "Buyer / Guest" as buyer
+
+rectangle "Internet" as internet #FFFFFF {
+    rectangle "DNS / CDN\nportal.spectre-commerce.example" as dns #E0F2FE
+}
+
+rectangle "Cloud Region (PRD / SIT / UAT)" as cloud #FFFFFF {
+    rectangle "Public Subnet" as public_subnet #FEF3C7 {
+        rectangle "API Gateway & ALB\nTLS 1.3 + JWT Verification" as gateway #FDE68A
+    }
+
+    rectangle "Private App Subnet" as app_subnet #E0F2FE {
+        rectangle "Commerce Service\nopenapi.yaml" as commerce_svc #FFFFFF
+        rectangle "Partner Webhook Worker\nopenapi.json" as partner_svc #FFFFFF
+        rectangle "Ticketing Service\ndbml/ticketing" as ticket_svc #FFFFFF
+    }
+
+    rectangle "Private Data Subnet" as data_subnet #ECFDF5 {
+        database "PostgreSQL Primary\necommerce + ticketing" as pg_db #D1FAE5
+        database "Redis Cache\nSessions & Rate Limits" as redis_db #D1FAE5
+    }
+}
+
+buyer -down-> dns : HTTPS (443)
+dns -down-> gateway : Route /v2/* & /tickets/*
+gateway --> commerce_svc : REST (JWT)
+gateway --> partner_svc : API Key / HMAC
+gateway --> ticket_svc : REST (JWT)
+
+commerce_svc -down-> pg_db
+partner_svc -down-> pg_db
+ticket_svc -down-> pg_db
+ticket_svc -down-> redis_db
+
+@enduml

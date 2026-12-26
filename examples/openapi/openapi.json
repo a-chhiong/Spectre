@@ -1,0 +1,227 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Spectre Commerce Partner API",
+    "version": "1.2.0",
+    "description": {
+      "$ref": "../docs/partner-api.md"
+    },
+    "contact": {
+      "name": "Spectre Partner Engineering",
+      "email": "partners@spectre-commerce.example"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://partners.spectre-commerce.example/v1",
+      "description": "Partner Production"
+    },
+    {
+      "url": "https://sandbox-partners.spectre-commerce.example/v1",
+      "description": "Partner Sandbox"
+    }
+  ],
+  "tags": [
+    {
+      "name": "inventory",
+      "description": "Real-time merchant stock synchronization"
+    },
+    {
+      "name": "shipments",
+      "description": "Carrier dispatch and tracking updates"
+    },
+    {
+      "name": "webhooks",
+      "description": "Signed order lifecycle event deliveries"
+    }
+  ],
+  "security": [
+    {
+      "partnerApiKey": []
+    }
+  ],
+  "paths": {
+    "/inventory": {
+      "get": {
+        "tags": ["inventory"],
+        "summary": "List warehouse inventory counts",
+        "operationId": "listInventory",
+        "parameters": [
+          {
+            "name": "merchantId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "example": 42
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["out_of_stock", "in_stock", "running_low"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current inventory snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["productId", "sku", "available", "status"],
+                    "properties": {
+                      "productId": { "type": "integer", "example": 1001 },
+                      "sku": { "type": "string", "example": "SPC-KEY-65-BLK" },
+                      "available": { "type": "integer", "example": 18 },
+                      "status": {
+                        "type": "string",
+                        "enum": ["out_of_stock", "in_stock", "running_low"],
+                        "example": "running_low"
+                      },
+                      "updatedAt": { "type": "string", "format": "date-time" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid partner API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shipments/{orderId}": {
+      "get": {
+        "tags": ["shipments"],
+        "summary": "Get shipment status for an order",
+        "operationId": "getOrderShipment",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "ORD-2026-8842"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order shipment record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": { "type": "string", "example": "ORD-2026-8842" },
+                    "carrier": { "type": "string", "example": "DHL Express" },
+                    "trackingNumber": { "type": "string", "example": "DHL-8842-9017-TW" },
+                    "trackingUrl": { "type": "string", "format": "uri" },
+                    "order": { "$ref": "#/components/schemas/Order" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Shipment not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/orders": {
+      "post": {
+        "tags": ["webhooks"],
+        "summary": "Receive signed order lifecycle webhook",
+        "operationId": "receiveOrderWebhook",
+        "parameters": [
+          {
+            "name": "X-Spectre-Signature",
+            "in": "header",
+            "required": true,
+            "description": "HMAC-SHA256 hex signature of the raw JSON request body",
+            "schema": {
+              "type": "string",
+              "example": "sha256=9f86d081884c7d659a2feaa0c55ad015"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["event", "occurredAt", "order"],
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": ["order.created", "order.paid", "order.shipped", "order.canceled"],
+                    "example": "order.shipped"
+                  },
+                  "occurredAt": { "type": "string", "format": "date-time", "example": "2026-12-26T09:15:00Z" },
+                  "order": { "$ref": "#/components/schemas/Order" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Webhook accepted for asynchronous processing"
+          },
+          "400": {
+            "description": "Invalid webhook signature or payload",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "partnerApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Partner-Key"
+      }
+    },
+    "schemas": {
+      "Order": {
+        "$ref": "./components/schemas/order.yaml"
+      },
+      "ApiError": {
+        "$ref": "./components/schemas/error.json"
+      }
+    }
+  }
+}

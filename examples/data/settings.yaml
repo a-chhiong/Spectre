@@ -1,17 +1,22 @@
-# Plain YAML configuration (not OpenAPI) - opens in the YAML tree viewer
+# Plain YAML configuration (not OpenAPI) — opens in the YAML tree viewer
 service:
-  name: spectre-workspace
-  version: 0.0.1
+  name: spectre-commerce
+  version: 2.1.0
   port: 8080
   features:
-    - markdown
-    - openapi
-    - dbml
-    - diagrams
+    - catalog
+    - orders
+    - ticketing
+    - partner-webhooks
   limits:
+    requestsPerMinute: 120
     maxUploadMb: 10
     timeoutSeconds: 30
+  fulfillment:
+    defaultCarrier: DHL Express
+    webhookRetries: 5
+    signatureHeader: X-Spectre-Signature
   environment:
     theme: system
     telemetry: false
-    owner: null
+    owner: platform-team

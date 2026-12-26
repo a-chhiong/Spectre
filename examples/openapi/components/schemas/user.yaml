@@ -1,12 +1,31 @@
 type: object
+required:
+  - id
+  - username
+  - email
 properties:
   id:
-    type: string
-    format: uuid
-    description: Unique user identifier
+    type: integer
+    example: 1
   username:
     type: string
-    description: User's registration name
+    description: Unique handle matching `core.users.username`
+    example: alicebrown
+  fullName:
+    type: string
+    example: Alice Brown
   email:
     type: string
     format: email
+    example: alice@spectre-commerce.example
+  phoneNumber:
+    type: string
+    example: '+886-2-5555-0101'
+  countryCode:
+    type: integer
+    description: Numeric FK referencing `info.countries.code`
+    example: 886
+  lastLogin:
+    type: string
+    format: date-time
+    example: '2026-12-26T08:10:00Z'

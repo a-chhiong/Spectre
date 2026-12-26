@@ -1,0 +1,68 @@
+type: object
+required:
+  - id
+  - userId
+  - status
+  - items
+  - totalPrice
+properties:
+  id:
+    type: string
+    example: ORD-2026-8842
+  userId:
+    type: integer
+    example: 1
+  status:
+    type: string
+    enum: [pending, processing, shipped, canceled]
+    example: shipped
+  createdAt:
+    type: string
+    format: date-time
+    example: '2026-12-26T08:15:00Z'
+  totalPrice:
+    type: number
+    format: float
+    example: 174.10
+  currency:
+    type: string
+    example: USD
+  shippingAddress:
+    type: string
+    example: No. 123, Sec. 4, Xinyi Rd., Taipei 110
+  billingAddress:
+    type: string
+    example: No. 123, Sec. 4, Xinyi Rd., Taipei 110
+  paymentMethod:
+    type: string
+    example: card
+  paymentStatus:
+    type: string
+    enum: [authorized, captured, refunded, failed]
+    example: captured
+  shippingCarrier:
+    type: string
+    example: DHL Express
+  items:
+    type: array
+    items:
+      type: object
+      required: [productId, productName, quantity, price]
+      properties:
+        productId:
+          type: integer
+          example: 1001
+        productName:
+          type: string
+          example: Spectre 65% Mechanical Keyboard
+        variant:
+          type: string
+          example: Obsidian Black / Tactile Switch
+        quantity:
+          type: integer
+          minimum: 1
+          example: 1
+        price:
+          type: number
+          format: float
+          example: 149.00

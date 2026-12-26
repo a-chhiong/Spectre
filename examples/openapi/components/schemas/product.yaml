@@ -1,0 +1,64 @@
+type: object
+required:
+  - id
+  - name
+  - price
+  - status
+properties:
+  id:
+    type: integer
+    example: 1001
+  name:
+    type: string
+    example: Spectre 65% Mechanical Keyboard
+  description:
+    type: string
+    example: Compact wireless aluminum keyboard with hot-swappable tactile switches.
+  brand:
+    type: string
+    example: Spectre Labs
+  color:
+    type: string
+    example: Obsidian Black
+  price:
+    type: number
+    format: float
+    example: 149.00
+  rating:
+    type: number
+    format: float
+    minimum: 0
+    maximum: 5
+    example: 4.8
+  status:
+    type: string
+    enum: [out_of_stock, in_stock, running_low]
+    example: running_low
+  merchantId:
+    type: integer
+    example: 42
+  category:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 7
+      name:
+        type: string
+        example: Peripherals
+  variants:
+    type: array
+    items:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 501
+        name:
+          type: string
+          example: Obsidian Black / Tactile Switch
+  tags:
+    type: array
+    items:
+      type: string
+    example: [wireless, mechanical, desk-setup]

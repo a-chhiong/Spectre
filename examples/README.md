@@ -1,103 +1,47 @@
-# Spectre Default Project
+# Spectre Commerce & Smart Ticketing Workspace
 
-This is the single merged example project reused by the Spectre web app and the Tauri desktop app. It combines the OpenAPI workspace, Markdown showcase, DBML documentation, YAML/JSON samples, Mermaid/PlantUML diagrams, ADR template, and the Windows path-and-scroll QA fixture into one workspace.
+Welcome to **Spectre** — a local-first workspace for authoring and previewing OpenAPI specifications, DBML schemas, Markdown documentation, Mermaid/PlantUML diagrams, YAML/JSON configs, and static HTML side by side.
 
-## What's inside
+This default workspace brings together two complementary, real-world domains in **6 focused folders**:
 
-- **OpenAPI** — [openapi/openapi.yaml](openapi/openapi.yaml), [openapi/minimal.yaml](openapi/minimal.yaml), `openapi/paths/`, and `openapi/components/schemas/`
-- **Markdown** — [markdown/description.md](markdown/description.md), [markdown/guide.md](markdown/guide.md), [markdown/database-guide.md](markdown/database-guide.md), [markdown/showcase.md](markdown/showcase.md), and [docs/adr-0001-template.md](docs/adr-0001-template.md)
-- **DBML** — [dbml/ecommerce.dbml](dbml/ecommerce.dbml) and [dbml/index.dbml](dbml/index.dbml)
-- **Diagrams** — `mermaid/template.mmd`, [mermaid/architecture.mmd](mermaid/architecture.mmd), `plantuml/template.puml`, and [diagrams/flow.mmd](diagrams/flow.mmd)
-- **YAML / JSON** — [data/settings.yaml](data/settings.yaml) and [data/sample.json](data/sample.json)
+- **Spectre Commerce** — a full single-file **E-commerce DBML** monolith, a **Petstore-style hybrid OpenAPI** spec (YAML + coexisting JSON with embedded Markdown descriptions), plain **YAML/JSON** data samples, and a zero-JS interactive **HTML order confirmation & digital pass**.
+- **Smart Ticketing Platform (`智慧票務平台`)** — a **distributed multi-file DBML** project (`use * from`), standalone **Mermaid / PlantUML** diagrams (with `!include`, `!includesub`, and CJK paths), and **PRD / SIT / UAT** network topology fixtures.
 
-## Path & scroll fixture
+## Workspace Tour
 
-This section reproduces the Windows-style relative asset paths and inline diagram scroll cases:
+| Folder | What's inside | Best viewer |
+| :--- | :--- | :--- |
+| **`openapi/`** | [openapi.yaml](openapi/openapi.yaml) (Store API, YAML) + [openapi.json](openapi/openapi.json) (Partner API, JSON), modular `paths/`, and YAML/JSON `components/schemas/` | Swagger UI |
+| **`dbml/`** | Monolithic [ecommerce.dbml](dbml/ecommerce.dbml) (18 tables, 6 schemas) + distributed [ticketing/index.dbml](dbml/ticketing/index.dbml) (`use * from` 3 domain files) | DBML Doc & ERD |
+| **`diagrams/`** | [architecture.mmd](diagrams/architecture.mmd), [checkout-flow.mmd](diagrams/checkout-flow.mmd), [decision-flow.mmd](diagrams/decision-flow.mmd), [booking-sequence.puml](diagrams/booking-sequence.puml), `shared/`, `測試/`, and `topology/` | Mermaid / PlantUML |
+| **`docs/`** | [api-overview.md](docs/api-overview.md), [partner-api.md](docs/partner-api.md), [api-guide.md](docs/api-guide.md), [database-guide.md](docs/database-guide.md), [adr-0001-docs-as-code.md](docs/adr-0001-docs-as-code.md), [infra-topology.md](docs/infra-topology.md), [spectre-showcase.md](docs/spectre-showcase.md) | Markdown |
+| **`data/`** | [settings.yaml](data/settings.yaml) (runtime config) and [sample.json](data/sample.json) (order payload) | YAML / JSON Tree |
+| **`html/`** | [order-confirmation.html](html/order-confirmation.html) (CSS-only tabs, accordions, SVG pass, dark & print modes) | Sandboxed HTML |
 
-- Images with backslashes, CJK names, and parentheses: `diagrams\智慧票務平台_CI-網路拓撲(PRD).webp`
-- Local Markdown cross-file links with backslashes: `infra\readme.md`
-- Inline Mermaid and PlantUML blocks surrounded by long paragraphs for wheel/touch fling testing
-
-> Open this folder in the Tauri app or the VS Code extension (**Spectre: Open Preview**). Both hosts resolve the Windows-style paths to workspace files.
-
-## Architecture Images
-
-### PRD
-
-![智慧票務平台 CI-網路拓撲 (PRD)](diagrams\智慧票務平台_CI-網路拓撲(PRD).webp)
-
-### SIT
-
-![智慧票務平台 CI-網路拓撲 (SIT)](diagrams\智慧票務平台_CI-網路拓撲(SIT).webp)
-
-### UAT
-
-![智慧票務平台 CI-網路拓撲 (UAT)](diagrams\智慧票務平台_CI-網路拓撲(UAT).webp)
-
-Related document: [Infra README](infra\readme.md)
-
----
-
-## Scroll Test — Mermaid
-
-Keep the mouse wheel / one-finger fling over the diagram below; the document should continue scrolling naturally.
+## Platform Architecture at a Glance
 
 ```mermaid
 flowchart LR
-  Client["Client"] --> Gateway["API Gateway"]
-  Gateway --> Auth["Auth Service"]
-  Gateway --> Lounge["Lounge Service"]
-  Lounge --> DB[("PostgreSQL")]
-  Lounge --> Cache[("Redis")]
-  Auth --> IAM["IAM / SSO"]
+    Client["Web / Mobile Client"] --> GW["API Gateway"]
+    GW --> Commerce["Spectre Commerce API<br/>(openapi.yaml)"]
+    GW --> Partner["Partner & Fulfillment API<br/>(openapi.json)"]
+    GW --> Ticket["Smart Ticketing Service<br/>(dbml/ticketing)"]
+    Commerce --> EcomDB[("PostgreSQL<br/>ecommerce.dbml")]
+    Ticket --> TicketDB[("PostgreSQL<br/>iam / catalog / booking")]
+    Partner --> Carrier["DHL Express / Webhooks"]
+
+    classDef client fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+    classDef api fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef db fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    class Client client
+    class GW,Commerce,Partner,Ticket,Carrier api
+    class EcomDB,TicketDB db
 ```
 
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
+## Quick Tips (Web, Tauri & VS Code)
 
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
----
-
-## Scroll Test — PlantUML
-
-```plantuml
-@startuml
-actor Guest
-participant "Lounge Portal" as Portal
-participant "Booking Service" as Booking
-database "PostgreSQL" as DB
-
-Guest -> Portal : Open lounge booking
-Portal -> Booking : GET /availability
-Booking -> DB : Query inventory
-DB --> Booking : Availability
-Booking --> Portal : JSON response
-Portal --> Guest : Render schedule
-@enduml
-```
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
-Filler paragraph — scroll over this text to compare with scrolling over the diagram. The document is intentionally long enough to have plenty of vertical overflow.
-
----
-
-## Zoomed Diagram Scroll Test
-
-1. Hover the Mermaid block and click **Fit to width** or zoom in.
-2. Drag with the mouse to pan, and verify wheel scrolling still moves the page vertically when the diagram has no vertical overflow.
-3. On a touch device, verify one-finger fling scrolls the document at every zoom level.
-
-## End of fixture
+- **Navigate cross-file references**: Use <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + **Click** on OpenAPI `$ref` paths, DBML `use * from './...'` imports, PlantUML `!include` directives, or Markdown links.
+- **Try Windows path compatibility**: Open [Infra Topology Runbook](docs\infra-topology.md) to verify backslash paths, CJK filenames, and parentheses across Tauri and VS Code.
+- **Explore Markdown & diagram features**: Open [docs/spectre-showcase.md](docs/spectre-showcase.md) for alerts, tasks, footnotes, emoji, wide tables, inline Mermaid/PlantUML, and isolated syntax error cards.
+- **Compare DBML styles**: Switch between the complete single-file [dbml/ecommerce.dbml](dbml/ecommerce.dbml) and the team-split [dbml/ticketing/index.dbml](dbml/ticketing/index.dbml) — each compiles independently without shadowing the other.
+- **Compare OpenAPI formats**: Both [openapi/openapi.yaml](openapi/openapi.yaml) and [openapi/openapi.json](openapi/openapi.json) render in Swagger UI side by side and share schemas across YAML and JSON.

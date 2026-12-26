@@ -1,0 +1,108 @@
+collection:
+  get:
+    tags: [orders]
+    summary: List customer orders
+    description: Returns orders scoped to the authenticated customer or all orders for admins.
+    operationId: listOrders
+    security:
+      - bearerAuth: []
+      - apiKeyAuth: []
+    parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [pending, processing, shipped, canceled]
+    responses:
+      '200':
+        description: List of matching orders
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/Order'
+      '401':
+        description: Authentication required
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  post:
+    tags: [orders]
+    summary: Place a new store order
+    operationId: createOrder
+    security:
+      - commerceOAuth: ['write:orders']
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Order'
+    responses:
+      '201':
+        description: Order accepted and awaiting payment capture
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+      '400':
+        description: Invalid order payload
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+
+item:
+  get:
+    tags: [orders]
+    summary: Find order by ID
+    operationId: getOrderById
+    security:
+      - bearerAuth: []
+      - apiKeyAuth: []
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          example: ORD-2026-8842
+    responses:
+      '200':
+        description: Order details
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+      '404':
+        description: Order not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  delete:
+    tags: [orders]
+    summary: Cancel an order before shipment
+    operationId: cancelOrder
+    security:
+      - commerceOAuth: ['write:orders']
+      - bearerAuth: []
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          example: ORD-2026-8842
+    responses:
+      '204':
+        description: Order canceled
+      '404':
+        description: Order not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'

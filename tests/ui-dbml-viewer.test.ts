@@ -227,6 +227,36 @@ describe('dbml-viewer', () => {
     expect(previewText).toContain('posts');
   });
 
+  it('keeps standalone ecommerce.dbml isolated from a sibling ticketing/index.dbml project', async () => {
+    const ecommerce = file(
+      'dbml/ecommerce.dbml',
+      `Project "Ecommerce" {\n  database_type: 'PostgreSQL'\n}\n\nTable products {\n  id integer [pk]\n}\n`
+    );
+    const ticketingIdentity = file(
+      'dbml/ticketing/identity.dbml',
+      `Table iam_users {\n  id integer [pk]\n}\n`
+    );
+    const ticketingIndex = file(
+      'dbml/ticketing/index.dbml',
+      `Project "Ticketing" {\n  database_type: 'PostgreSQL'\n}\n\nuse * from './identity'\n\nTable events {\n  id integer [pk]\n  owner_id integer [ref: > iam_users.id]\n}\n`
+    );
+    const workspace = [ecommerce, ticketingIdentity, ticketingIndex];
+
+    const ecomEl = await mountViewer(ecommerce, workspace);
+    await waitForDocument(ecomEl);
+    const ecomText = ecomEl.querySelector('.dbml-preview')?.textContent || '';
+    expect(ecomText).toContain('products');
+    expect(ecomText).not.toContain('iam_users');
+    expect(ecomText).not.toContain('events');
+
+    const childEl = await mountViewer(ticketingIdentity, workspace);
+    await waitForDocument(childEl);
+    const childText = childEl.querySelector('.dbml-preview')?.textContent || '';
+    expect(childText).toContain('iam_users');
+    expect(childText).toContain('events');
+    expect(childText).not.toContain('products');
+  });
+
   it('shows an error card when DBML parsing fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const active = file('broken.dbml', 'Table {');

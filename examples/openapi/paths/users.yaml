@@ -1,12 +1,99 @@
-get:
-  summary: Retrieve a list of users
-  description: Returns a list of users in the system.
-  responses:
-    '200':
-      description: A successful response
+collection:
+  get:
+    tags: [users]
+    summary: List registered customers
+    description: Returns customer profiles stored in `core.users`.
+    operationId: listUsers
+    security:
+      - bearerAuth: []
+      - apiKeyAuth: []
+    responses:
+      '200':
+        description: Array of customer accounts
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/User'
+  post:
+    tags: [users]
+    summary: Register a new customer
+    operationId: createUser
+    requestBody:
+      required: true
       content:
         application/json:
           schema:
-            type: array
-            items:
-              $ref: "../components/schemas/user.yaml"
+            $ref: '#/components/schemas/User'
+    responses:
+      '201':
+        description: Customer created
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+      '400':
+        description: Validation error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+
+item:
+  get:
+    tags: [users]
+    summary: Get user by username
+    operationId: getUserByUsername
+    parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          example: alicebrown
+    responses:
+      '200':
+        description: Customer profile
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+      '404':
+        description: User not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  put:
+    tags: [users]
+    summary: Update customer profile
+    operationId: updateUser
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          example: alicebrown
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/User'
+    responses:
+      '200':
+        description: Profile updated
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+      '404':
+        description: User not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'

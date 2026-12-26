@@ -10,8 +10,9 @@ config:
     curve: basis
 ---
 flowchart LR
-  Idea["Idea"] --> Decision["Decision"]
-  Decision --> Outcome["Outcome"]
+  Context["Context & Drivers"] --> Decision["ADR Decision"]
+  Decision --> Specs["OpenAPI + DBML + Docs"]
+  Specs --> Outcome["Verified Workspace"]
 
   classDef phase fill:#ede9fe,stroke:#7c3aed,stroke-width:1.5px,color:#4c1d95
-  class Idea,Decision,Outcome phase
+  class Context,Decision,Specs,Outcome phase

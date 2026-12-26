@@ -1,0 +1,154 @@
+collection:
+  get:
+    tags: [catalog]
+    summary: List products in the catalog
+    description: Returns paginated products with optional filtering by availability status or tag.
+    operationId: listProducts
+    parameters:
+      - name: status
+        in: query
+        description: Filter by `core.products_status` enum value
+        schema:
+          type: string
+          enum: [out_of_stock, in_stock, running_low]
+      - name: tag
+        in: query
+        description: Filter by product tag name (for example `wireless` or `mechanical`)
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+    responses:
+      '200':
+        description: Paginated list of products
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Product'
+                nextCursor:
+                  type: string
+                  nullable: true
+      '400':
+        description: Invalid filter parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  post:
+    tags: [catalog]
+    summary: Add a new product to the catalog
+    operationId: createProduct
+    security:
+      - commerceOAuth: ['write:catalog']
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Product'
+    responses:
+      '201':
+        description: Product created
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Product'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+
+item:
+  get:
+    tags: [catalog]
+    summary: Get product details by ID
+    operationId: getProductById
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 1001
+    responses:
+      '200':
+        description: Product found
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Product'
+      '404':
+        description: Product not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  put:
+    tags: [catalog]
+    summary: Update an existing product
+    operationId: updateProduct
+    security:
+      - commerceOAuth: ['write:catalog']
+      - bearerAuth: []
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 1001
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Product'
+    responses:
+      '200':
+        description: Product updated
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Product'
+      '404':
+        description: Product not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+  delete:
+    tags: [catalog]
+    summary: Delete a product from the catalog
+    operationId: deleteProduct
+    security:
+      - commerceOAuth: ['write:catalog']
+      - bearerAuth: []
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 1001
+    responses:
+      '204':
+        description: Product deleted
+      '404':
+        description: Product not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/ApiError'

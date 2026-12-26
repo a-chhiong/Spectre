@@ -1,18 +1,20 @@
 // ===========================================================================
-// PROJECT DEFINITION & DOCUMENTATION
+// SPECTRE COMMERCE — COMPLETE SINGLE-FILE E-COMMERCE SCHEMA
+// Monolithic DBML showcase (18 tables, 6 schemas, 2 enums, 8 TableGroups)
+// Restores full richness from project history and stays 100% @dbml/core valid.
 // ===========================================================================
 
-Project "Ecommerce" {
+Project "Ecommerce_Platform" {
   database_type: 'PostgreSQL'
   Note: '''
     # E-commerce Database Schema
-    This project defines the database schema for an e-commerce platform. It includes tables for managing users, products, orders, and more. The schema is designed to ensure data integrity and support the platform's operations efficiently.
+    This single-file DBML schema models the complete **Spectre Commerce** backend across 6 PostgreSQL schemas (`core`, `info`, `product`, `cart`, `review`, `wishlist`).
 
     ## Key Features
-    * **User Management**: Handles user accounts and authentication.
-    * **Product Catalog**: Manages product listings and categories.
-    * **Order Processing**: Supports order creation, tracking, and fulfillment.
-    * **Promotions**: Allows for discount promotions and special offers.
+    * **User & Merchant Management**: Accounts, auth metadata, sellers, and country localization.
+    * **Product Catalog**: Hierarchical categories, variants, tags, and composite-PK tag mappings.
+    * **Order Processing & Fulfillment**: Orders, line-item snapshots, variant snapshots, carriers, and payment transactions.
+    * **Engagement & Promotions**: Cart items, reviews, wishlists, and campaign discounts.
   '''
 }
 
@@ -20,7 +22,7 @@ Project "Ecommerce" {
 Enum core.products_status {
   out_of_stock
   in_stock
-  running_low [note: "less than 20"]
+  running_low [note: 'Less than 20 units remaining']
 }
 
 Enum core.orders_status {
@@ -34,231 +36,292 @@ Enum core.orders_status {
 
 // --- CORE ---
 Table core.users {
-  id int [pk, increment, note: 'Id of the user']
-  full_name varchar [note: 'Fullname of the user']
-  email varchar [note: 'Email address of the user']
-  username varchar [note: 'Username chosen by the user']
-  password varchar [note: 'Hashed password of the user']
-  phone_number varchar [note: 'Phone number of the user']
-  last_login timestamp [note: 'Timestamp of the user\'s last login']
-  avatar_url varchar [note: 'URL of the user\'s profile picture']
-  created_at timestamp [note: 'When user created']
-  country_code int [note: 'Country of the user']
+  id int [pk, increment, note: 'Primary key for users']
+  full_name varchar [note: "User's full name"]
+  email varchar [not null, unique, note: 'User email; used for login']
+  username varchar [not null, unique, note: 'Unique username']
+  password varchar [not null, note: 'Hashed password']
+  phone_number varchar [note: 'Contact phone number']
+  last_login timestamp [note: 'Last login timestamp']
+  avatar_url varchar [note: 'Profile avatar URL']
+  created_at timestamp [default: `now()`, note: 'Account creation timestamp']
+  country_code int [note: 'FK to info.countries.code']
 
   // NOTE: The "records" syntax is an official DBML feature.
-  // However, the upstream @dbml/core parser currently throws a SyntaxError 
-  // when parsing it. Once supported by @dbml/core, you can define sample data:
+  // However, upstream @dbml/core currently throws a SyntaxError when parsing it.
+  // Keep sample rows commented out until upstream grammar support lands:
   /*
   records {
-    1, 'Alice', 'alice@example.com', 'alice_1', 'hash123', '555-0101', '2026-06-22', 'http://example.com/a.png', '2026-01-01', 1
-    2, 'Bob', 'bob@example.com', 'bob_2', 'hash456', '555-0102', '2026-06-20', 'http://example.com/b.png', '2026-01-02', 1
+    1, 'Alice Brown', 'alice@spectre-commerce.example', 'alicebrown', 'hash123', '+886-2-5555-0101', '2026-12-26', 'https://example.com/a.png', '2026-01-01', 886
+    2, 'Bob Chen', 'bob@spectre-commerce.example', 'bobchen', 'hash456', '+886-2-5555-0102', '2026-12-25', 'https://example.com/b.png', '2026-01-02', 886
   }
   */
 
   Note: '''
   ## User Table
-  The users table stores information about each user registered on the platform. It includes personal details, authentication credentials, and metadata about account creation and activity.
+  Stores registered customer accounts, authentication credentials, and activity metadata.
+  - Primary identifiers: `id`, `email`, `username`.
+  - `country_code` links to `info.countries` for locale formatting.
 
   ## Insert Code Example
+  ```sql
+  INSERT INTO core.users (full_name, email, username, password, country_code)
+  VALUES ('Alice Brown', 'alice@spectre-commerce.example', 'alicebrown', 'hashedpassword', 886);
   ```
-  INSERT INTO core.users (full_name, email, username, password) VALUES ('Alice Brown', 'alice@example.com', 'alicebrown', 'hashedpassword');
-  ```
   '''
-}
-
-Table core.order_items {
-  id int [pk, increment, note: 'Id of the order item']
-  order_id int [not null, note: 'Id of the order']
-  product_id int [not null, note: 'Id of the product in the order item']
-  product_name varchar [note: 'Name of the product in the order item']
-  quantity int [default: 1, note: 'Quantity of the item']
-  status orders_status
-  price decimal [note: 'Price of the order item']
-  image_url varchar [note: 'URL of the product image in the order item']
-
-  Note: '''
-  Quantity of the item
-  '''
-}
-
-Table core.orders {
-  id int [pk, note: 'Id of the order']
-  user_id int [not null, unique]
-  status orders_status [default: 'pending', 
-  note: '''Status of the order:  
-  - pending 
-  - processing 
-  - shipped 
-  - canceled
-  ''']
-  created_at varchar [note: 'When order created']
-  total_price decimal [note: 'Total price of the order']
-  shipping_address varchar [note: 'Shipping address of the order']
-  billing_address varchar [note: 'Billing address of the order']
-  payment_method varchar [note: 'Payment method used for the order']
-  payment_status varchar [note: 'Payment status of the order']
-  shipping_carrier_id int [note: 'Id of the shipping carrier']
-
-  Note: '''
-  Status of the order:
-  '''
-}
-
-Table core.order_item_variants {
-  id int [pk, increment, note: 'Id of the order item variant']
-  order_item_id int [not null, note: 'Id of the order item']
-  product_variant_id int [not null, note: 'Id of the product variant']
 }
 
 Table core.merchants {
-  id int [note: 'Id of the merchant']
-  country_code int [note: 'Country of the merchant']
-  status orders_status
-  merchant_name varchar
-  address varchar [note: 'Address of the merchant']
-  website_url varchar [note: 'URL of the merchant\'s website']
-  phone_number varchar [note: 'Phone number of the merchant']
-  email varchar [note: 'Email address of the merchant']
-  logo_url varchar [note: 'URL of the merchant\'slogo']
-  created_at datetime [note: 'Default: now()  When merchant created']
+  id int [pk, increment, note: 'Primary key for merchants']
+  country_code int [note: 'FK to info.countries.code']
+  status core.orders_status [note: 'Merchant status using orders_status enum']
+  merchant_name varchar [not null, note: 'Merchant display name']
+  address varchar [note: 'Merchant address']
+  website_url varchar [note: 'Merchant website']
+  phone_number varchar [note: 'Merchant contact number']
+  email varchar [note: 'Merchant contact email']
+  logo_url varchar [note: 'Merchant logo image URL']
+  created_at datetime [default: `now()`, note: 'Merchant onboarding timestamp']
 
   Note: '''
-  When merchant created
+  Merchant records for sellers on the platform.
+  - Use `country_code` to localize merchant tax and currency rules.
   '''
 }
 
 Table core.shipping_carriers {
-  id int [pk, increment, note: 'Id of the shipping carrier']
-  name varchar [note: 'Name of the shipping carrier']
-  tracking_url varchar [note: 'URL for tracking the shipment']
+  id int [pk, increment, note: 'Primary key for carriers']
+  name varchar [not null, note: 'Carrier name (e.g., DHL Express)']
+  tracking_url varchar [note: 'Carrier tracking URL template']
+  image_url varchar [note: 'Carrier logo/image URL']
+
+  Note: '''
+  Shipping carriers used for order fulfillment.
+  - `tracking_url` may include placeholders for tracking numbers.
+  '''
+}
+
+Table core.orders {
+  id int [pk, increment, note: 'Primary key for orders']
+  user_id int [not null, note: 'FK to core.users.id']
+  status core.orders_status [default: 'pending', note: 'Order lifecycle status (pending, processing, shipped, canceled)']
+  created_at datetime [default: `now()`, note: 'Order placement timestamp']
+  total_price decimal [not null, note: 'Order total amount']
+  shipping_address varchar [note: 'Shipping address snapshot']
+  billing_address varchar [note: 'Billing address snapshot']
+  payment_method varchar [note: 'Payment method used']
+  payment_status varchar [note: 'Payment status (authorized, captured, refunded, failed)']
+  shipping_carrier_id int [note: 'FK to core.shipping_carriers.id']
+  transaction_id varchar [note: 'External payment transaction reference']
+
+  Note: '''
+  Customer orders.
+  - `user_id` links to the buyer.
+  - Addresses and `transaction_id` are denormalized snapshots preserved for audit accuracy.
+  '''
+}
+
+Table core.order_items {
+  id int [pk, increment, note: 'Primary key for order line items']
+  order_id int [not null, note: 'FK to core.orders.id']
+  product_id int [not null, note: 'FK to product.products.id (snapshot link)']
+  product_name varchar [note: 'Product name snapshot at purchase']
+  quantity int [not null, default: 1, note: 'Quantity ordered']
+  status core.orders_status [note: 'Item-level status (uses orders_status enum)']
+  price decimal [not null, note: 'Unit price at purchase']
+  image_url varchar [note: 'Product image snapshot URL']
+
+  Note: '''
+  Line items for orders.
+  - Denormalized fields (`product_name`, `price`) preserve historical receipts even if the catalog changes.
+  '''
+}
+
+Table core.order_item_variants {
+  id int [pk, increment, note: 'Primary key for order item variants']
+  order_item_id int [not null, note: 'FK to core.order_items.id']
+  product_variant_id int [not null, note: 'FK to product.product_variants.id']
+  name varchar [note: 'Variant label captured at purchase']
+
+  Note: '''
+  Variant details for an order item (size, color, switch type, etc.).
+  - Captures the immutable variant snapshot for the purchased item.
+  '''
 }
 
 Table core.payment_transactions {
-  id int [pk, increment, note: 'Id of the payment transaction']
-  order_id int [not null, note: 'Id of the order']
-  amount int [note: 'Amount of the payment transaction']
-  status varchar [note: 'Status of the payment transaction']
-  created_at datetime [note: 'Default: now()  When payment transaction created']
-  payment_method varchar [note: 'Payment method used for the transaction']
-  transaction_id varchar [note: 'Transaction id of the payment']
+  id int [pk, increment, note: 'Primary key for payment transactions']
+  order_id int [not null, note: 'FK to core.orders.id']
+  amount int [not null, note: 'Amount paid (smallest currency unit, e.g., cents)']
+  status varchar [not null, note: 'Transaction status from provider']
+  created_at datetime [default: `now()`, note: 'Transaction timestamp']
+  payment_method varchar [note: 'Payment method used']
+  transaction_id varchar [unique, note: 'Provider transaction reference']
 
   Note: '''
-  When payment transaction created
+  Payment transaction records.
+  - Keep one record per provider authorization/capture/refund attempt.
   '''
 }
 
 Table core.promotions {
-  id int [pk, increment, note: 'Id of the promotion']
-  name varchar [note: 'Name of the promotion']
-  description varchar [note: 'Description of the promotion']
-  discount_percentage decimal [note: 'Discount percentage of the promotion']
-  start_date datetime [not null, note: 'Start date of the promotion']
-  end_date datetime [not null, note: 'End date of the promotion']
-  product_id int [not null, note: 'Id of the product associated with the promotion, if any']
-}
-
-Table info.countries {
-  code int [pk, note: 'Referred from here']
-  name varchar [note: 'Name of the country']
-  continent_name varchar [note: 'Continent name of the country']
-}
-
-Table product.products {
-  id int [pk, note: 'The product id']
-  name varchar [note: 'The product name']
-  description varchar [note: 'Description of the product']
-  brand varchar [note: 'Brand of the product']
-  color varchar [note: 'Color of the product']
-  weight float [note: 'Weight of the product']
-  dimensions varchar [note: 'Dimensions of the product']
-  rating float [note: 'Rating of the product']
-  merchant_id int [not null, note: 'The merchant id of the product']
-  price decimal [note: 'Price of the product']
-  created_at datetime [note: 'Default: now()  When product created']
-  category_id int [note: 'Id of the category the product belongs to']
-  expiry_date datetime [note: 'Expiration date of the product from the maker']
+  id int [pk, increment, note: 'Primary key for promotions']
+  name varchar [not null, note: 'Promotion name']
+  description varchar [note: 'Promotion description']
+  discount_percentage decimal [note: 'Discount percent (0-100)']
+  start_date datetime [not null, note: 'Promotion start datetime']
+  end_date datetime [not null, note: 'Promotion end datetime']
+  product_id int [note: 'Optional FK to product.products.id for product-scoped promos']
 
   Note: '''
-  When product created
+  Promotions and discount campaigns.
+  - `product_id` is optional; null means a site-wide or category-level campaign.
+  '''
+}
+
+// --- INFO ---
+Table info.countries {
+  code int [pk, note: 'Numeric country code (PK, e.g., 886)']
+  name varchar [not null, note: 'Country name']
+  continent_name varchar [note: 'Continent name']
+
+  Note: '''
+  Reference table for countries.
+  - Used by `core.users` and `core.merchants` via `country_code`.
+  '''
+}
+
+// --- PRODUCT ---
+Table product.products {
+  id int [pk, increment, note: 'Primary key for products']
+  name varchar [not null, note: 'Product title']
+  description varchar [note: 'Product description']
+  brand varchar [note: 'Brand name']
+  color varchar [note: 'Primary color attribute']
+  weight float [note: 'Weight (units defined by app)']
+  dimensions varchar [note: 'Dimensions string (LxWxH)']
+  rating float [note: 'Aggregated rating score']
+  merchant_id int [not null, note: 'FK to core.merchants.id']
+  price decimal [not null, note: 'Current price']
+  status core.products_status [default: 'in_stock', note: 'Stock status']
+  created_at datetime [default: `now()`, note: 'Product creation timestamp']
+  category_id int [note: 'FK to product.categories.id']
+  expiry_date datetime [note: 'Optional expiry or availability end date']
+
+  Note: '''
+  Product catalog entries.
+  - `merchant_id` links to the seller.
+  - `category_id` organizes products into the category tree.
   '''
 }
 
 Table product.categories {
-  id int [pk, increment, note: 'Id of the category']
-  name varchar [note: 'Name of the category']
-  parent_category_id int [note: 'Id of the parent category, if any']
+  id int [pk, increment, note: 'Primary key for categories']
+  name varchar [not null, note: 'Category name']
+  parent_category_id int [note: 'Self-referencing FK to product.categories.id']
+  created_at datetime [default: `now()`, note: 'Category creation timestamp']
+
+  Note: '''
+  Product category hierarchy.
+  - `parent_category_id` supports arbitrarily nested categories.
+  '''
 }
 
 Table product.product_variants {
-  id int [pk, increment, note: 'Id of the product variant']
-  name varchar [note: 'Name of the product variant']
-  product_id int [not null, note: 'Id of the product']
+  id int [pk, increment, note: 'Primary key for product variants']
+  name varchar [not null, note: "Variant label (e.g., 'Obsidian Black / Tactile Switch')"]
+  product_id int [not null, note: 'FK to product.products.id']
+
+  Note: '''
+  Variants for products (size, color, switch configuration).
+  - Each variant belongs to a single product.
+  '''
 }
 
 Table product.product_tags {
-  id int [pk, note: 'Id of the product tag']
-  name varchar [note: 'Name of the product tag']
+  id int [pk, increment, note: 'Primary key for product tags']
+  name varchar [not null, unique, note: 'Tag name used for search and filtering']
 
   Note: '''
-  A label to identification or to give other information for the product.
-Example a product of T-shirt may has some tags as clothes, unisex, children.
+  Tag definitions for product classification and search.
+  Example: `wireless`, `mechanical`, `desk-setup`.
   '''
 }
 
 Table product.product_tags_map {
-  product_id int [not null, note: 'The product id']
-  tag_id int [not null, note: 'The tag id']
+  product_id int [not null, note: 'FK to product.products.id']
+  tag_id int [not null, note: 'FK to product.product_tags.id']
+
+  indexes {
+    (product_id, tag_id) [pk]
+  }
+
+  Note: '''
+  Many-to-many mapping between products and tags.
+  - Composite primary key on `(product_id, tag_id)`.
+  '''
 }
 
+// --- CART ---
 Table cart.cart_items {
-  id int [pk, increment, note: 'Id of the cart item']
-  user_id int [not null, unique]
-  product_id int [not null, note: 'The product id']
-  quantity int [note: 'Default: 1  Quantity of the item']
-  created_at datetime [note: 'Default: now()  When item added to cart']
+  id int [pk, increment, note: 'Primary key for cart items']
+  user_id int [not null, note: 'FK to core.users.id']
+  product_id int [not null, note: 'FK to product.products.id']
+  quantity int [not null, default: 1, note: 'Quantity in cart']
+  created_at datetime [default: `now()`, note: 'When item was added to cart']
 
   Note: '''
-  Quantity of the item
-  When item added to cart
+  Shopping cart items per user.
+  - One row per product per active user cart.
   '''
 }
 
+// --- REVIEW ---
 Table review.reviews {
-  id int [pk, increment, note: 'Id of the review']
-  user_id int [not null, note: 'The user id who wrote the review']
-  product_id int [not null, note: 'The reviewed product id']
-  rating int [note: 'Rating of the review']
-  comment varchar [note: 'Comment of the review']
-  created_at datetime [note: 'Default: now()  When review created']
+  id int [pk, increment, note: 'Primary key for reviews']
+  user_id int [not null, note: 'FK to core.users.id']
+  product_id int [not null, note: 'FK to product.products.id']
+  rating int [not null, note: 'Rating integer (1-5)']
+  comment varchar [note: 'Review text']
+  created_at datetime [default: `now()`, note: 'Review creation timestamp']
 
   Note: '''
-  When review created
+  Product reviews by verified buyers.
+  - Stores rating and comment per user review.
   '''
 }
 
+// --- WISHLIST ---
 Table wishlist.wishlists {
-  id int [pk, increment, note: 'Id of the wishlist']
-  user_id int [not null, note: 'Id of the user who created the wishlist']
-  name varchar [note: 'Name of the wishlist']
+  id int [pk, increment, note: 'Primary key for wishlists']
+  user_id int [not null, note: 'FK to core.users.id']
+  name varchar [note: 'Optional wishlist name']
+  created_at datetime [default: `now()`, note: 'Wishlist creation timestamp']
+
+  Note: '''
+  Wishlist container per user.
+  - Users can organize saved products into multiple named wishlists.
+  '''
 }
 
 Table wishlist.wishlist_items {
-  id int [pk, increment, note: 'Id of the wishlist item']
-  wishlist_id int [not null, note: 'Id of the wishlist']
-  product_id int [not null, note: 'Id of the product in the wishlist item']
-  created_at datetime [note: 'Default: now()  When wishlist item created']
+  id int [pk, increment, note: 'Primary key for wishlist items']
+  wishlist_id int [not null, note: 'FK to wishlist.wishlists.id']
+  product_id int [not null, note: 'FK to product.products.id']
+  created_at datetime [default: `now()`, note: 'When item was added to wishlist']
 
   Note: '''
-  When wishlist item created
+  Items inside a wishlist.
+  - Each row links a wishlist to a saved product.
   '''
 }
 
-TableGroup "User Management" {
+// ===== TABLEGROUPS =====
+TableGroup "User Management" [note: 'Customer accounts and authentication metadata'] {
   core.users
 }
 
-// ===== TABLEGROUPS =====
-TableGroup "Order Management" [note: 'Contains tables relating to product ordering system'] {
+TableGroup "Order Management" [note: 'Contains tables relating to product ordering and fulfillment'] {
   core.orders
   core.order_items
   core.order_item_variants
@@ -266,7 +329,7 @@ TableGroup "Order Management" [note: 'Contains tables relating to product orderi
   core.shipping_carriers
 }
 
-TableGroup "Product Management" {
+TableGroup "Product Management" [note: 'Catalog, categories, variants, and tagging'] {
   product.products
   product.categories
   product.product_variants
@@ -279,20 +342,20 @@ TableGroup "Wishlist Management" [note: 'Contains tables relating to the user wi
   wishlist.wishlist_items
 }
 
-TableGroup "Cart Management" {
+TableGroup "Cart Management" [note: 'Active shopping cart items'] {
   cart.cart_items
 }
 
-TableGroup "Review Management" {
+TableGroup "Review Management" [note: 'Customer ratings and reviews'] {
   review.reviews
 }
 
-TableGroup "Merchant & Promotions" {
+TableGroup "Merchant & Promotions" [note: 'Seller onboarding and discount campaigns'] {
   core.merchants
   core.promotions
 }
 
-TableGroup "Reference Data" {
+TableGroup "Reference Data" [note: 'Shared lookup tables for localization'] {
   info.countries
 }
 

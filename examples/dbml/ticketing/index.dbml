@@ -1,0 +1,29 @@
+// ===========================================================================
+// SMART TICKETING PLATFORM — DISTRIBUTED MULTI-FILE DBML ENTRYPOINT
+// Composes 3 team-owned domain files via native DBML `use * from` imports.
+// Pairs with diagrams/topology/智慧票務平台_CI-網路拓撲(PRD|SIT|UAT).webp.
+// ===========================================================================
+
+Project "Smart Ticketing Platform" {
+  database_type: 'PostgreSQL'
+  Note: '''
+    # Smart Ticketing Platform (`智慧票務平台`)
+    A **distributed multi-file DBML** workspace where each microservice team owns its own schema module:
+
+    * **Identity (`identity.dbml`)** — Auth / IAM users, roles, and active sessions.
+    * **Events (`events.dbml`)** — Venues, event schedules, and seat tier inventory.
+    * **Bookings (`bookings.dbml`)** — Orders, issued QR tickets, and payment captures.
+
+    > Use **Ctrl/Cmd + Click** on any `use * from` line in the editor to jump straight to that domain file.
+  '''
+}
+
+// Import team-owned domain modules (each module declares its own TableGroup)
+use * from './identity'
+use * from './events'
+use * from './bookings'
+
+// ===== CROSS-DOMAIN RELATIONSHIPS =====
+Ref: booking.orders.user_id > iam.users.id
+Ref: booking.tickets.seat_tier_id > catalog.seat_tiers.id
+Ref: booking.tickets.event_id > catalog.events.id

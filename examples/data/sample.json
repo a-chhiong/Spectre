@@ -1,20 +1,49 @@
 {
-  "name": "spectre-demo",
-  "version": "0.0.1",
-  "enabled": true,
-  "tags": [
-    "yaml",
-    "json",
-    "viewer"
-  ],
-  "thresholds": {
-    "warning": 70,
-    "critical": 90,
-    "note": null
+  "id": "ORD-2026-8842",
+  "status": "shipped",
+  "createdAt": "2026-12-26T08:15:00Z",
+  "customer": {
+    "id": 1,
+    "username": "alicebrown",
+    "fullName": "Alice Brown",
+    "email": "alice@spectre-commerce.example",
+    "countryCode": 886
   },
-  "counts": [
-    1,
-    2,
-    3
-  ]
+  "items": [
+    {
+      "productId": 1001,
+      "productName": "Spectre 65% Mechanical Keyboard",
+      "variant": "Obsidian Black / Tactile Switch",
+      "quantity": 1,
+      "unitPrice": 149.0
+    },
+    {
+      "productId": 1042,
+      "productName": "Braided USB-C Coiled Cable",
+      "variant": "Slate Gray / 1.5m",
+      "quantity": 1,
+      "unitPrice": 29.0
+    }
+  ],
+  "promotion": {
+    "code": "WINTER10",
+    "discountPercent": 10,
+    "discountAmount": 17.8
+  },
+  "totals": {
+    "subtotal": 178.0,
+    "discount": 17.8,
+    "shipping": 13.9,
+    "total": 174.1,
+    "currency": "USD"
+  },
+  "payment": {
+    "method": "card",
+    "status": "captured",
+    "transactionId": "txn_8842_ok"
+  },
+  "shipment": {
+    "carrier": "DHL Express",
+    "trackingNumber": "DHL-8842-9017-TW"
+  }
 }

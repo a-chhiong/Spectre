@@ -29,6 +29,84 @@ interface DbmlBreadcrumbDetail {
   path?: string;
 }
 
+function normalizeDbmlPath(rawPath: string): string {
+  return rawPath.replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+function dbmlDirname(normPath: string): string {
+  const idx = normPath.lastIndexOf('/');
+  return idx === -1 ? '' : normPath.slice(0, idx);
+}
+
+function resolveDbmlImport(fromPath: string, spec: string): string {
+  const base = dbmlDirname(fromPath);
+  const parts = base ? base.split('/') : [];
+  for (const seg of spec.replace(/\\/g, '/').split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (parts.length > 0) parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.join('/');
+}
+
+function findParentIndexDbml(activePath: string, files: WorkspaceFile[]): WorkspaceFile | undefined {
+  const normActive = normalizeDbmlPath(activePath);
+  const lowerActive = normActive.toLowerCase();
+  if (lowerActive === 'index.dbml' || lowerActive.endsWith('/index.dbml')) {
+    return undefined;
+  }
+
+  const byPath = new Map<string, WorkspaceFile>();
+  const candidates: Array<{ file: WorkspaceFile; norm: string; dir: string }> = [];
+  for (const file of files) {
+    if (file.type !== 'file') continue;
+    const norm = normalizeDbmlPath(file.path);
+    byPath.set(norm, file);
+    const lower = norm.toLowerCase();
+    if (lower === 'index.dbml' || lower.endsWith('/index.dbml')) {
+      const dir = dbmlDirname(norm);
+      if (dir === '' || normActive.startsWith(dir + '/')) {
+        candidates.push({ file, norm, dir });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.dir.length - a.dir.length);
+  const useRe = /\buse\s+[^'"\n]*from\s+['"]([^'"]+)['"]/g;
+
+  for (const candidate of candidates) {
+    const visited = new Set<string>([candidate.norm]);
+    const queue = [candidate.file];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const currentNorm = normalizeDbmlPath(current.path);
+      const content = current.content || '';
+      useRe.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = useRe.exec(content)) !== null) {
+        const resolved = resolveDbmlImport(currentNorm, match[1]);
+        const target =
+          byPath.get(resolved) ||
+          byPath.get(`${resolved}.dbml`);
+        if (!target) continue;
+        const targetNorm = normalizeDbmlPath(target.path);
+        if (targetNorm === normActive) {
+          return candidate.file;
+        }
+        if (!visited.has(targetNorm)) {
+          visited.add(targetNorm);
+          queue.push(target);
+        }
+      }
+    }
+  }
+
+  return undefined;
+}
+
 function cssVar(name: string): string {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
   try {
@@ -390,8 +468,8 @@ export class DbmlViewer extends LitElement {
       const activeAbsPath = this.activeFile.path.startsWith('/') ? this.activeFile.path : '/' + this.activeFile.path;
       const filename = this.activeFile.path.split('/').pop() || 'schema.dbml';
 
-      // Look for parent index.dbml in workspace
-      const parentFile = this.files.find(f => f.type === 'file' && f.path.toLowerCase().endsWith('index.dbml'));
+      // Look for an ancestor/sibling index.dbml that actually imports this file
+      const parentFile = findParentIndexDbml(this.activeFile.path, this.files);
       let compilePath = activeAbsPath;
       if (parentFile) {
         compilePath = parentFile.path.startsWith('/') ? parentFile.path : '/' + parentFile.path;

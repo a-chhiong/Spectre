@@ -1,0 +1,55 @@
+// Ticketing & Checkout domain schema — owned by the Bookings team.
+
+Enum booking.order_status {
+  reserved
+  paid
+  fulfilled
+  refunded
+  expired
+}
+
+Enum booking.ticket_status {
+  valid
+  checked_in
+  voided
+}
+
+Table booking.orders {
+  id varchar [pk, note: 'Order number (e.g., ORD-2026-8842)']
+  user_id int [not null, note: 'Cross-domain FK to iam.users.id']
+  status booking.order_status [default: 'reserved', note: 'Reservation and payment lifecycle']
+  total_amount decimal [not null, note: 'Total charged amount']
+  currency varchar [default: 'USD', note: 'ISO 4217 currency code']
+  created_at timestamp [default: `now()`, note: 'Reservation timestamp']
+
+  Note: 'Ticket purchase reservations and fulfillment records.'
+}
+
+Table booking.tickets {
+  id varchar [pk, note: 'Issued ticket code (e.g., TKT-9017-A)']
+  order_id varchar [not null, ref: > booking.orders.id, note: 'Parent order']
+  event_id int [not null, note: 'Cross-domain FK to catalog.events.id']
+  seat_tier_id int [not null, note: 'Cross-domain FK to catalog.seat_tiers.id']
+  seat_label varchar [note: 'Assigned section/row/seat']
+  qr_payload varchar [not null, unique, note: 'Signed offline-verifiable QR token']
+  status booking.ticket_status [default: 'valid', note: 'Gate check-in status']
+
+  Note: 'Individual scannable e-tickets issued once payment is captured.'
+}
+
+Table booking.payments {
+  id int [pk, increment, note: 'Primary key for payment record']
+  order_id varchar [not null, ref: > booking.orders.id, note: 'Associated booking order']
+  provider varchar [not null, note: 'Payment gateway (Stripe, LinePay, Card)']
+  provider_ref varchar [unique, note: 'External settlement reference']
+  amount decimal [not null, note: 'Captured payment amount']
+  paid_at timestamp [note: 'Settlement timestamp']
+
+  Note: 'Immutable payment ledger for ticketing orders.'
+}
+
+TableGroup "Booking & Payments" [note: 'Owned by the Ticketing & Checkout team'] {
+  booking.orders
+  booking.tickets
+  booking.payments
+}

@@ -1,11 +1,74 @@
 openapi: 3.0.3
 info:
-  title: Spectre API
-  description: 
-    $ref: "../markdown/description.md"
-  version: 1.0.0
+  title: Spectre Commerce API
+  version: 2.1.0
+  description:
+    $ref: "../docs/api-overview.md"
+  contact:
+    name: Spectre Commerce Platform Team
+    email: api@spectre-commerce.example
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
 servers:
-  - url: https://api.example.com/v1
+  - url: https://api.spectre-commerce.example/v2
+    description: Production
+  - url: https://staging-api.spectre-commerce.example/v2
+    description: Staging
+  - url: http://localhost:8080/v2
+    description: Local Sandbox
+tags:
+  - name: catalog
+    description: Products, pricing, categories, and inventory availability
+    externalDocs:
+      description: Product catalog schema in DBML
+      url: https://spectre-commerce.example/docs/database
+  - name: orders
+    description: Store order placement, lookup, fulfillment status, and cancellation
+  - name: users
+    description: Customer accounts, registration, and profile management
 paths:
+  /products:
+    $ref: "./paths/products.yaml#/collection"
+  /products/{productId}:
+    $ref: "./paths/products.yaml#/item"
+  /orders:
+    $ref: "./paths/orders.yaml#/collection"
+  /orders/{orderId}:
+    $ref: "./paths/orders.yaml#/item"
   /users:
-    $ref: "./paths/users.yaml"
+    $ref: "./paths/users.yaml#/collection"
+  /users/{username}:
+    $ref: "./paths/users.yaml#/item"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived JWT issued by the Smart Ticketing & Commerce IAM service.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Service-to-service API key for internal tools and sandboxes.
+    commerceOAuth:
+      type: oauth2
+      description: OAuth 2.0 implicit flow with fine-grained catalog and order scopes.
+      flows:
+        implicit:
+          authorizationUrl: https://auth.spectre-commerce.example/oauth/authorize
+          scopes:
+            read:catalog: Browse products, categories, and tags
+            write:catalog: Create, update, and archive products
+            read:orders: View customer orders and shipment status
+            write:orders: Place and cancel customer orders
+  schemas:
+    Product:
+      $ref: "./components/schemas/product.yaml"
+    Order:
+      $ref: "./components/schemas/order.yaml"
+    User:
+      $ref: "./components/schemas/user.yaml"
+    ApiError:
+      $ref: "./components/schemas/error.json"

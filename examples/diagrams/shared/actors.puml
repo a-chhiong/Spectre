@@ -1,0 +1,13 @@
+' Shared PlantUML definitions for Spectre diagrams & docs/spectre-showcase.md
+' Supports both full `!include` and partial `!includesub <path>!<ID>`
+
+!startsub ACTORS
+actor "Buyer" as Buyer
+participant "API Gateway" as Gateway
+participant "Ticketing Service" as Ticketing
+database "PostgreSQL" as DB
+!endsub
+
+!startsub FOOTER
+footer Spectre Commerce & Smart Ticketing Platform — Offline PlantUML Engine
+!endsub
