@@ -4,6 +4,7 @@ import './preview-shell.css';
 
 import { postToHost, resolveHostRequest, setVsCodeApi } from './bridge';
 import { initSettingsSync } from './settings-sync';
+import { handleVsCodeGitMessage } from './vscode-git-transport';
 import './spectre-preview-app';
 import type { SpectrePreviewApp } from './spectre-preview-app';
 
@@ -12,12 +13,24 @@ setVsCodeApi(vscode);
 
 const settingsSync = initSettingsSync();
 const root = document.getElementById('spectre-root') || document.body;
-const app = document.createElement('spectre-preview-app') as SpectrePreviewApp;
-root.appendChild(app);
+const boot = window.__SPECTRE_BOOT__;
+const isGitMode = boot?.mode === 'git';
+
+let previewApp: SpectrePreviewApp | null = null;
+if (isGitMode) {
+  void import('./git-panel-app').then(({ mountVsCodeGitWorkspace }) => {
+    mountVsCodeGitWorkspace(root, boot?.cwd || '.');
+  });
+} else {
+  const app = document.createElement('spectre-preview-app') as SpectrePreviewApp;
+  previewApp = app;
+  root.appendChild(app);
+}
 
 window.addEventListener('message', (event: MessageEvent) => {
   const message = event.data;
   if (!message || typeof message !== 'object') return;
+  if (handleVsCodeGitMessage(message as Record<string, unknown>)) return;
   switch (message.type) {
     case 'save-result':
       resolveHostRequest(message);
@@ -26,13 +39,17 @@ window.addEventListener('message', (event: MessageEvent) => {
       if (message.settings) {
         settingsSync.apply(message.settings);
       }
-      app.applyActiveMessage(message);
+      previewApp?.applyActiveMessage(message);
       break;
     case 'workspace':
-      app.applyWorkspaceMessage(message);
+      previewApp?.applyWorkspaceMessage(message);
       break;
     case 'theme':
-      app.setTheme(message.theme === 'dark' ? 'dark' : 'light');
+      if (isGitMode) {
+        document.documentElement.setAttribute('data-theme', message.theme === 'dark' ? 'dark' : 'light');
+      } else {
+        previewApp?.setTheme(message.theme === 'dark' ? 'dark' : 'light');
+      }
       break;
     case 'config':
       settingsSync.apply(message.settings);

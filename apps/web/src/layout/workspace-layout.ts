@@ -51,6 +51,10 @@ export class WorkspaceLayout extends LitElement {
       overflow: hidden;
     }
 
+    :host([hidden]) {
+      display: none !important;
+    }
+
     :host(.layout-vertical) {
       display: flex;
       flex-direction: column-reverse;

@@ -2,10 +2,11 @@ import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { settingsService } from '../../../../packages/state/settings';
+import { gitService } from '../../../../packages/state/git/git-service';
 import { shellIcon } from '../../../../packages/ui/shell-icons';
 import packageJson from '../../../../package.json';
 
-export type ExplorerView = 'files' | 'search' | 'outline' | 'projects';
+export type ExplorerView = 'files' | 'search' | 'outline' | 'projects' | 'git';
 export type LayoutMode = 'split' | 'editor' | 'preview';
 
 const icon = (name: string, className = 'ic'): TemplateResult => shellIcon(name, className);
@@ -22,7 +23,10 @@ export class ActivityRail extends LitElement {
     fontSize: { type: Number },
     lineNumbers: { type: Boolean },
     spellcheck: { type: Boolean },
-    scrollSync: { type: Boolean }
+    scrollSync: { type: Boolean },
+    gitDirtyCount: { type: Number },
+    gitConflictCount: { type: Number },
+    gitInitialized: { type: Boolean }
   };
 
   declare explorerOpen: boolean;
@@ -36,6 +40,9 @@ export class ActivityRail extends LitElement {
   declare lineNumbers: boolean;
   declare spellcheck: boolean;
   declare scrollSync: boolean;
+  declare gitDirtyCount: number;
+  declare gitConflictCount: number;
+  declare gitInitialized: boolean;
 
   private subs: Subscription[] = [];
   private _clickOutside?: (e: Event) => void;
@@ -136,6 +143,27 @@ export class ActivityRail extends LitElement {
       width: 2px;
       border-radius: 0 2px 2px 0;
       background: var(--accent, #0ea5b4);
+    }
+    .rail-badge {
+      position: absolute;
+      top: 2px;
+      right: 1px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: var(--accent, #0ea5b4);
+      color: #fff;
+      font-size: 8.5px;
+      font-weight: 700;
+      line-height: 14px;
+      text-align: center;
+      border: 1.5px solid var(--bg-rail, #eef0f3);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+    .rail-badge.is-conflict {
+      background: var(--danger, #d14343);
     }
     .rail-btn[aria-expanded='true'] {
       background: var(--bg-hover, #ebeef2);
@@ -486,6 +514,9 @@ export class ActivityRail extends LitElement {
     this.lineNumbers = true;
     this.spellcheck = true;
     this.scrollSync = true;
+    this.gitDirtyCount = 0;
+    this.gitConflictCount = 0;
+    this.gitInitialized = false;
   }
 
   connectedCallback(): void {
@@ -495,7 +526,12 @@ export class ActivityRail extends LitElement {
       projectManager.lineNumbers$.subscribe((value) => (this.lineNumbers = value)),
       settingsService.fontSize$.subscribe((value) => (this.fontSize = value)),
       settingsService.spellcheck$.subscribe((value) => (this.spellcheck = value)),
-      settingsService.scrollSync$.subscribe((value) => (this.scrollSync = value))
+      settingsService.scrollSync$.subscribe((value) => (this.scrollSync = value)),
+      gitService.repoInitialized$.subscribe((v) => (this.gitInitialized = v)),
+      gitService.status$.subscribe((st) => {
+        this.gitDirtyCount = st.dirtyCount;
+        this.gitConflictCount = st.conflictedCount;
+      })
     );
     this.isFullscreen = !!document.fullscreenElement;
     this._fullscreenChange = () => {
@@ -567,7 +603,9 @@ export class ActivityRail extends LitElement {
     id: ExplorerView,
     label: string,
     tip: string,
-    glyph: TemplateResult
+    glyph: TemplateResult,
+    badge?: number,
+    conflict?: boolean
   ): TemplateResult {
     const active = this.explorerOpen && this.explorerView === id;
     return html`
@@ -580,6 +618,9 @@ export class ActivityRail extends LitElement {
         @click=${() => this.emit('explorer-toggle', { view: id })}
       >
         ${glyph}
+        ${badge && badge > 0
+          ? html`<span class="rail-badge ${conflict ? 'is-conflict' : ''}">${badge > 99 ? '99+' : badge}</span>`
+          : ''}
       </button>
     `;
   }
@@ -618,6 +659,14 @@ export class ActivityRail extends LitElement {
             'Document outline',
             'Outline · ⌘⇧O',
             icon('outline')
+          )}
+          ${this.renderExplorerButton(
+            'git',
+            'Source Control',
+            'Source Control · ⌘⇧G',
+            icon('git'),
+            this.gitInitialized ? this.gitDirtyCount : 0,
+            this.gitConflictCount > 0
           )}
         </div>
 

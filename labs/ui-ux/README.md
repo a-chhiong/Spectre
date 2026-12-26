@@ -2,13 +2,14 @@
 
 > Status: **static design exploration** (Dec 20, 2026). Nothing in `src/` is wired to these files yet.
 
-Two artifacts live here:
+Artifacts here:
 
 | File | What it is |
 | :--- | :--- |
 | [`concepts.html`](./concepts.html) | Visual concept board: current shell vs. three directions, migration map, and what to borrow / avoid from Figma. |
 | [`index.html`](./index.html) | Clickable **Quiet Rails** prototype (light/dark, layouts, tabs, previews, formatting palette, splitters). |
 | `prototype.css` / `prototype.js` | Shared assets for `index.html`. Vanilla JS, no dependencies, no build step. |
+| [`git/`](./git/) | **Spectre × Git** prototype (v7): Source Control rail view, Repository sidebar with an action-only strip, nested Unstaged / Staged changed-file trees (Local Changes), and one unified sidebar search box (Local Changes filters changed files; All Commits searches commits with a compact message/author/path/diff-content + repository/current-branch options menu); Accounts row in the Repository menu; flat unified Local Changes / All Commits strips; simplified Fork-like hunk surface (no sign gutter, flat borderless headers repeated per split pane, accent hover/focus highlight border + pinned Stage/Unstage + Discard… pill with inline confirm), draggable Unstaged / Staged sidebar splitter, Fork-style diff controls (unified/Split diff with word-level intra-line highlights, whitespace, wrap, context ±, entire file), horizontal/vertical commit layouts with Commit / Changes details tabs (no duplicate File Tree tab), Ctrl/⌘+Click two-commit quick compare with combined range tree and base→target diff, detached commit window, hunk staging, rendered visual diffs, stash, conflict flow. **v7** adds Fork-parity **Fetch / Pull / Push / Save stash / New tag dialogs** with live command previews, Stash dropdown (Recent Stashes · Save Snapshot…), real stash save/restore incl. untracked files, tag → Push all tags, Force push with lease + diverged rejection flow, and an **interactive rebase deep dive** (live replay plan, reword/edit/squash/fixup/drop/reorder, validation, autosquash, resulting-history preview, conflict/edit paused banner with Continue/Skip/Abort, graph rewrite, Undo via ORIG_HEAD, Pull with rebase). See [`git/README.md`](./git/README.md). |
 | `icon.png` | Copy of `public/icon.png` so the prototype folder is portable. |
 
 Open either HTML file directly in a browser, or let the dev server serve it (`http://localhost:3000/labs/ui-ux/`). Append `?theme=dark` to start in dark mode.

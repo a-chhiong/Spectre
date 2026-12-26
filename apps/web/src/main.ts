@@ -17,3 +17,4 @@ import './explorer/folder-tree.js';
 import './layout/workspace-layout.js';
 import './layout/activity-rail';
 import '../../../packages/ui/app-dialog';
+import '../../../packages/preview/git/git-workspace';

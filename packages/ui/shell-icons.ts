@@ -57,7 +57,31 @@ const ICONS: Record<string, TemplateResult> = {
   'dbml-erd': svg`<rect x="2.5" y="4" width="7.5" height="6" rx="1.5"/><rect x="14" y="14" width="7.5" height="6" rx="1.5"/><path d="M6.25 10v4a2 2 0 0 0 2 2h5.75"/>`,
   'fmt-mermaid': svg`<rect x="3" y="4" width="6" height="4.5" rx="1.2"/><rect x="15" y="4" width="6" height="4.5" rx="1.2"/><rect x="9" y="15.5" width="6" height="4.5" rx="1.2"/><path d="M6 8.5v3h12v-3M12 11.5v4"/>`,
   'fmt-plantuml': svg`<rect x="7" y="4" width="10" height="6" rx="1.5"/><rect x="3" y="15" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/><path d="M12 10v2.5M6.5 15v-2.5h11V15"/>`,
-  'fmt-html': svg`<path d="M8.5 7 4 12l4.5 5M15.5 7 20 12l-4.5 5M13.5 5l-3 14"/>`
+  'fmt-html': svg`<path d="M8.5 7 4 12l4.5 5M15.5 7 20 12l-4.5 5M13.5 5l-3 14"/>`,
+  git: svg`<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3.5-10.5 5"/>`,
+  branch: svg`<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10M18 8c0 5-12 3-12 8"/>`,
+  commit: svg`<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>`,
+  'git-fetch': svg`<path d="M21 12a9 9 0 0 1-15.5 6.3M3 12a9 9 0 0 1 15.5-6.3M18.5 3v4h-4M5.5 21v-4h4"/>`,
+  'git-pull': svg`<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>`,
+  'git-push': svg`<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>`,
+  stash: svg`<path d="M4 7h16v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7zM3 4h18v3H3zM9 12h6"/>`,
+  undo: svg`<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-2"/>`,
+  tag: svg`<path d="M20 13l-7 7-9-9V4h7l9 9z"/><circle cx="8" cy="8" r="1.2"/>`,
+  terminal: svg`<path d="M5 7l5 5-5 5M12 17h7"/>`,
+  alert: svg`<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>`,
+  rebase: svg`<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6h4a4 4 0 0 1 4 4M16 14a4 4 0 0 1-4 4H8"/>`,
+  history: svg`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`,
+  popout: svg`<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>`,
+  maximize: svg`<rect x="5" y="5" width="14" height="14" rx="1.5"/>`,
+  minus: svg`<path d="M5 12h14"/>`,
+  cloud: svg`<path d="M18 10h-1.3A7 7 0 1 0 7 18h11a4 4 0 0 0 0-8z"/>`,
+  more: svg`<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>`,
+  'arrow-up': svg`<path d="M12 19V5M6 11l6-6 6 6"/>`,
+  'arrow-down': svg`<path d="M12 5v14M6 13l6 6 6-6"/>`,
+  eye: svg`<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>`,
+  user: svg`<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>`,
+  'side-by-side': svg`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>`,
+  sparkle: svg`<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>`
 };
 
 export function shellIcon(name: string, className = 'ic'): TemplateResult {

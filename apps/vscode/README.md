@@ -7,6 +7,7 @@ This extension is the VS Code shell around Spectre's shared viewer core (`packag
 ## Commands
 
 - **Spectre: Open Preview** (`spectre.openPreview`) — opens the preview panel beside the active editor. Also available from the editor title bar for all supported files.
+- **Spectre: Open Git Workspace** (`spectre.openGit`) — opens Spectre's integrated Quiet Rails Git workspace (diffs, line-level staging, 3-pane merge conflict resolver, commit graph, history/blame, and detached Git Console & Activity window) backed by allow-listed system `git`.
 
 Supported files: `.md`, `.markdown`, `.puml`, `.plantuml`, `.wsd`, `.pu`, `.iuml`, `.mmd`, `.mermaid`, `.yaml`, `.yml`, `.json`, `.dbml`, `.html`, `.htm`.
 

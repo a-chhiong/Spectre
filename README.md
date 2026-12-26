@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.2.2](https://img.shields.io/badge/version-v0.2.2-emerald.svg)](./package.json)
+[![Version: v0.3.0](https://img.shields.io/badge/version-v0.3.0-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -18,6 +18,7 @@
 | **Storage** | **Web Sandbox**: IndexedDB (`spec_studio_db`) with opt-in default project/template creation, ZIP import/export, and folder upload. **Tauri Desktop**: native folder picker (including new-project save location), direct UTF-8 file I/O, 500ms debounced autosave, recursive file watching, mtime conflict resolution, unsaved-close guards, missing-folder relocation, and OS Trash deletion. |
 | **Preview engines** | **Markdown** (GFM alerts, tasks, footnotes, emoji, TOC, table presets, highlighting, sanitized Mermaid/PlantUML blocks), **OpenAPI/Swagger** (multi-file `$ref` resolution + Swagger UI), **DBML** (multi-file Doc + ERD views with outline, breadcrumbs, and theming), **Mermaid & offline PlantUML** (pure-JS Graphviz, includes/themes, pan/zoom/fit), **YAML/JSON** tree viewer, and **sandboxed HTML** iframe. |
 | **Editor** | CodeMirror 6 with YAML/JSON/XML/HTML/Markdown/PlantUML/Mermaid/DBML support, hybrid rich Markdown, formatting/snippet/table/image/TOC tools, inline diagnostics, document formatting, `F12` / `Shift+F12` / `F2` navigation, and clickable `$ref`/include/link jumps. |
+| **Source Control (Git)** | Integrated Quiet Rails Git workspace (`Ctrl/Cmd+Shift+G`) across all three targets via `GitProvider`: Local Changes (hunk & line-level staging/discarding, binary preview, rename/mode/EOL & large-file guards), **3-pane `A \| B` + live `Output` Merge Conflict Resolver**, Commit Composer (Amend, Merge), SVG Commit Graph & Compare, Branches & Detached `HEAD`, Stashes, Tags, Safe Reset & Reflog, File History & Blame, and the detached **`Git Console & Activity`** window. Desktop & VSIX run allow-listed non-interactive system `git`; Web Sandbox persists local Git in IndexedDB with `.git/` ZIP export. |
 | **Exports & security** | SVG, PNG, self-contained offline HTML, PDF (A4, optional cover), rich-text copy, and ZIP import/export; DOMPurify + allowlist SVG sanitization; strict CSP without `unsafe-eval` or `wasm-unsafe-eval`; fully offline diagram runtime. |
 
 ---

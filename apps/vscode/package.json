@@ -2,7 +2,7 @@
   "name": "spectre",
   "displayName": "Spectre",
   "description": "Local-first preview workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "a-chhiong",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -30,7 +30,8 @@
     "spectre"
   ],
   "activationEvents": [
-    "onCommand:spectre.openPreview"
+    "onCommand:spectre.openPreview",
+    "onCommand:spectre.openGit"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -150,6 +151,12 @@
         "title": "Spectre: Open Preview",
         "category": "Spectre",
         "icon": "$(eye)"
+      },
+      {
+        "command": "spectre.openGit",
+        "title": "Spectre: Open Git Workspace",
+        "category": "Spectre",
+        "icon": "$(source-control)"
       }
     ],
     "menus": {

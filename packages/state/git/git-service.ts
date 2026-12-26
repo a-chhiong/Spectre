@@ -1,0 +1,210 @@
+import { BehaviorSubject } from 'rxjs';
+import { debounceTime } from 'rxjs/operators';
+import type { ProjectRecord } from '../../core/types/workspace';
+import type {
+  GitBranch,
+  GitCapabilities,
+  GitCommit,
+  GitLogEntry,
+  GitMode,
+  GitReflogEntry,
+  GitRemoteInfo,
+  GitStash,
+  GitStatus,
+  GitTag
+} from '../../core/git/types';
+import { projectManager } from '../project-manager';
+import type { GitProvider } from './git-provider';
+
+export type GitProviderFactory = (project: ProjectRecord) => GitProvider;
+
+const EMPTY_STATUS: GitStatus = {
+  isRepo: false,
+  branch: '',
+  ahead: 0,
+  behind: 0,
+  diverged: false,
+  detachedHead: null,
+  paused: null,
+  files: [],
+  dirtyCount: 0,
+  stagedCount: 0,
+  unstagedCount: 0,
+  conflictedCount: 0
+};
+
+const EMPTY_CAPABILITIES: GitCapabilities = {
+  remotes: false,
+  hooks: false,
+  nativeTerminal: false,
+  interactiveRebase: false,
+  lineStage: true,
+  blame: false,
+  realReflog: false,
+  exportZipWithGit: false
+};
+
+export class GitService {
+  readonly provider$ = new BehaviorSubject<GitProvider | null>(null);
+  readonly activeMode$ = new BehaviorSubject<GitMode>('sandbox');
+  readonly capabilities$ = new BehaviorSubject<GitCapabilities>(EMPTY_CAPABILITIES);
+  readonly repoInitialized$ = new BehaviorSubject<boolean>(false);
+  readonly status$ = new BehaviorSubject<GitStatus>(EMPTY_STATUS);
+  readonly commits$ = new BehaviorSubject<GitCommit[]>([]);
+  readonly branches$ = new BehaviorSubject<GitBranch[]>([]);
+  readonly tags$ = new BehaviorSubject<GitTag[]>([]);
+  readonly stashes$ = new BehaviorSubject<GitStash[]>([]);
+  readonly reflog$ = new BehaviorSubject<GitReflogEntry[]>([]);
+  readonly remotes$ = new BehaviorSubject<GitRemoteInfo[]>([]);
+  readonly logs$ = new BehaviorSubject<GitLogEntry[]>([]);
+  readonly hasUnreadLogError$ = new BehaviorSubject<boolean>(false);
+  readonly busy$ = new BehaviorSubject<boolean>(false);
+  readonly lastError$ = new BehaviorSubject<string | null>(null);
+
+  private unsubLog: (() => void) | null = null;
+  private bound = false;
+  private externalProvider = false;
+  private providerFactory: GitProviderFactory | null = null;
+  private lastBoundKey = '';
+
+  setProviderFactory(factory: GitProviderFactory): void {
+    this.providerFactory = factory;
+    if (this.bound && !this.externalProvider) {
+      this.syncFromProjectManager();
+    }
+  }
+
+  private syncFromProjectManager(): void {
+    if (this.externalProvider || !this.providerFactory) return;
+    const key = projectManager.currentProjectKey$.value;
+    const project = projectManager.projects$.value.find((p) => p.key === key);
+    if (!project) return;
+    const bindingId = `${projectManager.isTauri ? 'disk' : 'sandbox'}:${project.key}:${project.rootPath || ''}`;
+    if (bindingId === this.lastBoundKey && this.provider$.value) return;
+    this.lastBoundKey = bindingId;
+
+    this.attachProvider(this.providerFactory(project));
+    void this.refreshAll();
+  }
+
+  bindToProjectManager(): void {
+    if (this.bound || this.externalProvider) return;
+    this.bound = true;
+
+    const syncProvider = () => this.syncFromProjectManager();
+
+    if (
+      !projectManager.currentProjectKey$ ||
+      !projectManager.projects$ ||
+      !projectManager.files$
+    ) {
+      return;
+    }
+    projectManager.currentProjectKey$.subscribe(syncProvider);
+    projectManager.projects$.subscribe(syncProvider);
+    projectManager.files$.pipe(debounceTime(350)).subscribe(() => {
+      if (this.provider$.value && this.repoInitialized$.value) {
+        void this.refreshStatusOnly();
+      }
+    });
+    this.syncFromProjectManager();
+  }
+
+  /**
+   * Used by host wrappers (e.g., VS Code VSIX webview) to plug in a host-bridged CliGitProvider.
+   */
+  setExternalProvider(provider: GitProvider): void {
+    this.externalProvider = true;
+    this.attachProvider(provider);
+    void this.refreshAll();
+  }
+
+  private attachProvider(provider: GitProvider): void {
+    if (this.unsubLog) {
+      this.unsubLog();
+      this.unsubLog = null;
+    }
+    this.provider$.next(provider);
+    this.activeMode$.next(provider.mode);
+    this.capabilities$.next(provider.capabilities);
+    this.logs$.next([]);
+    this.hasUnreadLogError$.next(false);
+    this.lastError$.next(null);
+
+    this.unsubLog = provider.onLog((entry) => {
+      const next = [entry, ...this.logs$.value].slice(0, 80);
+      this.logs$.next(next);
+      if (entry.exitCode !== 0) {
+        this.hasUnreadLogError$.next(true);
+      }
+    });
+  }
+
+  clearUnreadErrors(): void {
+    this.hasUnreadLogError$.next(false);
+  }
+
+  clearLogs(): void {
+    this.logs$.next([]);
+    this.hasUnreadLogError$.next(false);
+  }
+
+  toggleLogExpanded(id: number): void {
+    this.logs$.next(
+      this.logs$.value.map((e) => (e.id === id ? { ...e, expanded: !e.expanded } : e))
+    );
+  }
+
+  async refreshStatusOnly(): Promise<void> {
+    const provider = this.provider$.value;
+    if (!provider) return;
+    try {
+      const status = await provider.getStatus();
+      this.status$.next(status);
+      this.repoInitialized$.next(status.isRepo);
+    } catch (err) {
+      this.lastError$.next(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async refreshAll(): Promise<void> {
+    const provider = this.provider$.value;
+    if (!provider) return;
+    this.busy$.next(true);
+    this.lastError$.next(null);
+    try {
+      const status = await provider.getStatus();
+      this.status$.next(status);
+      this.repoInitialized$.next(status.isRepo);
+      if (!status.isRepo) {
+        this.commits$.next([]);
+        this.branches$.next([]);
+        this.tags$.next([]);
+        this.stashes$.next([]);
+        this.reflog$.next([]);
+        this.remotes$.next([]);
+        return;
+      }
+      const [commits, branches, tags, stashes, reflog, remotes] = await Promise.all([
+        provider.getCommits({ limit: 150 }),
+        provider.getBranches(),
+        provider.getTags(),
+        provider.getStashes(),
+        provider.getReflog(20),
+        provider.getRemotes()
+      ]);
+      this.commits$.next(commits);
+      this.branches$.next(branches);
+      this.tags$.next(tags);
+      this.stashes$.next(stashes);
+      this.reflog$.next(reflog);
+      this.remotes$.next(remotes);
+    } catch (err) {
+      this.lastError$.next(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.busy$.next(false);
+    }
+  }
+}
+
+export const gitService = new GitService();

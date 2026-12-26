@@ -8,6 +8,8 @@ declare global {
     };
     __SPECTRE_BOOT__?: {
       theme?: 'light' | 'dark';
+      mode?: 'preview' | 'git';
+      cwd?: string;
       settings?: {
         tableStyle?: string;
         mermaidLightTheme?: string;
