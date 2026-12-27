@@ -14,7 +14,8 @@ function scriptJson(value: unknown): string {
 export function buildWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
-  settings: SpectreSettingsPayload
+  settings: SpectreSettingsPayload,
+  options: { mode?: 'preview' | 'git'; cwd?: string } = {}
 ): string {
   const nonce = getNonce();
   const distUri = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
@@ -31,9 +32,12 @@ export function buildWebviewHtml(
     vendorBase,
     swaggerCssUri
   };
+  const mode = options.mode === 'git' ? 'git' : 'preview';
   const boot = {
     theme: getTheme(),
-    settings
+    settings,
+    mode,
+    cwd: options.cwd
   };
 
   return /* html */ `<!DOCTYPE html>
@@ -52,7 +56,7 @@ export function buildWebviewHtml(
       worker-src ${webview.cspSource} blob:;
       frame-src 'self' ${webview.cspSource} data: blob:;"
   />
-  <title>Spectre Preview</title>
+  <title>${mode === 'git' ? 'Spectre Git' : 'Spectre Preview'}</title>
   <link rel="stylesheet" href="${cssUri}" />
   <script nonce="${nonce}">
     window.__ASSETS__ = ${scriptJson(assets)};

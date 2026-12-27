@@ -41,18 +41,35 @@ export class WorkspaceSearchPanel extends LitElement {
       min-height: 0;
       display: flex;
       flex-direction: column;
-      padding: 7px 6px 0;
+      box-sizing: border-box;
+    }
+    .search-strip {
+      height: var(--strip-h, 32px);
+      flex: 0 0 var(--strip-h, 32px);
+      padding: 0 5px;
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid var(--border, #e3e6ea);
+      box-sizing: border-box;
+    }
+    .search-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 6px 6px 0;
       box-sizing: border-box;
     }
     .search-box {
+      flex: 1;
       display: flex;
       align-items: center;
       gap: 6px;
-      height: 30px;
-      margin: 2px 2px 6px;
+      height: 24px;
+      margin: 0;
       padding: 0 7px;
       border: 1px solid var(--border, #e3e6ea);
-      border-radius: 8px;
+      border-radius: 6px;
       background: var(--bg-input, #ffffff);
       color: var(--text-3, #8a93a0);
       transition: border-color 0.12s ease, box-shadow 0.12s ease;
@@ -342,19 +359,22 @@ export class WorkspaceSearchPanel extends LitElement {
       : `${this._results.length} match(es) in ${groups.length} file(s)`;
     return html`
       <div class="search-panel">
-        <div class="search-box">
-          ${shellIcon('search')}
-          <input
-            type="text"
-            placeholder="Search workspace…"
-            aria-label="Search workspace"
-            autocomplete="off"
-            spellcheck="false"
-            .value=${this.query}
-            @input=${this.handleQueryInput}
-          />
-          <span class="search-kbd">⌘⇧F</span>
+        <div class="search-strip">
+          <div class="search-box">
+            ${shellIcon('search')}
+            <input
+              type="text"
+              placeholder="Search workspace…"
+              aria-label="Search workspace"
+              autocomplete="off"
+              spellcheck="false"
+              .value=${this.query}
+              @input=${this.handleQueryInput}
+            />
+            <span class="search-kbd">⌘⇧F</span>
+          </div>
         </div>
+        <div class="search-body">
         <div class="search-options" role="group" aria-label="Search options">
           <button class="opt-btn ${this.caseSensitive ? 'active' : ''}" title="Match case" aria-label="Match case" aria-pressed=${this.caseSensitive} @click=${() => this.toggleOption('caseSensitive')}>Aa</button>
           <button class="opt-btn ${this.wholeWord ? 'active' : ''}" title="Match whole word" aria-label="Match whole word" aria-pressed=${this.wholeWord} @click=${() => this.toggleOption('wholeWord')}>ab</button>
@@ -385,6 +405,7 @@ export class WorkspaceSearchPanel extends LitElement {
                   </div>
                 `
               )}
+        </div>
         </div>
       </div>
     `;

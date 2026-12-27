@@ -1,7 +1,9 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
+import { gitService } from '../../../../packages/state/git/git-service';
 import { showToast } from '../../../../packages/ui/toast';
+import { shellIcon } from '../../../../packages/ui/shell-icons';
 import type { FsStatus, ProjectRecord, StorageMode } from '../../../../packages/core/types/workspace';
 
 export class ExplorerStatusFoot extends LitElement {
@@ -10,7 +12,12 @@ export class ExplorerStatusFoot extends LitElement {
     currentKey: { type: String },
     mode: { type: String },
     fsStatus: { type: String },
-    dirtyPaths: { type: Array }
+    dirtyPaths: { type: Array },
+    gitInitialized: { type: Boolean },
+    gitBranch: { type: String },
+    gitDetachedSha: { type: String },
+    gitAhead: { type: Number },
+    gitBehind: { type: Number }
   };
 
   declare projects: ProjectRecord[];
@@ -18,6 +25,11 @@ export class ExplorerStatusFoot extends LitElement {
   declare mode: StorageMode;
   declare fsStatus: FsStatus;
   declare dirtyPaths: string[];
+  declare gitInitialized: boolean;
+  declare gitBranch: string;
+  declare gitDetachedSha: string;
+  declare gitAhead: number;
+  declare gitBehind: number;
 
   private subs: Subscription[] = [];
 
@@ -102,6 +114,48 @@ export class ExplorerStatusFoot extends LitElement {
       font-weight: 650;
       margin-left: 2px;
     }
+    .foot-row {
+      display: flex;
+      align-items: center;
+      border-top: 1px solid var(--border, #e3e6ea);
+      background: var(--bg-chrome, #f7f8fa);
+      height: 30px;
+    }
+    .foot-row .foot {
+      border-top: 0;
+      flex: 1;
+      min-width: 0;
+    }
+    .branch-chip {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      margin-right: 6px;
+      padding: 0 6px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-2, #5b6471);
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .branch-chip:hover {
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
+    }
+    .branch-chip.is-detached {
+      color: var(--amber, #d97706);
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+    .branch-chip .ic {
+      width: 11px;
+      height: 11px;
+      display: block;
+    }
     @media (max-width: 720px) {
       .foot {
         height: 40px;
@@ -119,6 +173,11 @@ export class ExplorerStatusFoot extends LitElement {
     this.mode = 'virtual';
     this.fsStatus = 'ready';
     this.dirtyPaths = [];
+    this.gitInitialized = false;
+    this.gitBranch = '';
+    this.gitDetachedSha = '';
+    this.gitAhead = 0;
+    this.gitBehind = 0;
   }
 
   connectedCallback(): void {
@@ -128,7 +187,14 @@ export class ExplorerStatusFoot extends LitElement {
       projectManager.currentProjectKey$.subscribe((k) => (this.currentKey = k)),
       projectManager.projectMode$.subscribe((m) => (this.mode = m)),
       projectManager.fsStatus$.subscribe((s) => (this.fsStatus = s)),
-      projectManager.dirtyPaths$.subscribe((p) => (this.dirtyPaths = p))
+      projectManager.dirtyPaths$.subscribe((p) => (this.dirtyPaths = p)),
+      gitService.repoInitialized$.subscribe((v) => (this.gitInitialized = v)),
+      gitService.status$.subscribe((st) => {
+        this.gitBranch = st.branch;
+        this.gitDetachedSha = st.detachedHead?.shortSha || '';
+        this.gitAhead = st.ahead;
+        this.gitBehind = st.behind;
+      })
     );
   }
 
@@ -232,20 +298,42 @@ export class ExplorerStatusFoot extends LitElement {
       : `${modeLabel} · ${stateText} — click to save`;
 
     return html`
-      <div
-        class="foot"
-        role="button"
-        tabindex="0"
-        title=${actionLabel}
-        aria-label=${actionLabel}
-        @click=${this.handleClick}
-        @keydown=${this.handleKeydown}
-      >
-        <span class="status-dot ${dotClass}"></span>
-        <span class="foot-mode">${modeLabel}</span>
-        <span class="foot-sep">·</span>
-        <span class="foot-state ${stateClass}">${stateText}</span>
-        ${actionText ? html`<span class="foot-action">· ${actionText}</span>` : ''}
+      <div class="foot-row">
+        <div
+          class="foot"
+          role="button"
+          tabindex="0"
+          title=${actionLabel}
+          aria-label=${actionLabel}
+          @click=${this.handleClick}
+          @keydown=${this.handleKeydown}
+        >
+          <span class="status-dot ${dotClass}"></span>
+          <span class="foot-mode">${modeLabel}</span>
+          <span class="foot-sep">·</span>
+          <span class="foot-state ${stateClass}">${stateText}</span>
+          ${actionText ? html`<span class="foot-action">· ${actionText}</span>` : ''}
+        </div>
+        ${this.gitInitialized && this.gitBranch
+          ? html`
+              <button
+                type="button"
+                class="branch-chip ${this.gitDetachedSha ? 'is-detached' : ''}"
+                title=${this.gitDetachedSha ? `HEAD detached at ${this.gitDetachedSha} — open Source Control` : `Branch ${this.gitBranch} — open Source Control`}
+                @click=${() =>
+                  this.dispatchEvent(
+                    new CustomEvent('explorer-view-request', {
+                      detail: { view: 'git' },
+                      bubbles: true,
+                      composed: true
+                    })
+                  )}
+              >
+                ${shellIcon(this.gitDetachedSha ? 'commit' : 'branch', 'ic')}
+                <span>${this.gitDetachedSha ? `HEAD · ${this.gitDetachedSha}` : this.gitBranch}</span>
+              </button>
+            `
+          : ''}
       </div>
     `;
   }

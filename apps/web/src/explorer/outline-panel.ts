@@ -47,18 +47,22 @@ export class OutlinePanel extends LitElement {
       overflow: hidden;
     }
     .outline-head {
-      padding: 7px 6px 6px;
+      height: var(--strip-h, 32px);
+      flex: 0 0 var(--strip-h, 32px);
+      padding: 0 5px;
+      display: flex;
+      align-items: center;
       border-bottom: 1px solid var(--border, #e3e6ea);
-      flex-shrink: 0;
+      box-sizing: border-box;
     }
     .outline-head input {
       width: 100%;
-      height: 30px;
+      height: 24px;
       box-sizing: border-box;
       padding: 0 8px;
       font-size: 11.5px;
       border: 1px solid var(--border, #e3e6ea);
-      border-radius: 8px;
+      border-radius: 6px;
       background: var(--bg-input, #ffffff);
       color: var(--text, #1c2026);
       outline: none;

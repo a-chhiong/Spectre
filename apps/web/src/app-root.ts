@@ -5,6 +5,11 @@ import { WorkspaceContext } from './workspace-context';
 import { projectManager } from '../../../packages/state/project-manager';
 import { commandService } from '../../../packages/state/commands';
 import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from '../../../packages/state/settings';
+import { gitService } from '../../../packages/state/git/git-service';
+import { updateService } from '../../../packages/state/update-service';
+import { showToast } from '../../../packages/ui/toast';
+import { BrowserSandboxGitProvider } from '../../../packages/state/git/browser-git-provider';
+import { createTauriGitProvider } from '../../../packages/state/git/tauri-git-provider';
 import { findPointerLine } from '../../../packages/core/workspace/symbol-refs';
 import { resolvePath } from '../../../packages/core/workspace/path-utils';
 import { gotoLineWhenReady } from './editor/editor-tools';
@@ -20,7 +25,7 @@ import './explorer/project-manager-view';
 import './explorer/workspace-search-panel';
 
 const LAYOUTS = ['split', 'editor', 'preview'] as const;
-const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects'] as const;
+const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects', 'git'] as const;
 type AppLayout = (typeof LAYOUTS)[number];
 type ExplorerView = (typeof EXPLORER_VIEWS)[number];
 
@@ -90,6 +95,8 @@ export class AppRoot extends LitElement {
   private _keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private _beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
   private _unlistenClose: (() => void) | null = null;
+  private _updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
+  private _gitWorkspaceLoaded = false;
   private _destroyed = false;
   private _isHandlingClose = false;
 
@@ -105,7 +112,7 @@ export class AppRoot extends LitElement {
 
     let savedLayout: AppLayout = 'split';
     let savedOpen: string | null = null;
-    let savedView: ExplorerView = 'files';
+    let savedView: ExplorerView = projectManager.isTauri ? 'projects' : 'files';
     try {
       const layoutRaw = localStorage.getItem('spectre_layout');
       if (isAppLayout(layoutRaw)) savedLayout = layoutRaw;
@@ -119,7 +126,10 @@ export class AppRoot extends LitElement {
 
     this.explorerView = savedView;
     this.layout = savedLayout;
-    this.treeVisible = savedOpen !== null ? savedOpen === 'true' : initialWidth >= 1024;
+    this.treeVisible =
+      savedOpen !== null
+        ? savedOpen === 'true'
+        : projectManager.isTauri || initialWidth >= 1024;
     this.phoneMode = isPhone;
     this._desktopSnapshot = null;
     if (isPhone) {
@@ -164,6 +174,7 @@ export class AppRoot extends LitElement {
     // Catch global dialog requests from anywhere in the app tree
     this.addEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.addEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
+    this.addEventListener('git-open-file', this.handleGitOpenFile);
 
     this.registerGlobalCommands();
 
@@ -191,6 +202,11 @@ export class AppRoot extends LitElement {
         if (key === 'o') {
           e.preventDefault();
           this.toggleExplorerView('outline');
+          return;
+        }
+        if (key === 'g') {
+          e.preventDefault();
+          this.toggleExplorerView('git');
           return;
         }
         if (key === 'm') {
@@ -223,10 +239,77 @@ export class AppRoot extends LitElement {
 
     if (projectManager.isTauri) {
       void this._setupTauriCloseGuard();
+      this._updateCheckTimer = setTimeout(() => {
+        this._updateCheckTimer = null;
+        if (this._destroyed) return;
+        void updateService.checkForUpdates({ manual: false }).then((info) => {
+          if (info && updateService.hasVisibleUpdate()) {
+            showToast(
+              `Spectre v${info.latestVersion} is available — open Preferences to download.`,
+              'info'
+            );
+          }
+        });
+      }, 2500);
     }
 
+    gitService.setProviderFactory((project) => {
+      if (projectManager.isTauri && project.rootPath) {
+        return createTauriGitProvider(project.rootPath, {
+          readText: async (relPath) => {
+            const f = projectManager.files$.value.find((x) => x.path === relPath);
+            return f ? f.content : null;
+          },
+          writeText: async (relPath, content) => {
+            const existing = projectManager.files$.value.find((f) => f.path === relPath);
+            if (existing) await projectManager.applyWorkspaceEdits([{ path: relPath, content }]);
+            else await projectManager.createFile(relPath, 'file', content);
+          },
+          deletePath: async (relPath) => {
+            await projectManager.deleteFile(relPath, 'file');
+          }
+        });
+      }
+      return new BrowserSandboxGitProvider({
+        projectKey: project.key,
+        getFiles: async () =>
+          projectManager.files$.value.map((f) => ({
+            path: f.path,
+            content: f.content,
+            type: f.type
+          })),
+        writeFile: async (relPath, content) => {
+          const existing = projectManager.files$.value.find((f) => f.path === relPath);
+          if (existing) await projectManager.applyWorkspaceEdits([{ path: relPath, content }]);
+          else await projectManager.createFile(relPath, 'file', content);
+        },
+        deleteFile: async (relPath) => {
+          const existing = projectManager.files$.value.find((f) => f.path === relPath);
+          if (existing) await projectManager.deleteFile(relPath, existing.type);
+        }
+      });
+    });
+
     // Bootstrap database and load active projects
+    if (this.explorerView === 'git') {
+      this.ensureGitWorkspaceLoaded();
+    }
+    document.getElementById('boot-splash')?.remove();
     await projectManager.init();
+    if (projectManager.isTauri && projectManager.projects$.value.length === 0) {
+      this.explorerView = 'projects';
+      this.treeVisible = true;
+    }
+  }
+
+  firstUpdated(): void {
+    document.getElementById('boot-splash')?.remove();
+  }
+
+  private ensureGitWorkspaceLoaded(): void {
+    if (this._gitWorkspaceLoaded) return;
+    this._gitWorkspaceLoaded = true;
+    void import('../../../packages/preview/git/git-workspace');
   }
 
   private async _setupTauriCloseGuard(): Promise<void> {
@@ -293,6 +376,7 @@ export class AppRoot extends LitElement {
     this.removeEventListener('open-ref-file', this.handleOpenRefFile);
     this.removeEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.removeEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
+    this.removeEventListener('git-open-file', this.handleGitOpenFile);
     if (this._windowOpenRefHandler) {
       window.removeEventListener('spectre-open-ref', this._windowOpenRefHandler);
     }
@@ -310,6 +394,10 @@ export class AppRoot extends LitElement {
     if (this._unlistenClose) {
       this._unlistenClose();
       this._unlistenClose = null;
+    }
+    if (this._updateCheckTimer !== null) {
+      clearTimeout(this._updateCheckTimer);
+      this._updateCheckTimer = null;
     }
   }
 
@@ -348,6 +436,7 @@ export class AppRoot extends LitElement {
 
   showExplorerView(view: unknown): void {
     if (!isExplorerView(view)) return;
+    if (view === 'git') this.ensureGitWorkspaceLoaded();
     this.explorerView = view;
     this.treeVisible = true;
     this.persistExplorer();
@@ -359,6 +448,7 @@ export class AppRoot extends LitElement {
     if (this.treeVisible && this.explorerView === view) {
       this.treeVisible = false;
     } else {
+      if (view === 'git') this.ensureGitWorkspaceLoaded();
       this.explorerView = view;
       this.treeVisible = true;
     }
@@ -464,6 +554,13 @@ export class AppRoot extends LitElement {
       resolve(null);
     }
   }
+
+  handleGitOpenFile = (e: Event): void => {
+    const path = (e as CustomEvent<{ path?: string }>).detail?.path;
+    if (!path) return;
+    this.showExplorerView('files');
+    projectManager.openTab(path);
+  };
 
   handleFilePicked = (): void => {
     if (
@@ -585,6 +682,14 @@ export class AppRoot extends LitElement {
         run: () => this.showExplorerView('outline')
       }),
       commandService.register({
+        id: 'explorer.git',
+        title: 'Show Source Control (Git)',
+        category: 'View',
+        shortcut: 'Ctrl+Shift+G',
+        keywords: 'git source control commit diff branch',
+        run: () => this.toggleExplorerView('git')
+      }),
+      commandService.register({
         id: 'view.toggleTheme',
         title: 'Toggle Light / Dark Theme',
         category: 'View',
@@ -628,6 +733,23 @@ export class AppRoot extends LitElement {
         title: 'Reset Font Size',
         category: 'Settings',
         run: () => settingsService.resetFontSize()
+      }),
+      commandService.register({
+        id: 'app.checkForUpdates',
+        title: 'Check for Updates',
+        category: 'App',
+        keywords: 'update version release upgrade desktop',
+        run: () => {
+          void updateService.checkForUpdates({ manual: true }).then((info) => {
+            if (info?.hasUpdate) {
+              showToast(`Spectre v${info.latestVersion} is available!`, 'info');
+            } else if (info) {
+              showToast(`You are on the latest version (v${info.currentVersion}).`, 'success');
+            } else {
+              showToast(updateService.lastError$.value || 'Could not check for updates.', 'error');
+            }
+          });
+        }
       })
     ];
     const styles: TableStyle[] = ['unified', 'github', 'striped', 'bordered', 'minimal'];
@@ -784,6 +906,7 @@ export class AppRoot extends LitElement {
         ></activity-rail>
 
         <workspace-layout
+          ?hidden=${this.explorerView === 'git'}
           .treeVisible=${this.treeVisible}
           .editorVisible=${editorVisible}
           .previewVisible=${previewVisible}
@@ -803,6 +926,10 @@ export class AppRoot extends LitElement {
 
           <code-viewer slot="preview"></code-viewer>
         </workspace-layout>
+
+        ${this.explorerView === 'git'
+          ? html`<spectre-git-workspace></spectre-git-workspace>`
+          : ''}
       </div>
 
       <command-palette></command-palette>

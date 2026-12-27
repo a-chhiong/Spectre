@@ -3,7 +3,7 @@
 :root {
   /* Common typography and sizing */
   --font-sans: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Fira Code', Consolas, Monaco, 'Andale Mono', monospace;
+  --font-mono: Consolas, 'Cascadia Mono', 'Fira Code', ui-monospace, Monaco, monospace;
   /* Preview content typography (Markdown Preview Kit / VS Code preview parity) */
   --viewer-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif;
   --viewer-font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;

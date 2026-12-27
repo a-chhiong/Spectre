@@ -1,0 +1,135 @@
+import { BehaviorSubject } from 'rxjs';
+import { DEFAULT_LATEST_RELEASE_URL, sanitizeReleaseUrl } from '../core/shared/semver';
+import { projectManager } from './project-manager';
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseName: string;
+  releaseNotes: string;
+  publishedAt: string;
+}
+
+export type UpdateInvoker = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+export interface CheckForUpdatesOptions {
+  manual?: boolean;
+  force?: boolean;
+  invoker?: UpdateInvoker;
+  nowMs?: number;
+}
+
+const DISMISSED_KEY = 'spectre_dismissed_update_version';
+const LAST_CHECK_KEY = 'spectre_last_update_check_ts';
+export const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+
+function readStorage(key: string): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  } catch {
+    // ignore storage failures
+  }
+}
+
+async function defaultTauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+export class UpdateService {
+  readonly updateInfo$ = new BehaviorSubject<UpdateInfo | null>(null);
+  readonly checking$ = new BehaviorSubject<boolean>(false);
+  readonly lastError$ = new BehaviorSubject<string | null>(null);
+  readonly dismissedVersion$ = new BehaviorSubject<string>(readStorage(DISMISSED_KEY));
+
+  async checkForUpdates(options: CheckForUpdatesOptions = {}): Promise<UpdateInfo | null> {
+    const manual = Boolean(options.manual);
+    const force = Boolean(options.force);
+    const invoker = options.invoker;
+    const nowMs = options.nowMs ?? Date.now();
+
+    if (!invoker && !projectManager.isTauri) {
+      return null;
+    }
+
+    if (!manual && !force) {
+      const lastTsRaw = Number(readStorage(LAST_CHECK_KEY));
+      if (Number.isFinite(lastTsRaw) && lastTsRaw > 0 && nowMs - lastTsRaw < UPDATE_CHECK_INTERVAL_MS) {
+        return this.updateInfo$.value;
+      }
+    }
+
+    if (this.checking$.value) {
+      return this.updateInfo$.value;
+    }
+
+    this.checking$.next(true);
+    this.lastError$.next(null);
+
+    try {
+      const call = invoker ?? defaultTauriInvoke;
+      const raw = await call<UpdateInfo>('check_for_update');
+      const normalized: UpdateInfo = {
+        currentVersion: String(raw?.currentVersion ?? ''),
+        latestVersion: String(raw?.latestVersion ?? ''),
+        hasUpdate: Boolean(raw?.hasUpdate),
+        releaseUrl: sanitizeReleaseUrl(String(raw?.releaseUrl ?? DEFAULT_LATEST_RELEASE_URL)),
+        releaseName: String(raw?.releaseName ?? ''),
+        releaseNotes: String(raw?.releaseNotes ?? ''),
+        publishedAt: String(raw?.publishedAt ?? '')
+      };
+      this.updateInfo$.next(normalized);
+      writeStorage(LAST_CHECK_KEY, String(nowMs));
+      return normalized;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (manual) {
+        this.lastError$.next(msg || 'Could not check for updates.');
+      }
+      return null;
+    } finally {
+      this.checking$.next(false);
+    }
+  }
+
+  dismissUpdate(version: string): void {
+    const cleaned = version.trim();
+    this.dismissedVersion$.next(cleaned);
+    writeStorage(DISMISSED_KEY, cleaned);
+  }
+
+  hasVisibleUpdate(): boolean {
+    const info = this.updateInfo$.value;
+    if (!info || !info.hasUpdate || !info.latestVersion) return false;
+    return info.latestVersion !== this.dismissedVersion$.value;
+  }
+
+  async openReleasePage(url?: string, invoker?: UpdateInvoker): Promise<void> {
+    const safeUrl = sanitizeReleaseUrl(url ?? this.updateInfo$.value?.releaseUrl ?? DEFAULT_LATEST_RELEASE_URL);
+    if (invoker || projectManager.isTauri) {
+      try {
+        const call = invoker ?? defaultTauriInvoke;
+        await call('open_external_url', { url: safeUrl });
+        return;
+      } catch {
+        // fall through to browser open if available
+      }
+    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
+  }
+}
+
+export const updateService = new UpdateService();

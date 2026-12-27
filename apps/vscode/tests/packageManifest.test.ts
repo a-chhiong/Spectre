@@ -6,14 +6,23 @@ import { describe, expect, it } from 'vitest';
 const manifestPath = fileURLToPath(new URL('../package.json', import.meta.url));
 const extensionRoot = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+  activationEvents?: string[];
   contributes: {
-    commands: { command: string }[];
+    commands: { command: string; title: string; category?: string }[];
+    keybindings?: { command: string; key: string; mac?: string }[];
+    viewsContainers?: { activitybar?: { id: string; title: string; icon: string }[] };
+    views?: Record<string, { id: string; name: string }[]>;
     customEditors: {
       viewType: string;
       selector: { filenamePattern?: string }[];
       priority?: string;
     }[];
-    menus: { 'editor/title': { command: string; when?: string }[] };
+    menus: {
+      'editor/title': { command: string; when?: string }[];
+      'scm/title'?: { command: string; group?: string }[];
+      'view/title'?: { command: string; when?: string; group?: string }[];
+      'explorer/context'?: { command: string; group?: string }[];
+    };
     languages?: { id?: string; configuration?: string; extensions?: string[] }[];
     grammars?: {
       language?: string;
@@ -149,5 +158,29 @@ describe('PlantUML/Mermaid syntax highlighting contributions', () => {
     expect(notices).toContain('Copyright (c) 2018 Brian Pruitt-Goddard');
     expect(notices).toContain('Copyright (c) 2009-2024, Arnaud Roques');
     expect(notices).toContain('Copyright (c) 2014-2018 Michael Daines');
+  });
+});
+
+describe('Spectre Git discoverability contributions', () => {
+  it('registers Activity Bar container, sidebar view, SCM/Explorer menus, keybinding, and startup activation', () => {
+    expect(manifest.activationEvents).toContain('onStartupFinished');
+    expect(manifest.activationEvents).toContain('onView:spectre.gitSidebar');
+    expect(manifest.activationEvents).toContain('onCommand:spectre.openGit');
+
+    const container = manifest.contributes.viewsContainers?.activitybar?.find((c) => c.id === 'spectre');
+    expect(container).toBeDefined();
+    expect(fs.existsSync(path.join(extensionRoot, container!.icon))).toBe(true);
+
+    const view = manifest.contributes.views?.spectre?.find((v) => v.id === 'spectre.gitSidebar');
+    expect(view).toBeDefined();
+
+    expect(manifest.contributes.menus['scm/title']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
+    expect(manifest.contributes.menus['view/title']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
+    expect(manifest.contributes.menus['view/title']?.some((m) => m.command === 'spectre.refreshGitSidebar')).toBe(true);
+    expect(manifest.contributes.menus['explorer/context']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
+
+    const kb = manifest.contributes.keybindings?.find((k) => k.command === 'spectre.openGit');
+    expect(kb?.key).toBe('ctrl+alt+g');
+    expect(kb?.mac).toBe('cmd+alt+g');
   });
 });

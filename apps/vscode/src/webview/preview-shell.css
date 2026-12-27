@@ -43,7 +43,13 @@ html:root {
   --bg-primary: var(--viewer-canvas);
   --bg-secondary: var(--viewer-surface-raised);
   --bg-tertiary: var(--viewer-surface-strong);
+  --bg-canvas: var(--viewer-canvas);
+  --bg-panel: var(--viewer-surface-raised);
+  --bg-subtle: var(--viewer-surface);
   --border-color: var(--viewer-border);
+  --font-sans: var(--viewer-font-sans);
+  --font-mono: var(--viewer-font-mono);
+  --accent-color-rgb: 14, 165, 180;
 
   /* Map Quiet Rails chrome tokens onto VS Code's preview palette. */
   --bg-chrome: var(--viewer-surface-raised);

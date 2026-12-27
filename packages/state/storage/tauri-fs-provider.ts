@@ -14,11 +14,22 @@ import type { StorageProvider, UnwatchFn, WriteFileResult } from './storage-prov
 const IGNORED_NAMES = new Set([
   '.git',
   'node_modules',
+  'target',
   'dist',
+  'build',
   'out',
   '.next',
   '.nuxt',
   '.cache',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.gradle',
+  '.idea',
+  '.vs',
+  'coverage',
+  'bin',
+  'obj',
   '.DS_Store',
   'Thumbs.db'
 ]);
@@ -119,6 +130,36 @@ export class TauriFSStorageProvider implements StorageProvider {
   async listFiles(project: ProjectRecord): Promise<WorkspaceFile[]> {
     const rootPath = project.rootPath;
     if (!rootPath) return [];
+
+    // Fast path: single native Rust recursive scan (1 IPC call instead of thousands).
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const entries = await invoke<
+        Array<{
+          path: string;
+          entryType: 'dir' | 'file';
+          content: string;
+          updatedAt: number;
+          diskMtimeMs?: number | null;
+        }>
+      >('scan_workspace_folder', { rootPath });
+      return entries.map((entry) => ({
+        projectKey: project.key,
+        path: entry.path,
+        content: entry.content,
+        type: entry.entryType === 'dir' ? 'dir' : 'file',
+        updatedAt: entry.updatedAt || Date.now(),
+        ...(entry.entryType === 'file' && entry.diskMtimeMs != null
+          ? { diskMtimeMs: entry.diskMtimeMs }
+          : {})
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('FOLDER_NOT_FOUND')) {
+        throw new Error('FOLDER_NOT_FOUND');
+      }
+      // Fallback to plugin-fs walk when native command is unavailable (e.g. mocked tests)
+    }
 
     const fs = await import('@tauri-apps/plugin-fs');
     const rootExists = await fs.exists(rootPath);

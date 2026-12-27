@@ -3,6 +3,15 @@ import type { TableStyle } from '../core/markdown/markdown-render';
 
 export type MermaidThemeChoice = 'vscode' | 'spectre' | 'neutral' | 'default' | 'base' | 'forest' | 'dark';
 export type MermaidFitMode = 'fit' | 'actual' | 'stretch';
+export type CodeFontChoice = 'consolas' | 'cascadia' | 'fira' | 'jetbrains' | 'system';
+
+export const CODE_FONT_CHOICES: Array<{ id: CodeFontChoice; label: string; stack: string }> = [
+  { id: 'consolas', label: 'Consolas', stack: "Consolas, 'Cascadia Mono', 'SF Mono', ui-monospace, monospace" },
+  { id: 'cascadia', label: 'Cascadia Mono', stack: "'Cascadia Mono', Consolas, 'SF Mono', ui-monospace, monospace" },
+  { id: 'fira', label: 'Fira Code', stack: "'Fira Code', Consolas, 'Cascadia Mono', ui-monospace, monospace" },
+  { id: 'jetbrains', label: 'JetBrains Mono', stack: "'JetBrains Mono', Consolas, ui-monospace, monospace" },
+  { id: 'system', label: 'System Mono', stack: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" }
+];
 
 export const MERMAID_THEME_CHOICES: MermaidThemeChoice[] = [
   'vscode',
@@ -111,6 +120,15 @@ function readPlantUmlMaxSvgSize(): number {
   );
 }
 
+function readCodeFont(): CodeFontChoice {
+  const raw = readStorage('spectre_code_font', 'consolas');
+  return CODE_FONT_CHOICES.some((c) => c.id === raw) ? (raw as CodeFontChoice) : 'consolas';
+}
+
+function resolveCodeFontStack(choice: CodeFontChoice): string {
+  return CODE_FONT_CHOICES.find((c) => c.id === choice)?.stack ?? CODE_FONT_CHOICES[0].stack;
+}
+
 class SettingsService {
   readonly spellcheck$ = new BehaviorSubject<boolean>(readBool('spectre_spellcheck', true));
   readonly hybridMarkdown$ = new BehaviorSubject<boolean>(readBool('spectre_hybrid_markdown', false));
@@ -122,6 +140,7 @@ class SettingsService {
   readonly mermaidFit$ = new BehaviorSubject<MermaidFitMode>(readMermaidFit());
   readonly plantumlMaxSvgSize$ = new BehaviorSubject<number>(readPlantUmlMaxSvgSize());
   readonly tintColor$ = new BehaviorSubject<string>(readTintColor());
+  readonly codeFont$ = new BehaviorSubject<CodeFontChoice>(readCodeFont());
 
   constructor() {
     this.applyTypography();
@@ -131,8 +150,12 @@ class SettingsService {
   private applyTypography(): void {
     if (typeof document === 'undefined') return;
     const size = this.fontSize$.value;
+    const stack = resolveCodeFontStack(this.codeFont$.value);
     const root = document.documentElement;
     root.style.setProperty('--editor-font-size', `${size}px`);
+    root.style.setProperty('--git-code-size', `${Math.max(11, size - 1)}px`);
+    root.style.setProperty('--font-mono', stack);
+    root.style.setProperty('--git-code-font', stack);
     root.style.setProperty('--preview-font-scale', String((size / 14).toFixed(2)));
   }
 
@@ -238,6 +261,13 @@ class SettingsService {
 
   resetTintColor(): void {
     this.setTintColor('');
+  }
+
+  setCodeFont(choice: CodeFontChoice): void {
+    const valid = CODE_FONT_CHOICES.some((c) => c.id === choice) ? choice : 'consolas';
+    this.codeFont$.next(valid);
+    writeStorage('spectre_code_font', valid);
+    this.applyTypography();
   }
 }
 

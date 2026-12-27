@@ -81,7 +81,7 @@ const hostShimsPlugin = {
     build.onResolve({ filter: /(?:^|\/)state\/platform(?:\.[cm]?[jt]s)?$/ }, () => ({
       path: path.join(extensionRoot, 'src', 'webview', 'shims', 'platform-shim.ts')
     }));
-    build.onResolve({ filter: /(?:^|\/)state\/project-manager(?:\.[cm]?[jt]s)?$/ }, () => ({
+    build.onResolve({ filter: /(?:^|\/)(?:state\/|\.\.\/)project-manager(?:\.[cm]?[jt]s)?$/ }, () => ({
       path: path.join(extensionRoot, 'src', 'webview', 'shims', 'project-manager-shim.ts')
     }));
   }

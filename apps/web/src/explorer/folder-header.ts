@@ -57,26 +57,26 @@ export class FolderHeader extends LitElement {
     .strip-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       flex: 0 0 auto;
     }
     .strip-right {
       margin-left: auto;
     }
     .icon-btn {
-      width: 28px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
       flex: 0 0 auto;
       padding: 0;
-      border: 1px solid var(--border, #e3e6ea);
+      border: 0;
       border-radius: 6px;
-      background: var(--bg-canvas-muted, #f5f6f8);
+      background: transparent;
       color: var(--text-2, #5b6471);
       display: inline-grid;
       place-items: center;
       cursor: pointer;
       box-sizing: border-box;
-      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+      transition: background 0.12s ease, color 0.12s ease;
     }
     .icon-btn .ic {
       width: 14px;
@@ -90,12 +90,11 @@ export class FolderHeader extends LitElement {
     }
     .icon-btn:hover:not(:disabled) {
       background: var(--bg-hover, #ebeef2);
-      border-color: var(--border-strong, #cfd4db);
       color: var(--text, #1c2026);
     }
     .icon-btn:disabled {
-      opacity: 0.35;
-      cursor: default;
+      opacity: 0.42;
+      cursor: not-allowed;
     }
     .icon-btn:focus-visible {
       outline: 2px solid var(--accent, #0ea5b4);

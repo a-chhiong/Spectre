@@ -1,8 +1,8 @@
 {
   "name": "spectre",
   "displayName": "Spectre",
-  "description": "Local-first preview workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
-  "version": "0.2.2",
+  "description": "Local-first preview and Git workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
+  "version": "0.3.0",
   "publisher": "a-chhiong",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -27,10 +27,18 @@
     "yaml",
     "json",
     "preview",
+    "git",
+    "git-graph",
+    "diff",
+    "merge-conflict",
     "spectre"
   ],
   "activationEvents": [
-    "onCommand:spectre.openPreview"
+    "onStartupFinished",
+    "onView:spectre.gitSidebar",
+    "onCommand:spectre.openPreview",
+    "onCommand:spectre.openGit",
+    "onCommand:spectre.refreshGitSidebar"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -144,12 +152,48 @@
         "priority": "option"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "spectre",
+          "title": "Spectre",
+          "icon": "media/spectre-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "spectre": [
+        {
+          "id": "spectre.gitSidebar",
+          "name": "Git Workspace"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "spectre.openPreview",
-        "title": "Spectre: Open Preview",
+        "title": "Open Preview",
         "category": "Spectre",
         "icon": "$(eye)"
+      },
+      {
+        "command": "spectre.openGit",
+        "title": "Open Git Workspace",
+        "category": "Spectre",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "spectre.refreshGitSidebar",
+        "title": "Refresh Git Status",
+        "category": "Spectre",
+        "icon": "$(refresh)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "spectre.openGit",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g"
       }
     ],
     "menus": {
@@ -158,6 +202,30 @@
           "command": "spectre.openPreview",
           "when": "resourceExtname =~ /^\\.(md|markdown|puml|plantuml|wsd|pu|iuml|mmd|mermaid|yaml|yml|json|dbml|html|htm)$/",
           "group": "navigation@2"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "spectre.openGit",
+          "group": "navigation@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "spectre.openGit",
+          "when": "view == spectre.gitSidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spectre.refreshGitSidebar",
+          "when": "view == spectre.gitSidebar",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "spectre.openGit",
+          "group": "7_modification@1"
         }
       ]
     },

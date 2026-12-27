@@ -7,15 +7,15 @@
     <meta name="description" content="Spectre — local-first workspace for Markdown, DBML, OpenAPI and diagram documentation." />
     <meta name="color-scheme" content="light dark" />
     <title>Spectre - API & Documentation Workspace</title>
-    
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
-    
+    <link rel="stylesheet" href="./src/styles/boot.css" />
+
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
     <app-root></app-root>
+    <div id="boot-splash" class="boot-splash" role="status" aria-label="Loading Spectre">
+      <div class="boot-splash-ring"></div>
+      <span>Loading Spectre…</span>
+    </div>
   </body>
 </html>

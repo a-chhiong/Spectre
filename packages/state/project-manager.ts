@@ -1276,6 +1276,12 @@ export class ProjectManager {
     const filesToSave: WorkspaceFile[] = [];
     const projectKey = makeProjectKey();
     let projName = 'Imported Folder';
+    let hasNativeGitDir = false;
+    const IGNORED_DIRS = new Set([
+      '.git', 'node_modules', 'target', '.next', '.nuxt', '.cache',
+      '.venv', 'venv', '__pycache__', '.gradle', '.idea', '.vs',
+      'coverage', 'bin', 'obj', '__MACOSX'
+    ]);
 
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i] as File & { webkitRelativePath?: string };
@@ -1294,8 +1300,13 @@ export class ProjectManager {
       const cleanSegments = cleanPath.split('/');
       const filename = cleanSegments.pop() || '';
 
+      if (cleanSegments.includes('.git') || filename === '.git') {
+        hasNativeGitDir = true;
+        continue;
+      }
+
       if (
-        cleanSegments.includes('__MACOSX') ||
+        cleanSegments.some((seg) => IGNORED_DIRS.has(seg)) ||
         filename === '.DS_Store' ||
         filename.startsWith('._') ||
         cleanPath.endsWith('.DS_Store')
@@ -1334,6 +1345,14 @@ export class ProjectManager {
 
     if (filesToSave.length === 0) {
       throw new Error('No files found in folder.');
+    }
+
+    if (hasNativeGitDir) {
+      try {
+        localStorage.setItem(`spectre_native_git_dir_${projectKey}`, '1');
+      } catch {
+        // ignore storage failures
+      }
     }
 
     const project: ProjectRecord = {

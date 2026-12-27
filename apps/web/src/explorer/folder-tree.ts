@@ -424,6 +424,7 @@ export class FolderTree extends LitElement {
     const root: TreeNode = { name: '', type: 'dir', children: {}, path: '' };
 
     files.forEach((file) => {
+      if (file.path === '.git' || file.path.startsWith('.git/')) return;
       const parts = file.path.split('/');
       let current = root;
       parts.forEach((part, index) => {

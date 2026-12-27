@@ -1,11 +1,17 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
-import { settingsService } from '../../../../packages/state/settings';
+import {
+  settingsService,
+  CODE_FONT_CHOICES,
+  type CodeFontChoice
+} from '../../../../packages/state/settings';
+import { gitService } from '../../../../packages/state/git/git-service';
+import { updateService, type UpdateInfo } from '../../../../packages/state/update-service';
 import { shellIcon } from '../../../../packages/ui/shell-icons';
 import packageJson from '../../../../package.json';
 
-export type ExplorerView = 'files' | 'search' | 'outline' | 'projects';
+export type ExplorerView = 'files' | 'search' | 'outline' | 'projects' | 'git';
 export type LayoutMode = 'split' | 'editor' | 'preview';
 
 const icon = (name: string, className = 'ic'): TemplateResult => shellIcon(name, className);
@@ -22,7 +28,15 @@ export class ActivityRail extends LitElement {
     fontSize: { type: Number },
     lineNumbers: { type: Boolean },
     spellcheck: { type: Boolean },
-    scrollSync: { type: Boolean }
+    scrollSync: { type: Boolean },
+    codeFont: { type: String },
+    gitDirtyCount: { type: Number },
+    gitConflictCount: { type: Number },
+    gitInitialized: { type: Boolean },
+    updateInfo: { type: Object },
+    updateChecking: { type: Boolean },
+    updateError: { type: String },
+    dismissedUpdateVersion: { type: String }
   };
 
   declare explorerOpen: boolean;
@@ -36,6 +50,14 @@ export class ActivityRail extends LitElement {
   declare lineNumbers: boolean;
   declare spellcheck: boolean;
   declare scrollSync: boolean;
+  declare codeFont: CodeFontChoice;
+  declare gitDirtyCount: number;
+  declare gitConflictCount: number;
+  declare gitInitialized: boolean;
+  declare updateInfo: UpdateInfo | null;
+  declare updateChecking: boolean;
+  declare updateError: string | null;
+  declare dismissedUpdateVersion: string;
 
   private subs: Subscription[] = [];
   private _clickOutside?: (e: Event) => void;
@@ -136,6 +158,27 @@ export class ActivityRail extends LitElement {
       width: 2px;
       border-radius: 0 2px 2px 0;
       background: var(--accent, #0ea5b4);
+    }
+    .rail-badge {
+      position: absolute;
+      top: 2px;
+      right: 1px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: var(--accent, #0ea5b4);
+      color: #fff;
+      font-size: 8.5px;
+      font-weight: 700;
+      line-height: 14px;
+      text-align: center;
+      border: 1.5px solid var(--bg-rail, #eef0f3);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+    .rail-badge.is-conflict {
+      background: var(--danger, #d14343);
     }
     .rail-btn[aria-expanded='true'] {
       background: var(--bg-hover, #ebeef2);
@@ -311,6 +354,17 @@ export class ActivityRail extends LitElement {
       min-width: 0;
       white-space: nowrap;
     }
+    .pref-select {
+      height: 24px;
+      max-width: 132px;
+      padding: 0 4px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 6px;
+      background: var(--bg-canvas-muted, #f5f6f8);
+      color: var(--text, #1c2026);
+      font-family: var(--font-sans);
+      font-size: 11px;
+    }
     .pref-stepper {
       display: inline-flex;
       align-items: center;
@@ -384,6 +438,72 @@ export class ActivityRail extends LitElement {
     }
     .pref-row-toggle:hover .switch {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #0ea5b4) 13%, transparent);
+    }
+    .rail-update-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent, #0ea5b4);
+      box-shadow: 0 0 0 2px var(--bg-rail, #eef0f3);
+      pointer-events: none;
+    }
+    .prefs-update-card {
+      margin: 4px 6px 6px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent, #0ea5b4) 38%, var(--border, #e3e6ea));
+      background: color-mix(in srgb, var(--accent, #0ea5b4) 9%, var(--bg-raised, #fff));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .prefs-update-title {
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--text, #1c2026);
+    }
+    .prefs-update-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .prefs-update-btn {
+      flex: 1;
+      height: 24px;
+      padding: 0 8px;
+      border: 1px solid var(--border, #e3e6ea);
+      border-radius: 6px;
+      background: var(--bg-raised, #fff);
+      color: var(--text, #1c2026);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 550;
+      cursor: pointer;
+    }
+    .prefs-update-btn:hover:not(:disabled) {
+      background: var(--bg-hover, #ebeef2);
+    }
+    .prefs-update-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .prefs-update-btn.primary {
+      border-color: var(--accent, #0ea5b4);
+      background: var(--accent, #0ea5b4);
+      color: #fff;
+    }
+    .prefs-update-btn.primary:hover:not(:disabled) {
+      filter: brightness(0.95);
+    }
+    .prefs-update-meta {
+      padding: 0 8px 4px;
+      font-size: 10.5px;
+      color: var(--text-3, #8a93a0);
+    }
+    .prefs-update-meta.is-error {
+      color: var(--danger, #d14343);
     }
 
     @media (max-width: 720px) {
@@ -486,6 +606,14 @@ export class ActivityRail extends LitElement {
     this.lineNumbers = true;
     this.spellcheck = true;
     this.scrollSync = true;
+    this.codeFont = 'consolas';
+    this.gitDirtyCount = 0;
+    this.gitConflictCount = 0;
+    this.gitInitialized = false;
+    this.updateInfo = null;
+    this.updateChecking = false;
+    this.updateError = null;
+    this.dismissedUpdateVersion = '';
   }
 
   connectedCallback(): void {
@@ -495,7 +623,17 @@ export class ActivityRail extends LitElement {
       projectManager.lineNumbers$.subscribe((value) => (this.lineNumbers = value)),
       settingsService.fontSize$.subscribe((value) => (this.fontSize = value)),
       settingsService.spellcheck$.subscribe((value) => (this.spellcheck = value)),
-      settingsService.scrollSync$.subscribe((value) => (this.scrollSync = value))
+      settingsService.scrollSync$.subscribe((value) => (this.scrollSync = value)),
+      settingsService.codeFont$.subscribe((value) => (this.codeFont = value)),
+      gitService.repoInitialized$.subscribe((v) => (this.gitInitialized = v)),
+      gitService.status$.subscribe((st) => {
+        this.gitDirtyCount = st.dirtyCount;
+        this.gitConflictCount = st.conflictedCount;
+      }),
+      updateService.updateInfo$.subscribe((info) => (this.updateInfo = info)),
+      updateService.checking$.subscribe((checking) => (this.updateChecking = checking)),
+      updateService.lastError$.subscribe((err) => (this.updateError = err)),
+      updateService.dismissedVersion$.subscribe((ver) => (this.dismissedUpdateVersion = ver))
     );
     this.isFullscreen = !!document.fullscreenElement;
     this._fullscreenChange = () => {
@@ -567,7 +705,9 @@ export class ActivityRail extends LitElement {
     id: ExplorerView,
     label: string,
     tip: string,
-    glyph: TemplateResult
+    glyph: TemplateResult,
+    badge?: number,
+    conflict?: boolean
   ): TemplateResult {
     const active = this.explorerOpen && this.explorerView === id;
     return html`
@@ -580,6 +720,9 @@ export class ActivityRail extends LitElement {
         @click=${() => this.emit('explorer-toggle', { view: id })}
       >
         ${glyph}
+        ${badge && badge > 0
+          ? html`<span class="rail-badge ${conflict ? 'is-conflict' : ''}">${badge > 99 ? '99+' : badge}</span>`
+          : ''}
       </button>
     `;
   }
@@ -618,6 +761,14 @@ export class ActivityRail extends LitElement {
             'Document outline',
             'Outline · ⌘⇧O',
             icon('outline')
+          )}
+          ${this.renderExplorerButton(
+            'git',
+            'Source Control',
+            'Source Control · ⌘⇧G',
+            icon('git'),
+            this.gitInitialized ? this.gitDirtyCount : 0,
+            this.gitConflictCount > 0
           )}
         </div>
 
@@ -690,13 +841,20 @@ export class ActivityRail extends LitElement {
         <div class="rail-bottom prefs-wrap">
           <button
             class="rail-btn rail-gear"
-            data-tip="Preferences"
-            aria-label="Preferences"
+            data-tip=${this.updateInfo?.hasUpdate && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
+              ? `Preferences · Update available (v${this.updateInfo.latestVersion})`
+              : 'Preferences'}
+            aria-label=${this.updateInfo?.hasUpdate && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
+              ? `Preferences, update v${this.updateInfo.latestVersion} available`
+              : 'Preferences'}
             aria-haspopup="dialog"
             aria-expanded=${this.prefsOpen}
             @click=${this.togglePrefs}
           >
             ${icon('settings')}
+            ${this.updateInfo?.hasUpdate && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
+              ? html`<span class="rail-update-dot" aria-hidden="true"></span>`
+              : ''}
           </button>
           ${this.prefsOpen
             ? html`
@@ -728,6 +886,19 @@ export class ActivityRail extends LitElement {
                         @click=${() => settingsService.increaseFontSize()}
                       >A+</button>
                     </div>
+                  </div>
+                  <div class="pref-row">
+                    <span class="pref-label">Code / diff font</span>
+                    <select
+                      class="pref-select"
+                      aria-label="Code and diff font"
+                      @change=${(e: Event) =>
+                        settingsService.setCodeFont((e.target as HTMLSelectElement).value as CodeFontChoice)}
+                    >
+                      ${CODE_FONT_CHOICES.map(
+                        (c) => html`<option value=${c.id} ?selected=${c.id === this.codeFont}>${c.label}</option>`
+                      )}
+                    </select>
                   </div>
                   <button
                     type="button"
@@ -762,6 +933,48 @@ export class ActivityRail extends LitElement {
                     <span class="pref-label">Editor–preview scroll sync</span>
                     <span class="switch-btn" aria-hidden="true"><span class="switch"></span></span>
                   </button>
+                  ${projectManager.isTauri
+                    ? html`
+                        <div class="prefs-section">Updates</div>
+                        ${this.updateInfo?.hasUpdate &&
+                        this.updateInfo.latestVersion !== this.dismissedUpdateVersion
+                          ? html`
+                              <div class="prefs-update-card">
+                                <div class="prefs-update-title">
+                                  v${this.updateInfo.latestVersion} available
+                                </div>
+                                <div class="prefs-update-actions">
+                                  <button
+                                    type="button"
+                                    class="prefs-update-btn primary"
+                                    @click=${() => void updateService.openReleasePage()}
+                                  >Download Release</button>
+                                  <button
+                                    type="button"
+                                    class="prefs-update-btn"
+                                    @click=${() => updateService.dismissUpdate(this.updateInfo!.latestVersion)}
+                                  >Dismiss</button>
+                                </div>
+                              </div>
+                            `
+                          : ''}
+                        <div class="pref-row">
+                          <button
+                            type="button"
+                            class="prefs-update-btn"
+                            ?disabled=${this.updateChecking}
+                            @click=${() => void updateService.checkForUpdates({ manual: true })}
+                          >
+                            ${this.updateChecking ? 'Checking…' : 'Check for Updates'}
+                          </button>
+                        </div>
+                        ${this.updateError
+                          ? html`<div class="prefs-update-meta is-error">${this.updateError}</div>`
+                          : this.updateInfo && !this.updateInfo.hasUpdate
+                            ? html`<div class="prefs-update-meta">Up to date (v${packageJson.version})</div>`
+                            : ''}
+                      `
+                    : ''}
                 </div>
               `
             : ''}

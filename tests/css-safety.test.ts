@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasUnsafeCss, sanitizeCssText } from '../packages/core/shared/css-safety';
 
@@ -25,5 +27,10 @@ describe('CSS safety policy', () => {
       false
     );
     expect(sanitizeCssText('.x { background: url(#safe-fragment); }').safe).toBe(true);
+  });
+
+  it('keeps apps/web/index.html free of inline <style> tags to prevent Tauri CSP hash injection', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../apps/web/index.html'), 'utf8');
+    expect(html).not.toMatch(/<style\b/i);
   });
 });
