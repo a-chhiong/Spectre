@@ -18,6 +18,30 @@ import './layout/workspace-layout.js';
 import './layout/activity-rail';
 import '../../../packages/ui/app-dialog';
 
+// Mark light-DOM scroll containers with `.is-scrolling` briefly so the
+// auto-hiding scrollbar thumb stays visible while scrolling (matches md-table-scroll).
+if (typeof document !== 'undefined') {
+  const scrollFadeTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      target.classList.add('is-scrolling');
+      const previous = scrollFadeTimers.get(target);
+      if (previous) clearTimeout(previous);
+      scrollFadeTimers.set(
+        target,
+        setTimeout(() => {
+          target.classList.remove('is-scrolling');
+          scrollFadeTimers.delete(target);
+        }, 900)
+      );
+    },
+    { capture: true, passive: true }
+  );
+}
+
 // Load web fonts after first paint so desktop/offline startup never blocks.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   requestAnimationFrame(() => {

@@ -51,6 +51,7 @@ export class EditorController implements ReactiveController {
   hybridCompartment = new Compartment();
   private _suppressDocChange = false;
   private _scrollHandler: (() => void) | null = null;
+  private _scrollFadeTimer: ReturnType<typeof setTimeout> | null = null;
   private _resizeHandler: () => void = () => {};
 
   constructor(host: EditorControllerHost) {
@@ -127,9 +128,14 @@ export class EditorController implements ReactiveController {
   }
 
   private _destroyView(): void {
+    if (this._scrollFadeTimer) {
+      clearTimeout(this._scrollFadeTimer);
+      this._scrollFadeTimer = null;
+    }
     if (this.editorView) {
+      this.editorView.scrollDOM?.classList?.remove('is-scrolling');
       if (this._scrollHandler) {
-        this.editorView.scrollDOM.removeEventListener('scroll', this._scrollHandler);
+        this.editorView.scrollDOM?.removeEventListener('scroll', this._scrollHandler);
         this._scrollHandler = null;
       }
       this.editorView.destroy();
@@ -162,6 +168,12 @@ export class EditorController implements ReactiveController {
       window.dispatchEvent(new CustomEvent('spectre-editor-scroll', {
         detail: { ratio, path: this.host.activeFile ? this.host.activeFile.path : '' }
       }));
+      scroller.classList.add('is-scrolling');
+      if (this._scrollFadeTimer) clearTimeout(this._scrollFadeTimer);
+      this._scrollFadeTimer = setTimeout(() => {
+        scroller.classList.remove('is-scrolling');
+        this._scrollFadeTimer = null;
+      }, 900);
     };
     this.editorView.scrollDOM.addEventListener('scroll', this._scrollHandler, { passive: true });
     this._emitCursorLine();

@@ -84,11 +84,43 @@ export class OutlinePanel extends LitElement {
       gap: 1px;
     }
     .outline-list::-webkit-scrollbar {
-      width: 6px;
+      width: 10px;
+      height: 10px;
+      background: transparent;
+    }
+    .outline-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .outline-list::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .outline-list::-webkit-scrollbar-corner {
+      background: transparent;
     }
     .outline-list::-webkit-scrollbar-thumb {
-      background: var(--border, #e3e6ea);
-      border-radius: 3px;
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    .outline-list:hover::-webkit-scrollbar-thumb,
+    .outline-list:focus-within::-webkit-scrollbar-thumb,
+    .outline-list.is-scrolling::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-clip: padding-box;
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      .outline-list {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+      }
+      .outline-list:hover,
+      .outline-list:focus-within,
+      .outline-list.is-scrolling {
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+      }
     }
     .item {
       display: flex;

@@ -41,14 +41,7 @@
   }
 }
 
-/* Hide scrollbar for Chrome, Safari and Opera (wide tables opt back in) */
-#previewer-target::-webkit-scrollbar,
-#previewer-target *:not(.md-table-scroll)::-webkit-scrollbar {
-  display: none;
-}
-
+/* Preview scrollbars use the global thin auto-hiding style (see main.css). */
 #previewer-target {
-  /* Hide scrollbar for Firefox and IE/Edge */
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  overscroll-behavior: contain;
 }

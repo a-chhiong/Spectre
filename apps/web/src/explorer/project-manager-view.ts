@@ -1,12 +1,140 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
-import { projectManager } from '../../../../packages/state/project-manager';
+import { projectManager, IMPORT_IGNORED_DIRS } from '../../../../packages/state/project-manager';
 import { requestDialog } from '../../../../packages/ui/dialog';
 import type { PromptSelectResult } from '../../../../packages/ui/app-dialog';
 import { showToast } from '../../../../packages/ui/toast';
 import { PROJECT_TEMPLATES, type ProjectTemplateId } from '../../../../packages/core/workspace/project-templates';
 import { shellIcon } from '../../../../packages/ui/shell-icons';
 import type { ProjectRecord, StorageMode } from '../../../../packages/core/types/workspace';
+
+interface DroppedEntryFile {
+  file: File;
+  relativePath: string;
+}
+
+type DropInspection =
+  | { kind: 'folder'; files: File[] }
+  | { kind: 'zip'; file: File }
+  | { kind: 'error'; message: string };
+
+function withRelativePath(file: File, relativePath: string): File {
+  try {
+    Object.defineProperty(file, 'webkitRelativePath', {
+      value: relativePath,
+      configurable: true
+    });
+    return file;
+  } catch {
+    const clone = new File([file], file.name, {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+    try {
+      Object.defineProperty(clone, 'webkitRelativePath', {
+        value: relativePath,
+        configurable: true
+      });
+    } catch {
+      // Ignore read-only webkitRelativePath implementations.
+    }
+    return clone;
+  }
+}
+
+function readFileEntry(entry: FileSystemFileEntry): Promise<File> {
+  return new Promise((resolve, reject) => entry.file(resolve, reject));
+}
+
+function readDirectoryBatch(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
+  return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+}
+
+async function collectDroppedDirectory(
+  dir: FileSystemDirectoryEntry,
+  prefix: string,
+  out: DroppedEntryFile[]
+): Promise<void> {
+  const reader = dir.createReader();
+  for (;;) {
+    const batch = await readDirectoryBatch(reader);
+    if (batch.length === 0) break;
+    for (const entry of batch) {
+      const relativePath = `${prefix}/${entry.name}`;
+      if (entry.isDirectory) {
+        if (entry.name === '.git') {
+          // Preserve native .git detection without traversing binary packfiles.
+          out.push({
+            file: new File([''], 'HEAD'),
+            relativePath: `${relativePath}/HEAD`
+          });
+          continue;
+        }
+        if (IMPORT_IGNORED_DIRS.has(entry.name)) continue;
+        await collectDroppedDirectory(entry as FileSystemDirectoryEntry, relativePath, out);
+      } else if (entry.isFile) {
+        const file = await readFileEntry(entry as FileSystemFileEntry);
+        out.push({ file, relativePath });
+      }
+    }
+  }
+}
+
+async function inspectDrop(dataTransfer: DataTransfer | null): Promise<DropInspection> {
+  if (!dataTransfer) {
+    return { kind: 'error', message: 'Drop a folder or a .zip file to import.' };
+  }
+
+  const entries: FileSystemEntry[] = [];
+  const fallbackFiles: File[] = [];
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+  for (const item of items) {
+    if (item.kind !== 'file') continue;
+    const entry = typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
+    if (entry) {
+      entries.push(entry);
+    } else {
+      const file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+      if (file) fallbackFiles.push(file);
+    }
+  }
+  if (entries.length === 0 && fallbackFiles.length === 0 && dataTransfer.files) {
+    fallbackFiles.push(...Array.from(dataTransfer.files));
+  }
+
+  const topLevelCount = entries.length || fallbackFiles.length;
+  if (topLevelCount === 0) {
+    return { kind: 'error', message: 'Drop a folder or a .zip file to import.' };
+  }
+  if (topLevelCount > 1) {
+    return { kind: 'error', message: 'Drop one folder or one .zip file at a time.' };
+  }
+
+  if (entries.length === 1) {
+    const entry = entries[0];
+    if (entry.isFile) {
+      const file = await readFileEntry(entry as FileSystemFileEntry);
+      return /\.zip$/i.test(file.name)
+        ? { kind: 'zip', file }
+        : { kind: 'error', message: 'Drop a folder or a .zip file to import.' };
+    }
+    if (entry.isDirectory) {
+      const collected: DroppedEntryFile[] = [];
+      await collectDroppedDirectory(entry as FileSystemDirectoryEntry, entry.name, collected);
+      const files = collected.map(({ file, relativePath }) => withRelativePath(file, relativePath));
+      if (files.length === 0) {
+        return { kind: 'error', message: 'No importable files found in that folder.' };
+      }
+      return { kind: 'folder', files };
+    }
+    return { kind: 'error', message: 'Drop a folder or a .zip file to import.' };
+  }
+
+  const file = fallbackFiles[0];
+  return /\.zip$/i.test(file.name)
+    ? { kind: 'zip', file }
+    : { kind: 'error', message: 'Drop a folder or a .zip file to import.' };
+}
 
 export class ProjectManagerView extends LitElement {
   static properties = {
@@ -15,7 +143,8 @@ export class ProjectManagerView extends LitElement {
     mode: { type: String },
     filter: { type: String },
     highlightIndex: { type: Number },
-    contextMenu: { type: Object }
+    contextMenu: { type: Object },
+    dragActive: { type: Boolean, state: true }
   };
 
   declare projects: ProjectRecord[];
@@ -24,10 +153,12 @@ export class ProjectManagerView extends LitElement {
   declare filter: string;
   declare highlightIndex: number;
   declare contextMenu: { x: number; y: number; project: ProjectRecord } | null;
+  declare dragActive: boolean;
 
   private subs: Subscription[] = [];
   private _onWindowClick?: () => void;
   private _onWindowKeydown?: (e: KeyboardEvent) => void;
+  private dragDepth = 0;
 
   static styles = css`
     :host {
@@ -43,12 +174,48 @@ export class ProjectManagerView extends LitElement {
       box-sizing: border-box;
     }
     .pm-panel {
+      position: relative;
       flex: 1;
       min-height: 0;
       display: flex;
       flex-direction: column;
       padding: 0;
       box-sizing: border-box;
+    }
+    .drop-overlay {
+      position: absolute;
+      inset: 6px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 16px;
+      border: 1.5px dashed var(--accent, #0ea5b4);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--accent, #0ea5b4) 10%, var(--bg-chrome, #f7f8fa));
+      color: var(--accent-fg, #087f8c);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      pointer-events: none;
+    }
+    .drop-overlay .ic {
+      width: 22px;
+      height: 22px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .drop-overlay small {
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--text-2, #5b6471);
     }
     .project-toolbar {
       height: var(--strip-h, 32px);
@@ -168,8 +335,45 @@ export class ProjectManagerView extends LitElement {
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 0 1px 12px 0;
-      scrollbar-width: thin;
-      scrollbar-color: color-mix(in srgb, var(--text-3, #8a93a0) 38%, transparent) transparent;
+    }
+    .project-list::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      background: transparent;
+    }
+    .project-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .project-list::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .project-list::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .project-list::-webkit-scrollbar-thumb {
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    .project-list:hover::-webkit-scrollbar-thumb,
+    .project-list:focus-within::-webkit-scrollbar-thumb,
+    .project-list.is-scrolling::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-clip: padding-box;
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      .project-list {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+      }
+      .project-list:hover,
+      .project-list:focus-within,
+      .project-list.is-scrolling {
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+      }
     }
     .project-row {
       position: relative;
@@ -215,39 +419,35 @@ export class ProjectManagerView extends LitElement {
       font-weight: 600;
     }
     .project-row-remove {
-      width: 0;
+      width: 24px;
       height: 22px;
-      flex: 0 0 auto;
+      flex: 0 0 24px;
       padding: 0;
-      margin: 0;
+      margin-right: 4px;
       border: 0;
       border-radius: 5px;
-      overflow: hidden;
-      opacity: 0;
-      pointer-events: none;
+      opacity: 0.58;
       background: transparent;
       color: var(--text-3, #8a93a0);
       display: inline-grid;
       place-items: center;
       cursor: pointer;
-      transition: width 0.14s ease, opacity 0.14s ease, margin 0.14s ease, background 0.12s ease, color 0.12s ease;
+      transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
     }
     .project-row:hover .project-row-remove,
-    .project-row:focus-within .project-row-remove {
-      width: 24px;
-      margin-right: 4px;
+    .project-row:focus-within .project-row-remove,
+    .project-row.is-selected .project-row-remove {
       opacity: 1;
-      pointer-events: auto;
     }
     .project-row-remove:hover {
       background: color-mix(in srgb, var(--danger, #d14343) 12%, transparent);
       color: var(--danger, #d14343);
     }
+    .project-row.is-physical .project-row-remove:hover {
+      background: var(--bg-hover, #ebeef2);
+      color: var(--text, #1c2026);
+    }
     .project-row-remove:focus-visible {
-      width: 24px;
-      margin-right: 4px;
-      opacity: 1;
-      pointer-events: auto;
       outline: 2px solid var(--accent, #0ea5b4);
       outline-offset: -1px;
     }
@@ -303,14 +503,6 @@ export class ProjectManagerView extends LitElement {
       width: 13px;
       height: 13px;
       flex-shrink: 0;
-    }
-    @media (hover: none) {
-      .project-row-remove {
-        width: 24px;
-        margin-right: 4px;
-        opacity: 0.72;
-        pointer-events: auto;
-      }
     }
     .project-item .item-icon {
       width: 15px;
@@ -401,6 +593,7 @@ export class ProjectManagerView extends LitElement {
     this.filter = '';
     this.highlightIndex = 0;
     this.contextMenu = null;
+    this.dragActive = false;
   }
 
   connectedCallback(): void {
@@ -427,6 +620,8 @@ export class ProjectManagerView extends LitElement {
     super.disconnectedCallback();
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
+    this.dragDepth = 0;
+    this.dragActive = false;
     if (this._onWindowClick) window.removeEventListener('click', this._onWindowClick);
     if (this._onWindowKeydown) window.removeEventListener('keydown', this._onWindowKeydown);
   }
@@ -570,17 +765,31 @@ export class ProjectManagerView extends LitElement {
     this.renderRoot.querySelector<HTMLInputElement>('#pm-folder-input')?.click();
   }
 
+  private async importFolderFiles(files: FileList | File[]): Promise<void> {
+    try {
+      await projectManager.importProjectFolder(files);
+      this.openFilesView();
+      showToast('Imported folder', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  private async importZipFile(file: File): Promise<void> {
+    try {
+      await projectManager.importProjectZip(file);
+      this.openFilesView();
+      showToast('Imported project archive', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
   private async handleFolderUpload(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement;
     const files = input.files;
     if (files && files.length > 0) {
-      try {
-        await projectManager.importProjectFolder(files);
-        this.openFilesView();
-        showToast('Imported folder', 'success');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error');
-      }
+      await this.importFolderFiles(files);
     }
     input.value = '';
   }
@@ -593,15 +802,60 @@ export class ProjectManagerView extends LitElement {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (file) {
-      try {
-        await projectManager.importProjectZip(file);
-        this.openFilesView();
-        showToast('Imported project archive', 'success');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error');
-      }
+      await this.importZipFile(file);
     }
     input.value = '';
+  }
+
+  private hasFileDrag(e: DragEvent): boolean {
+    const dt = e.dataTransfer;
+    if (!dt) return false;
+    if (dt.types && Array.from(dt.types).includes('Files')) return true;
+    return Boolean((dt.items && dt.items.length > 0) || (dt.files && dt.files.length > 0));
+  }
+
+  private handleDragEnter(e: DragEvent): void {
+    if (!this.hasFileDrag(e)) return;
+    e.preventDefault();
+    this.dragDepth += 1;
+    if (!this.dragActive) this.dragActive = true;
+  }
+
+  private handleDragOver(e: DragEvent): void {
+    if (!this.hasFileDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  private handleDragLeave(e: DragEvent): void {
+    if (!this.hasFileDrag(e)) return;
+    this.dragDepth = Math.max(0, this.dragDepth - 1);
+    if (this.dragDepth === 0) this.dragActive = false;
+  }
+
+  private async handleDrop(e: DragEvent): Promise<void> {
+    if (!this.hasFileDrag(e)) return;
+    e.preventDefault();
+    this.dragDepth = 0;
+    this.dragActive = false;
+    try {
+      const result = await inspectDrop(e.dataTransfer);
+      if (result.kind === 'error') {
+        showToast(result.message, 'info');
+        return;
+      }
+      if (result.kind === 'zip') {
+        await this.importZipFile(result.file);
+        return;
+      }
+      if (this.isPhysical()) {
+        showToast('Drop a .zip archive, or use Open folder to add a local folder.', 'info');
+        return;
+      }
+      await this.importFolderFiles(result.files);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
   }
 
   render(): TemplateResult {
@@ -612,7 +866,13 @@ export class ProjectManagerView extends LitElement {
     const openLabel = physical ? 'Open folder' : 'Load folder';
 
     return html`
-      <div class="pm-panel">
+      <div
+        class="pm-panel"
+        @dragenter=${this.handleDragEnter}
+        @dragover=${this.handleDragOver}
+        @dragleave=${this.handleDragLeave}
+        @drop=${(e: DragEvent) => void this.handleDrop(e)}
+      >
         <div class="project-toolbar" role="group" aria-label="Project actions">
           <button
             class="pt-btn"
@@ -662,7 +922,7 @@ export class ProjectManagerView extends LitElement {
                     : 'Delete project from browser sandbox';
                   return html`
                     <div
-                      class="project-row ${selected ? 'is-selected' : ''}"
+                      class="project-row ${selected ? 'is-selected' : ''} ${physical ? 'is-physical' : ''}"
                       @contextmenu=${(e: MouseEvent) => this.openRowContextMenu(e, p)}
                     >
                       <button
@@ -692,6 +952,20 @@ export class ProjectManagerView extends LitElement {
                 })}
           </div>
         </div>
+
+        ${this.dragActive
+          ? html`
+              <div class="drop-overlay" role="status" aria-live="polite">
+                ${shellIcon('import', 'ic')}
+                <span>${physical ? 'Drop a .zip to import' : 'Drop a folder or .zip to import'}</span>
+                <small>
+                  ${physical
+                    ? 'The archive is extracted into a folder you choose.'
+                    : 'It becomes a new browser-sandbox project.'}
+                </small>
+              </div>
+            `
+          : ''}
       </div>
 
       ${this.contextMenu

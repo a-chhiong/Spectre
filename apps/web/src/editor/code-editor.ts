@@ -146,17 +146,52 @@ export class CodeEditor extends LitElement {
       font-weight: 700;
     }
 
-    /* Unified Auto-hidden Scrollbar */
-    /* Hide scrollbar for Chrome, Safari and Opera */
-    .editor-container::-webkit-scrollbar,
-    .editor-container *::-webkit-scrollbar {
-      display: none;
+    /* Thin auto-hiding scrollbar (matches the markdown table scroller) */
+    .editor-container .cm-scroller::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      background: transparent;
     }
 
-    .editor-container {
-      /* Hide scrollbar for Firefox and IE/Edge */
-      -ms-overflow-style: none;
-      scrollbar-width: none;
+    .editor-container .cm-scroller::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .editor-container .cm-scroller::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    .editor-container .cm-scroller::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .editor-container .cm-scroller::-webkit-scrollbar-thumb {
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+
+    .editor-container .cm-scroller:hover::-webkit-scrollbar-thumb,
+    .editor-container .cm-scroller:focus-within::-webkit-scrollbar-thumb,
+    .editor-container .cm-scroller.is-scrolling::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-clip: padding-box;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+      .editor-container .cm-scroller {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+      }
+
+      .editor-container .cm-scroller:hover,
+      .editor-container .cm-scroller:focus-within,
+      .editor-container .cm-scroller.is-scrolling {
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+      }
     }
   `;
 

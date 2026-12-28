@@ -85,12 +85,45 @@ export class FolderTree extends LitElement {
       flex: 1;
       overflow-y: auto;
       padding: 7px 6px 12px;
-      -ms-overflow-style: none;
-      scrollbar-width: none;
     }
-    .tree-content::-webkit-scrollbar,
-    .tree-content *::-webkit-scrollbar {
+    .tree-content::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      background: transparent;
+    }
+    .tree-content::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .tree-content::-webkit-scrollbar-button {
       display: none;
+      width: 0;
+      height: 0;
+    }
+    .tree-content::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .tree-content::-webkit-scrollbar-thumb {
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    .tree-content:hover::-webkit-scrollbar-thumb,
+    .tree-content:focus-within::-webkit-scrollbar-thumb,
+    .tree-content.is-scrolling::-webkit-scrollbar-thumb {
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-clip: padding-box;
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      .tree-content {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+      }
+      .tree-content:hover,
+      .tree-content:focus-within,
+      .tree-content.is-scrolling {
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+      }
     }
 
     .node {

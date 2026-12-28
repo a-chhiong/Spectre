@@ -1,0 +1,945 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../packages/preview/git/git-workspace';
+import type { SpectreGitWorkspace } from '../packages/preview/git/git-workspace';
+import type { SpectreGitDialogs } from '../packages/ui/git/git-dialogs';
+import type { SpectreGitConsole } from '../packages/ui/git/git-console-window';
+import type { SpectreGitDiff } from '../packages/ui/git/git-diff-view';
+import type { SpectreGitGraph } from '../packages/ui/git/git-graph-view';
+import type { SpectreGitHistory } from '../packages/ui/git/git-history-view';
+import { gitService } from '../packages/state/git/git-service';
+import { projectManager } from '../packages/state/project-manager';
+import {
+  DEFAULT_COMMITS,
+  attachFakeGit,
+  createFakeGitProvider,
+  flushUi,
+  makeConflict,
+  makeDiff,
+  resetGitService,
+  type FakeGitProvider
+} from './helpers/fake-git-provider';
+
+async function mountWorkspace(): Promise<SpectreGitWorkspace> {
+  const el = document.createElement('spectre-git-workspace') as SpectreGitWorkspace;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  return el;
+}
+
+async function attachAndMount(provider: FakeGitProvider): Promise<SpectreGitWorkspace> {
+  await attachFakeGit(provider);
+  const el = await mountWorkspace();
+  await flushUi();
+  await el.updateComplete;
+  return el;
+}
+
+function query<T extends Element>(el: SpectreGitWorkspace, selector: string): T {
+  return el.renderRoot.querySelector(selector) as T;
+}
+
+function queryAll<T extends Element>(el: SpectreGitWorkspace, selector: string): NodeListOf<T> {
+  return el.renderRoot.querySelectorAll(selector) as NodeListOf<T>;
+}
+
+function buttonByText<T extends HTMLButtonElement = HTMLButtonElement>(
+  root: ParentNode,
+  text: string
+): T {
+  const btn = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.trim().includes(text)
+  );
+  if (!btn) throw new Error(`Button containing "${text}" not found`);
+  return btn as T;
+}
+
+function buttonByAria<T extends HTMLButtonElement = HTMLButtonElement>(
+  root: ParentNode,
+  label: string
+): T {
+  const btn = root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (!btn) throw new Error(`Button aria-label "${label}" not found`);
+  return btn as T;
+}
+
+function toastText(): string {
+  return Array.from(document.querySelectorAll('.spectre-toast'))
+    .map((t) => t.textContent)
+    .join(' | ');
+}
+
+function dispatchWindowEvent(el: HTMLElement, type: string, detail?: unknown): void {
+  el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+}
+
+describe('spectre-git-workspace', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    localStorage.clear();
+    projectManager.files$.next([]);
+    projectManager.currentProjectKey$.next('');
+    resetGitService();
+    // jsdom lacks pointer capture APIs used by splitters.
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    projectManager.files$.next([]);
+    projectManager.currentProjectKey$.next('');
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  describe('zero states & repository initialization', () => {
+    it('shows Open Projects when no provider is attached and emits explorer-view-request', async () => {
+      const el = await mountWorkspace();
+      expect(query(el, '.empty-title').textContent).toBe('Open a Project First');
+
+      const requested: Array<{ view: string }> = [];
+      el.addEventListener('explorer-view-request', (e) => {
+        requested.push((e as CustomEvent<{ view: string }>).detail);
+      });
+      buttonByText(query(el, '.empty-card'), 'Open Projects').click();
+      expect(requested).toEqual([{ view: 'projects' }]);
+    });
+
+    it('initializes a sandbox repo with the selected .gitignore preset and gates Clone without remotes', async () => {
+      const provider = createFakeGitProvider({
+        status: { isRepo: false, files: [], dirtyCount: 0, stagedCount: 0, unstagedCount: 0 },
+        capabilities: { remotes: false }
+      });
+      const el = await attachAndMount(provider);
+      expect(query(el, '.empty-title').textContent).toBe('Initialize or Clone a Repository');
+      expect(el.renderRoot.textContent).toContain('Browser Sandbox stores Git history locally');
+      expect(buttonByText(query(el, '.empty-card'), 'Clone…').disabled).toBe(true);
+
+      const select = query<HTMLSelectElement>(el, '.zero-state-select');
+      select.value = 'node';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      buttonByText(query(el, '.empty-card'), 'Initialize Repository').click();
+      await vi.waitFor(() => expect(provider.initRepo).toHaveBeenCalledWith('node'));
+    });
+
+    it('shows disk-mode copy, enables Clone with remotes, and detects uploaded native .git directories', async () => {
+      const diskProvider = createFakeGitProvider({
+        mode: 'disk',
+        status: { isRepo: false, files: [], dirtyCount: 0, stagedCount: 0, unstagedCount: 0 }
+      });
+      const el = await attachAndMount(diskProvider);
+      expect(el.renderRoot.textContent).toContain('This folder is not a Git repository yet');
+      const cloneBtn = buttonByText(query(el, '.empty-card'), 'Clone…');
+      expect(cloneBtn.disabled).toBe(false);
+      cloneBtn.click();
+      await el.updateComplete;
+      expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('clone');
+
+      // Sandbox upload containing native .git/ folder (via localStorage flag)
+      resetGitService();
+      const sandboxProvider = createFakeGitProvider({
+        status: { isRepo: false, files: [], dirtyCount: 0, stagedCount: 0, unstagedCount: 0 }
+      });
+      localStorage.setItem('spectre_native_git_dir_proj-x', '1');
+      projectManager.currentProjectKey$.next('proj-x');
+      el.remove();
+      const nativeEl = await attachAndMount(sandboxProvider);
+      expect(query(nativeEl, '.empty-title').textContent).toBe('Native .git Repository Detected');
+      expect(buttonByText(query(nativeEl, '.empty-card'), 'Initialize Sandbox Repo')).toBeTruthy();
+    });
+  });
+
+  describe('toolbar, popovers, console and dialogs', () => {
+    it('gates remote buttons, shows ahead badge, and opens fetch/pull/push/stash/undo dialogs', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      expect(query(el, '.badge-num').textContent).toBe('1');
+
+      const dialogs = () => query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+      buttonByAria(el.renderRoot, 'Fetch').click();
+      await el.updateComplete;
+      expect(dialogs().state.kind).toBe('fetch');
+      buttonByAria(el.renderRoot, 'Pull').click();
+      await el.updateComplete;
+      expect(dialogs().state.kind).toBe('pull');
+      buttonByAria(el.renderRoot, 'Push').click();
+      await el.updateComplete;
+      expect(dialogs().state.kind).toBe('push');
+
+      // Stash split button + recent stashes popover
+      buttonByAria(el.renderRoot, 'Stash options').click();
+      await el.updateComplete;
+      const popover = query(el, '.popover');
+      expect(popover.textContent).toContain('Recent Stashes');
+      expect(popover.textContent).toContain('WIP config tweaks');
+      buttonByText(popover, 'WIP docs').click();
+      await el.updateComplete;
+      expect(el.gitView).toBe('stashes');
+      expect(el.selectedStashIdx).toBe(1);
+
+      // Undo uses reflog[1] as target
+      buttonByAria(el.renderRoot, 'Undo').click();
+      await el.updateComplete;
+      expect(dialogs().state.kind).toBe('reset');
+      expect(dialogs().state.targetSha).toBe(DEFAULT_COMMITS[1].sha);
+
+      // Reflog menu lists entries and selecting one opens reset dialog
+      buttonByAria(el.renderRoot, 'Undo and reflog').click();
+      await el.updateComplete;
+      const undoPop = query(el, '.popover');
+      expect(buttonByText(undoPop, 'commit: feat: latest work')).toBeTruthy();
+      buttonByText(undoPop, 'commit: chore: root commit').click();
+      await el.updateComplete;
+      expect(dialogs().state.targetSha).toBe(DEFAULT_COMMITS[2].sha);
+    });
+
+    it('disables remote actions without remotes and push on detached HEAD', async () => {
+      const provider = createFakeGitProvider({
+        capabilities: { remotes: false },
+        status: {
+          detachedHead: { sha: DEFAULT_COMMITS[0].sha, shortSha: DEFAULT_COMMITS[0].shortSha, prevBranch: 'main' }
+        }
+      });
+      const el = await attachAndMount(provider);
+      expect(buttonByAria(el.renderRoot, 'Fetch').disabled).toBe(true);
+      expect(buttonByAria(el.renderRoot, 'Pull').disabled).toBe(true);
+      expect(buttonByAria(el.renderRoot, 'Push').disabled).toBe(true);
+    });
+
+    it('handles repo menu actions: refresh, new branch, export ZIP, and native terminal capability', async () => {
+      const provider = createFakeGitProvider({ capabilities: { nativeTerminal: true } });
+      const el = await attachAndMount(provider);
+      const createObjectUrl = vi.fn(() => 'blob:zip');
+      const revoke = vi.fn();
+      Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl });
+      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      const menu = query(el, '.popover');
+      expect(menu.textContent).toContain('Refresh status');
+      expect(menu.textContent).toContain('Clone repository…');
+      expect(menu.textContent).toContain('New branch…');
+      expect(menu.textContent).toContain('New tag…');
+      expect(menu.textContent).toContain('Interactive rebase…');
+      expect(menu.textContent).toContain('Export ZIP (.git/)…');
+      expect(menu.textContent).toContain('Open native terminal');
+
+      buttonByText(menu, 'Export ZIP (.git/)…').click();
+      await vi.waitFor(() => expect(provider.exportZipWithGit).toHaveBeenCalled());
+      expect(createObjectUrl).toHaveBeenCalled();
+      expect(clickSpy).toHaveBeenCalled();
+      expect(revoke).toHaveBeenCalledWith('blob:zip');
+      expect(toastText()).toContain('Exported ZIP including .git/');
+
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      buttonByText(query(el, '.popover'), 'Open native terminal').click();
+      expect(provider.openNativeTerminal).toHaveBeenCalled();
+
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      buttonByText(query(el, '.popover'), 'New branch…').click();
+      await el.updateComplete;
+      expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('branch');
+    });
+
+    it('toggles the console, clears unread errors on activity, and routes console child events', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      gitService.hasUnreadLogError$.next(true);
+      await el.updateComplete;
+      expect(query(el, '.badge-dot')).not.toBeNull();
+
+      buttonByAria(el.renderRoot, 'Git Console and Activity').click();
+      await el.updateComplete;
+      expect(el.consoleOpen).toBe(true);
+      expect(gitService.hasUnreadLogError$.value).toBe(false);
+
+      const consoleEl = query(el, 'spectre-git-console') as SpectreGitConsole;
+      expect(consoleEl.open).toBe(true);
+
+      dispatchWindowEvent(consoleEl, 'console-tab', { tab: 'console' });
+      await el.updateComplete;
+      await consoleEl.updateComplete;
+      expect(el.consoleTab).toBe('console');
+      expect(consoleEl.activeTab).toBe('console');
+
+      dispatchWindowEvent(consoleEl, 'console-run', { command: 'git status' });
+      await vi.waitFor(() => expect(provider.runConsoleCommand).toHaveBeenCalledWith('git status'));
+      await vi.waitFor(() => expect(consoleEl.transcript.length).toBe(1));
+      await consoleEl.updateComplete;
+      expect(consoleEl.renderRoot.textContent).toContain('ran git status');
+
+      dispatchWindowEvent(consoleEl, 'console-toggle-maximize');
+      await el.updateComplete;
+      expect(el.consoleMaximized).toBe(true);
+      dispatchWindowEvent(consoleEl, 'console-filter', { filter: 'errors' });
+      await el.updateComplete;
+      expect(el.consoleFilter).toBe('errors');
+      gitService.hasUnreadLogError$.next(true);
+      dispatchWindowEvent(consoleEl, 'console-tab', { tab: 'activity' });
+      await el.updateComplete;
+      expect(el.consoleTab).toBe('activity');
+      expect(gitService.hasUnreadLogError$.value).toBe(false);
+      dispatchWindowEvent(consoleEl, 'console-close');
+      await el.updateComplete;
+      expect(el.consoleOpen).toBe(false);
+    });
+
+    it('submits dialog actions with toasts and surfaces provider errors inline', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      const dialogs = query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+
+      dispatchWindowEvent(dialogs, 'dialog-submit', {
+        kind: 'branch',
+        name: 'feat/x',
+        startRef: DEFAULT_COMMITS[0].sha,
+        checkout: true
+      });
+      await vi.waitFor(() => expect(provider.createBranch).toHaveBeenCalledWith('feat/x', DEFAULT_COMMITS[0].sha, true));
+      await flushUi();
+      expect(el.dialogKind).toBeNull();
+      expect(toastText()).toContain('Created branch feat/x');
+
+      (provider.createBranch as any).mockRejectedValueOnce(new Error('branch exists'));
+      el.dialogKind = 'branch';
+      await el.updateComplete;
+      dispatchWindowEvent(dialogs, 'dialog-submit', {
+        kind: 'branch',
+        name: 'feat/x',
+        startRef: DEFAULT_COMMITS[0].sha,
+        checkout: true
+      });
+      await vi.waitFor(() => expect(el.dialogError).toBe('branch exists'));
+      await flushUi();
+      expect(el.dialogKind).toBe('branch');
+      expect(dialogs.state.error).toBe('branch exists');
+
+      // Close clears dialog + error
+      dispatchWindowEvent(dialogs, 'dialog-close');
+      await el.updateComplete;
+      expect(el.dialogKind).toBeNull();
+      expect(el.dialogError).toBeNull();
+    });
+  });
+
+  describe('local changes sidebar and diff wiring', () => {
+    it('renders folder tree with collapse, stages files and all, filters files, and reloads diffs', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      expect(el.renderRoot.textContent).toContain('Unstaged');
+      expect(el.renderRoot.textContent).toContain('README.md');
+
+      const folderBtn = buttonByText<HTMLButtonElement>(el.renderRoot, 'docs');
+      expect(folderBtn.getAttribute('aria-expanded')).toBe('true');
+      folderBtn.click();
+      await el.updateComplete;
+      expect(buttonByText<HTMLButtonElement>(el.renderRoot, 'docs').getAttribute('aria-expanded')).toBe('false');
+      expect(el.renderRoot.textContent).not.toContain('new.md');
+      buttonByText<HTMLButtonElement>(el.renderRoot, 'docs').click();
+      await el.updateComplete;
+      expect(el.renderRoot.textContent).toContain('new.md');
+
+      buttonByAria(el.renderRoot, 'Stage src/app.ts').click();
+      await vi.waitFor(() => expect(provider.stageFile).toHaveBeenCalledWith('src/app.ts'));
+      buttonByAria(el.renderRoot, 'Unstage README.md').click();
+      await vi.waitFor(() => expect(provider.unstageFile).toHaveBeenCalledWith('README.md'));
+      buttonByText(query(el, '.file-section.unstaged .section-head'), 'Stage').click();
+      await vi.waitFor(() => expect(provider.stageAll).toHaveBeenCalled());
+      buttonByText(query(el, '.file-section.staged .section-head'), 'Unstage').click();
+      await vi.waitFor(() => expect(provider.unstageAll).toHaveBeenCalled());
+
+      // Selecting a file loads its diff in the child component
+      const appRow = Array.from(el.renderRoot.querySelectorAll<HTMLElement>('.file-row')).find((r) =>
+        r.textContent?.includes('app.ts')
+      )!;
+      appRow.click();
+      await vi.waitFor(() => expect(provider.getDiff).toHaveBeenCalledWith('src/app.ts', expect.objectContaining({ staged: false, context: 3 })));
+      await vi.waitFor(() => expect(el.activeDiff?.path).toBe('src/app.ts'));
+      const readmeRow = Array.from(el.renderRoot.querySelectorAll<HTMLElement>('.file-row')).find((r) =>
+        r.textContent?.includes('README.md')
+      )!;
+      readmeRow.click();
+      await vi.waitFor(() => expect(provider.getDiff).toHaveBeenCalledWith('README.md', expect.objectContaining({ staged: true })));
+
+      // Filter with counts and clear action
+      const filter = query<HTMLInputElement>(el, '.filter-input');
+      filter.value = 'app';
+      filter.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.fileFilter).toBe('app');
+      expect(el.renderRoot.textContent).toContain('1/2');
+      filter.value = 'zzz';
+      filter.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.renderRoot.textContent).toContain('No changed files match “zzz”.');
+      buttonByText(el.renderRoot, 'Clear filter').click();
+      await el.updateComplete;
+      expect(el.fileFilter).toBe('');
+
+      // Escape clears the active search too
+      filter.value = 'app';
+      filter.dispatchEvent(new Event('input', { bubbles: true }));
+      filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await el.updateComplete;
+      expect(el.fileFilter).toBe('');
+    });
+
+    it('persists and resets the unstaged/staged splitter via keyboard and double-click', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      const splitter = query<HTMLElement>(el, '.changes-splitter');
+      expect(el.style.getPropertyValue('--unstaged-flex')).toBe('');
+
+      splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await el.updateComplete;
+      expect(el.changesSplitRatio).toBeCloseTo(0.59, 2);
+      expect(localStorage.getItem('spectre_git_changes_split')).toBe('0.590');
+      expect(parseFloat(el.style.getPropertyValue('--unstaged-flex'))).toBeCloseTo(0.59, 2);
+      expect(parseFloat(el.style.getPropertyValue('--staged-flex'))).toBeCloseTo(0.41, 2);
+
+      splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      await el.updateComplete;
+      expect(el.changesSplitRatio).toBeCloseTo(0.55, 2);
+
+      el.changesSplitRatio = 0.85;
+      splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await el.updateComplete;
+      expect(el.changesSplitRatio).toBe(0.85);
+
+      splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.changesSplitRatio).toBeNull();
+      expect(localStorage.getItem('spectre_git_changes_split')).toBeNull();
+      expect(el.style.getPropertyValue('--unstaged-flex')).toBe('');
+    });
+
+    it('loads conflict data, wires diff child actions, and opens history/file events', async () => {
+      const conflictStatus = {
+        files: [{ path: 'src/app.ts', status: 'UU' as const, staged: false, unstaged: false, conflicted: true }],
+        dirtyCount: 1,
+        stagedCount: 0,
+        unstagedCount: 0,
+        conflictedCount: 1
+      };
+      const provider = createFakeGitProvider({
+        status: conflictStatus,
+        conflict: makeConflict('src/app.ts', 'UU')
+      });
+      const el = await attachAndMount(provider);
+      await vi.waitFor(() => expect(el.activeConflict?.path).toBe('src/app.ts'));
+      expect(provider.getConflictData).toHaveBeenCalledWith('src/app.ts');
+      const diffEl = query(el, 'spectre-git-diff') as SpectreGitDiff;
+      await diffEl.updateComplete;
+      expect(diffEl.conflict?.path).toBe('src/app.ts');
+
+      // Diff-option events update workspace state and reload selected file (conflict data here)
+      const beforeLoads = provider.getConflictData.mock.calls.length;
+      dispatchWindowEvent(diffEl, 'diff-option', { key: 'sideBySide' });
+      dispatchWindowEvent(diffEl, 'diff-option', { key: 'wordWrap', value: true });
+      dispatchWindowEvent(diffEl, 'diff-option', { key: 'contextDelta', delta: 1 });
+      await el.updateComplete;
+      expect(el.sideBySide).toBe(true);
+      expect(el.wordWrap).toBe(true);
+      expect(el.contextLines).toBe(4);
+      await vi.waitFor(() => expect(provider.getConflictData.mock.calls.length).toBeGreaterThan(beforeLoads));
+
+      dispatchWindowEvent(diffEl, 'diff-option', { key: 'entireFile' });
+      await el.updateComplete;
+      expect(el.entireFile).toBe(true);
+      dispatchWindowEvent(diffEl, 'diff-option', { key: 'ignoreWhitespace' });
+      await el.updateComplete;
+      expect(el.ignoreWhitespace).toBe(true);
+
+      // Stage/unstage/discard line events call provider and reload diff
+      const hunk = makeDiff().hunks[0];
+      dispatchWindowEvent(diffEl, 'stage-lines', { path: 'src/app.ts', hunk, lineIndices: [1] });
+      await vi.waitFor(() => expect(provider.stageLines).toHaveBeenCalledWith('src/app.ts', hunk, [1]));
+      dispatchWindowEvent(diffEl, 'unstage-lines', { path: 'src/app.ts', hunk, lineIndices: [1] });
+      await vi.waitFor(() => expect(provider.unstageLines).toHaveBeenCalled());
+      dispatchWindowEvent(diffEl, 'discard-lines', { path: 'src/app.ts', hunk, lineIndices: [1] });
+      await vi.waitFor(() => expect(provider.discardLines).toHaveBeenCalled());
+
+      // Conflict save clears activeConflict
+      dispatchWindowEvent(diffEl, 'conflict-save', { path: 'src/app.ts', content: 'resolved' });
+      await vi.waitFor(() => expect(provider.resolveConflictFile).toHaveBeenCalledWith('src/app.ts', 'resolved'));
+      await vi.waitFor(() => expect(el.activeConflict).toBeNull());
+
+      // Open-file bubbles git-open-file upward
+      const opened: string[] = [];
+      el.addEventListener('git-open-file', (e) => opened.push((e as CustomEvent<{ path: string }>).detail.path));
+      dispatchWindowEvent(diffEl, 'open-file', { path: 'src/app.ts' });
+      expect(opened).toEqual(['src/app.ts']);
+
+      // Open-history switches to history view and loads file history/blame
+      dispatchWindowEvent(diffEl, 'open-history', { path: 'src/app.ts' });
+      await vi.waitFor(() => expect(el.gitView).toBe('history'));
+      expect(provider.getFileHistory).toHaveBeenCalledWith('src/app.ts', 50);
+      expect(provider.getFileBlame).toHaveBeenCalledWith('src/app.ts');
+      const historyEl = query(el, 'spectre-git-history') as SpectreGitHistory;
+      await vi.waitFor(() => expect(historyEl.history.length).toBe(2));
+      await historyEl.updateComplete;
+      expect(historyEl.path).toBe('src/app.ts');
+
+      dispatchWindowEvent(historyEl, 'history-back');
+      await el.updateComplete;
+      expect(el.gitView).toBe('changes');
+    });
+  });
+
+  describe('commit composer, banners and paused operations', () => {
+    it('enables commit only with staged changes, counts characters, commits via click and Ctrl+Enter, and clears fields', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      const subject = query<HTMLInputElement>(el, 'input[aria-label="Commit subject"]');
+      const body = query<HTMLTextAreaElement>(el, 'textarea[aria-label="Commit description"]');
+      const commitBtn = query<HTMLButtonElement>(el, '.commit-split-main');
+      expect(commitBtn.disabled).toBe(false);
+      expect(commitBtn.textContent).toContain('Commit (1)');
+
+      subject.value = 'fix: updated app';
+      subject.dispatchEvent(new Event('input', { bubbles: true }));
+      body.value = 'Detailed body';
+      body.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      commitBtn.click();
+      await vi.waitFor(() =>
+        expect(provider.commit).toHaveBeenCalledWith('fix: updated app', 'Detailed body', false)
+      );
+      await flushUi();
+      expect(el.commitSubject).toBe('');
+      expect(el.commitBody).toBe('');
+      expect(toastText()).toContain('Committed 4444444');
+
+      subject.value = 'feat: shortcut';
+      subject.dispatchEvent(new Event('input', { bubbles: true }));
+      subject.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+      await vi.waitFor(() => expect(provider.commit).toHaveBeenCalledWith('feat: shortcut', '', false));
+
+      // Character counter warns past 50 chars
+      subject.value = 'x'.repeat(55);
+      subject.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      expect(query(el, '.char-count').textContent).toBe('55/50');
+      expect(query<HTMLElement>(el, '.char-count').style.color).toContain('git-warn');
+    });
+
+    it('exposes commit split menu: commit & push, stage all & commit, and amend last commit', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      const openMenu = async () => {
+        buttonByAria(el.renderRoot, 'More commit options').click();
+        await el.updateComplete;
+        return query(el, '.commit-split-menu');
+      };
+
+      let menu = await openMenu();
+      expect(menu.textContent).toContain('Commit & Push');
+      expect(menu.textContent).toContain('Stage All & Commit');
+      expect(menu.textContent).toContain('Amend last commit');
+
+      buttonByText(menu, 'Amend last commit').click();
+      await el.updateComplete;
+      expect(el.amendMode).toBe(true);
+      expect(el.commitSubject).toBe(DEFAULT_COMMITS[0].subject);
+      expect(query<HTMLInputElement>(el, 'input[aria-label="Commit subject"]').placeholder).toContain('Amend commit summary');
+      expect(query(el, '.commit-split-main').textContent).toContain('Amend Commit');
+      expect(query<HTMLButtonElement>(el, '.commit-split-main').disabled).toBe(false);
+
+      menu = await openMenu();
+      buttonByText(menu, 'Stage All & Commit').click();
+      await vi.waitFor(() => expect(provider.stageAll).toHaveBeenCalled());
+      await vi.waitFor(() =>
+        expect(provider.commit).toHaveBeenCalledWith(DEFAULT_COMMITS[0].subject, '', true)
+      );
+
+      // Commit & Push uses first remote + current branch
+      await el.updateComplete;
+      el.commitSubject = 'feat: push me';
+      await el.updateComplete;
+      menu = await openMenu();
+      buttonByText(menu, 'Commit & Push').click();
+      await vi.waitFor(() =>
+        expect(provider.pushRemote).toHaveBeenCalledWith({ remote: 'origin', branch: 'main' })
+      );
+      await flushUi();
+      expect(toastText()).toContain('Committed 4444444 · Pushed main');
+    });
+
+    it('disables commit without staged changes, allows amend mode, and hides push option without remotes', async () => {
+      const provider = createFakeGitProvider({
+        capabilities: { remotes: false },
+        status: { stagedCount: 0, files: [{ path: 'src/app.ts', status: 'M', staged: false, unstaged: true, conflicted: false }], dirtyCount: 1, unstagedCount: 1 }
+      });
+      const el = await attachAndMount(provider);
+      expect(query<HTMLButtonElement>(el, '.commit-split-main').disabled).toBe(true);
+      buttonByAria(el.renderRoot, 'More commit options').click();
+      await el.updateComplete;
+      const menu = query(el, '.commit-split-menu');
+      expect(menu.textContent).not.toContain('Commit & Push');
+      const amend = query<HTMLInputElement>(el, '.composer-foot input[type="checkbox"]');
+      amend.click();
+      await el.updateComplete;
+      expect(el.amendMode).toBe(true);
+      expect(query<HTMLButtonElement>(el, '.commit-split-main').disabled).toBe(false);
+    });
+
+    it('renders merge conflict banner + conflicted sidebar and aborts merge', async () => {
+      const provider = createFakeGitProvider({
+        status: {
+          paused: { kind: 'merge', target: 'main', branch: 'feat/ui' },
+          files: [{ path: 'src/app.ts', status: 'UU', staged: false, unstaged: false, conflicted: true }],
+          dirtyCount: 1,
+          conflictedCount: 1,
+          stagedCount: 0,
+          unstagedCount: 0
+        }
+      });
+      const el = await attachAndMount(provider);
+      const banner = query(el, '.banner.conflict');
+      expect(banner.textContent).toContain('Merging');
+      expect(banner.textContent).toContain('1 conflicted file(s) remaining');
+      expect(el.renderRoot.textContent).toContain('Resolve');
+      expect(el.renderRoot.textContent).toContain('Merge index');
+      expect(query(el, '.composer')).toBeNull();
+      buttonByText(banner, 'Abort Merge').click();
+      await vi.waitFor(() => expect(provider.abortMerge).toHaveBeenCalled());
+    });
+
+    it('shows merge-ready composer prefilled from MERGE_MSG and commits merge', async () => {
+      const provider = createFakeGitProvider({
+        status: {
+          paused: { kind: 'merge', target: 'main', branch: 'feat/ui' },
+          mergeMsg: 'Merge branch feat/ui',
+          files: [{ path: 'src/app.ts', status: 'M', staged: true, unstaged: false, conflicted: false }],
+          dirtyCount: 1,
+          conflictedCount: 0,
+          stagedCount: 1,
+          unstagedCount: 0
+        }
+      });
+      const el = await attachAndMount(provider);
+      const subject = query<HTMLInputElement>(el, 'input[aria-label="Commit subject"]');
+      expect(subject.value).toBe('Merge branch feat/ui');
+      expect(subject.placeholder).toContain('Merge branch message (.git/MERGE_MSG)');
+      const mergeBtn = buttonByText(el.renderRoot, 'Commit Merge (1)');
+      expect(mergeBtn.disabled).toBe(false);
+      expect(el.renderRoot.textContent).toContain('Merging · .git/MERGE_MSG');
+      mergeBtn.click();
+      await vi.waitFor(() =>
+        expect(provider.commit).toHaveBeenCalledWith('Merge branch feat/ui', '', false)
+      );
+    });
+
+    it('renders rebase paused banner with continue/skip/abort controls and hides composer', async () => {
+      const provider = createFakeGitProvider({
+        status: { paused: { kind: 'rebase', stepIndex: 1, totalSteps: 3, branch: 'main' } }
+      });
+      const el = await attachAndMount(provider);
+      const banner = query(el, '.banner');
+      expect(banner.textContent).toContain('Rebase paused');
+      expect(query(el, '.composer')).toBeNull();
+      buttonByText(banner, 'Continue Rebase').click();
+      await vi.waitFor(() => expect(provider.continueRebase).toHaveBeenCalled());
+      buttonByText(banner, 'Skip').click();
+      await vi.waitFor(() => expect(provider.skipRebaseStep).toHaveBeenCalled());
+      buttonByText(banner, 'Abort').click();
+      await vi.waitFor(() => expect(provider.abortRebase).toHaveBeenCalled());
+    });
+
+    it('renders detached HEAD banner with create-branch dialog and return-to-branch actions', async () => {
+      const provider = createFakeGitProvider({
+        status: {
+          detachedHead: { sha: DEFAULT_COMMITS[0].sha, shortSha: DEFAULT_COMMITS[0].shortSha, prevBranch: 'main' }
+        }
+      });
+      const el = await attachAndMount(provider);
+      const banner = query(el, '.banner');
+      expect(banner.textContent).toContain('HEAD detached at 3333333');
+      buttonByText(banner, 'Return to main').click();
+      await vi.waitFor(() => expect(provider.switchBranch).toHaveBeenCalledWith('main'));
+
+      buttonByText(banner, 'Create branch here…').click();
+      await el.updateComplete;
+      const dialogs = query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+      expect(dialogs.state.kind).toBe('branch');
+      expect(dialogs.state.targetSha).toBe(DEFAULT_COMMITS[0].sha);
+    });
+  });
+
+  describe('graph, refs and stashes views', () => {
+    it('navigates to All Commits, renders graph, filters/hides refs, and shows filter chips', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      buttonByText(el.renderRoot, 'All Commits').click();
+      await el.updateComplete;
+      expect(el.gitView).toBe('graph');
+      const graph = query(el, 'spectre-git-graph') as SpectreGitGraph;
+      await graph.updateComplete;
+      expect(graph.commits).toHaveLength(3);
+
+      // Refs sidebar sections and branch folders
+      expect(el.renderRoot.textContent).toContain('Branches');
+      expect(el.renderRoot.textContent).toContain('Remotes');
+      expect(el.renderRoot.textContent).toContain('Tags');
+      expect(el.renderRoot.textContent).toContain('v1.0');
+      expect(el.renderRoot.textContent).toContain('local');
+      expect(el.renderRoot.textContent).toContain('feature');
+      expect(el.renderRoot.textContent).toContain('WIP config tweaks');
+
+      // Filter by main funnel and verify reachability filtering + chip label
+      buttonByAria(el.renderRoot, 'Filter commits by main').click();
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual(['branch:main']);
+      await graph.updateComplete;
+      expect(graph.commits).toHaveLength(3);
+      expect(graph.activeFilterChips).toEqual([{ key: 'branch:main', label: 'main' }]);
+      expect(graph.renderRoot.querySelector('.filter-chip')?.textContent).toContain('main');
+
+      // Multi-select another ref with ctrlKey
+      const featFunnel = buttonByAria(el.renderRoot, 'Filter commits by feat/ui');
+      featFunnel.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual(['branch:main', 'branch:feat/ui']);
+      await graph.updateComplete;
+      expect(graph.commits).toHaveLength(3);
+
+      // Remove filter chip emits remove-filter-chip through graph -> clears branchFilters
+      (graph.renderRoot.querySelector('button[aria-label="Remove filter main"]') as HTMLButtonElement).click();
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual(['branch:feat/ui']);
+
+      // Hide refs and restore from Hidden section
+      buttonByAria(el.renderRoot, 'Hide v1.0').click();
+      await el.updateComplete;
+      expect(el.hiddenRefs).toContain('tag:v1.0');
+      expect(el.renderRoot.textContent).toContain('Hidden (1)');
+      const hiddenShow = buttonByAria(el.renderRoot, 'Show v1.0');
+      hiddenShow.click();
+      await el.updateComplete;
+      expect(el.hiddenRefs).not.toContain('tag:v1.0');
+    });
+
+    it('handles branch row click/double-click/context menu actions and stash operations', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      buttonByText(el.renderRoot, 'All Commits').click();
+      await el.updateComplete;
+
+      const branchRow = (name: string): HTMLButtonElement => {
+        const btn = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.ref-row-main')).find((b) =>
+          b.getAttribute('title')?.startsWith(`${name} ·`)
+        );
+        if (!btn) throw new Error(`Branch row ${name} not found`);
+        return btn;
+      };
+
+      // Clicking branch row opens graph detail for that branch tip
+      branchRow('feat/ui').click();
+      await vi.waitFor(() => expect(provider.getCommitDetail).toHaveBeenCalledWith(DEFAULT_COMMITS[2].sha));
+      await el.updateComplete;
+      expect(el.selectedCommitSha).toBe(DEFAULT_COMMITS[2].sha);
+
+      // Double-click non-current branch checks it out; current branch is a no-op
+      branchRow('feat/ui').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await vi.waitFor(() => expect(provider.switchBranch).toHaveBeenCalledWith('feat/ui'));
+      branchRow('main').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await flushUi();
+      expect(provider.switchBranch).toHaveBeenCalledTimes(1);
+
+      // Context menu on current branch disables checkout/merge/delete
+      branchRow('main').closest('.ref-row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await el.updateComplete;
+      let menu = query(el, '.ctx-menu');
+      expect(buttonByText(menu, 'Checkout main').disabled).toBe(true);
+      expect(buttonByText(menu, 'Merge into main').disabled).toBe(true);
+      expect(buttonByText(menu, 'Delete branch').disabled).toBe(true);
+
+      // Context menu on feat/ui: merge and rename dialog actions
+      branchRow('feat/ui').closest('.ref-row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await el.updateComplete;
+      menu = query(el, '.ctx-menu');
+      buttonByText(menu, 'Merge into main').click();
+      await vi.waitFor(() => expect(provider.mergeBranch).toHaveBeenCalledWith('feat/ui'));
+
+      branchRow('feat/ui').closest('.ref-row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await el.updateComplete;
+      buttonByText(query(el, '.ctx-menu'), 'Rename…').click();
+      await el.updateComplete;
+      const dialogs = query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+      expect(dialogs.state.kind).toBe('rename');
+      expect(dialogs.state.branchName).toBe('feat/ui');
+
+      // Stash section opens stashes view and Pop/Apply/Drop invoke provider
+      el.gitView = 'graph';
+      await el.updateComplete;
+      const stashRow = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.ref-row-main')).find((b) =>
+        b.textContent?.includes('WIP config tweaks')
+      )!;
+      stashRow.click();
+      await el.updateComplete;
+      expect(el.gitView).toBe('stashes');
+      expect(el.selectedStashIdx).toBe(0);
+      expect(el.renderRoot.textContent).toContain('Stashes (2)');
+      buttonByText(el.renderRoot, 'Pop').click();
+      await vi.waitFor(() => expect(provider.popStash).toHaveBeenCalledWith(0));
+      buttonByText(el.renderRoot, 'Apply').click();
+      await vi.waitFor(() => expect(provider.applyStash).toHaveBeenCalledWith(0));
+      buttonByText(el.renderRoot, 'Drop').click();
+      await vi.waitFor(() => expect(provider.dropStash).toHaveBeenCalledWith(0));
+    });
+
+    it('handles graph child events: commit detail/compare, commit diff/tree requests, actions, and history open', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      buttonByText(el.renderRoot, 'All Commits').click();
+      await el.updateComplete;
+      const graph = query(el, 'spectre-git-graph') as SpectreGitGraph;
+      await graph.updateComplete;
+
+      dispatchWindowEvent(graph, 'commit-select', { sha: DEFAULT_COMMITS[1].sha });
+      await vi.waitFor(() => expect(el.selectedCommitSha).toBe(DEFAULT_COMMITS[1].sha));
+      await vi.waitFor(() => expect(el.commitDetail?.commit.sha).toBe(DEFAULT_COMMITS[1].sha));
+
+      dispatchWindowEvent(graph, 'commit-compare', {
+        baseSha: DEFAULT_COMMITS[0].sha,
+        targetSha: DEFAULT_COMMITS[2].sha
+      });
+      await vi.waitFor(() => expect(provider.compareCommits).toHaveBeenCalledWith(DEFAULT_COMMITS[0].sha, DEFAULT_COMMITS[2].sha));
+      await vi.waitFor(() => expect(el.compareCommitSha).toBe(DEFAULT_COMMITS[2].sha));
+
+      dispatchWindowEvent(graph, 'commit-clear-compare');
+      await vi.waitFor(() => expect(el.compareCommitSha).toBe(''));
+
+      dispatchWindowEvent(graph, 'request-commit-file-diff', {
+        cacheKey: 'key-1',
+        sha: DEFAULT_COMMITS[0].sha,
+        path: 'src/app.ts',
+        context: 3
+      });
+      await vi.waitFor(() => expect(el.commitFileDiffs['key-1']?.path).toBe('src/app.ts'));
+      expect(provider.getCommitFileDiff).toHaveBeenCalledWith(
+        DEFAULT_COMMITS[0].sha,
+        'src/app.ts',
+        expect.objectContaining({ context: 3 })
+      );
+
+      dispatchWindowEvent(graph, 'request-commit-tree', { sha: DEFAULT_COMMITS[0].sha });
+      await vi.waitFor(() => expect(el.commitTreePaths).toEqual(['src/app.ts', 'README.md', 'unchanged.md']));
+
+      dispatchWindowEvent(graph, 'commit-action', { action: 'detach', sha: DEFAULT_COMMITS[0].sha });
+      await vi.waitFor(() => expect(provider.checkoutDetached).toHaveBeenCalledWith(DEFAULT_COMMITS[0].sha));
+      dispatchWindowEvent(graph, 'commit-action', { action: 'cherry-pick', sha: DEFAULT_COMMITS[0].sha });
+      await vi.waitFor(() => expect(provider.cherryPick).toHaveBeenCalledWith(DEFAULT_COMMITS[0].sha));
+      dispatchWindowEvent(graph, 'commit-action', { action: 'revert', sha: DEFAULT_COMMITS[0].sha });
+      await vi.waitFor(() => expect(provider.revertCommit).toHaveBeenCalledWith(DEFAULT_COMMITS[0].sha));
+
+      dispatchWindowEvent(graph, 'commit-action', { action: 'tag', sha: DEFAULT_COMMITS[0].sha });
+      await el.updateComplete;
+      expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('tag');
+      dispatchWindowEvent(graph, 'commit-action', { action: 'reset', sha: DEFAULT_COMMITS[0].sha });
+      await el.updateComplete;
+      expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('reset');
+
+      dispatchWindowEvent(graph, 'open-history', { path: 'src/app.ts' });
+      await vi.waitFor(() => expect(el.gitView).toBe('history'));
+      const historyEl = query(el, 'spectre-git-history') as SpectreGitHistory;
+      await historyEl.updateComplete;
+      dispatchWindowEvent(historyEl, 'history-open-commit', { sha: DEFAULT_COMMITS[1].sha });
+      await el.updateComplete;
+      expect(el.gitView).toBe('graph');
+      expect(el.selectedCommitSha).toBe(DEFAULT_COMMITS[1].sha);
+
+      const opened: string[] = [];
+      el.addEventListener('git-open-file', (e) => opened.push((e as CustomEvent<{ path: string }>).detail.path));
+      dispatchWindowEvent(graph, 'open-file', { path: 'README.md' });
+      expect(opened).toEqual(['README.md']);
+
+      // Reveal large from diff and search field menu
+      el.gitView = 'changes';
+      el.activeDiff = makeDiff();
+      await el.updateComplete;
+      const diffEl = query(el, 'spectre-git-diff') as SpectreGitDiff;
+      await diffEl.updateComplete;
+      dispatchWindowEvent(diffEl, 'diff-reveal-large', { path: 'src/app.ts' });
+      await vi.waitFor(() =>
+        expect(provider.getDiff).toHaveBeenCalledWith(
+          'src/app.ts',
+          expect.objectContaining({ revealLarge: true })
+        )
+      );
+
+      el.gitView = 'graph';
+      await el.updateComplete;
+      buttonByAria(el.renderRoot, 'Commit search field').click();
+      await el.updateComplete;
+      const fieldMenu = query(el, '.search-pop');
+      buttonByText(fieldMenu, 'Author').click();
+      await el.updateComplete;
+      expect(el.graphSearchField).toBe('author');
+    });
+  });
+
+  describe('splitters and console without provider', () => {
+    it('drags the sidebar splitter with clamping/persistence and resets on double-click', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      const splitter = query<HTMLElement>(el, '.git-splitter');
+      const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 100 });
+      Object.defineProperty(down, 'pointerId', { value: 1 });
+      splitter.dispatchEvent(down);
+      expect(el.isResizingSidebar).toBe(true);
+      const move = new MouseEvent('pointermove', { bubbles: true, clientX: 180 });
+      Object.defineProperty(move, 'pointerId', { value: 1 });
+      splitter.dispatchEvent(move);
+      await el.updateComplete;
+      expect(el.sidebarWidth).toBe(340);
+      const up = new MouseEvent('pointerup', { bubbles: true, clientX: 180 });
+      Object.defineProperty(up, 'pointerId', { value: 1 });
+      splitter.dispatchEvent(up);
+      expect(el.isResizingSidebar).toBe(false);
+      expect(localStorage.getItem('spectre_git_sidebar_w')).toBe('340');
+      expect(el.style.getPropertyValue('--git-sidebar-w')).toBe('340px');
+
+      // Clamp to min/max
+      const down2 = new MouseEvent('pointerdown', { bubbles: true, clientX: 500 });
+      Object.defineProperty(down2, 'pointerId', { value: 2 });
+      splitter.dispatchEvent(down2);
+      const move2 = new MouseEvent('pointermove', { bubbles: true, clientX: -500 });
+      Object.defineProperty(move2, 'pointerId', { value: 2 });
+      splitter.dispatchEvent(move2);
+      expect(el.sidebarWidth).toBe(200);
+      const move3 = new MouseEvent('pointermove', { bubbles: true, clientX: 2000 });
+      Object.defineProperty(move3, 'pointerId', { value: 2 });
+      splitter.dispatchEvent(move3);
+      expect(el.sidebarWidth).toBe(520);
+      const up2 = new MouseEvent('pointerup', { bubbles: true, clientX: 2000 });
+      Object.defineProperty(up2, 'pointerId', { value: 2 });
+      splitter.dispatchEvent(up2);
+
+      splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.sidebarWidth).toBe(260);
+      expect(localStorage.getItem('spectre_git_sidebar_w')).toBe('260');
+    });
+
+    it('logs console output with a helpful error when no provider is attached', async () => {
+      const el = await mountWorkspace();
+      const consoleEl = query(el, 'spectre-git-console') as SpectreGitConsole;
+      await consoleEl.updateComplete;
+      consoleEl.activeTab = 'console';
+      await consoleEl.updateComplete;
+      const input = consoleEl.renderRoot.querySelector<HTMLInputElement>('#git-console-input')!;
+      input.value = 'git status';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(consoleEl.transcript.length).toBe(1));
+      await consoleEl.updateComplete;
+      expect(consoleEl.renderRoot.textContent).toContain('Open or create a project in Projects before running Git commands.');
+    });
+  });
+});

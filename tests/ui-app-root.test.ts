@@ -288,6 +288,51 @@ describe('app-root', () => {
     expect(resize).toHaveBeenCalledTimes(4);
   });
 
+  it('switches to the Git workspace view, lazy-loads it, and routes git-open-file back to files', async () => {
+    const el = await mountRoot();
+    const openTab = vi.spyOn(projectManager, 'openTab').mockImplementation(() => {});
+    el.showExplorerView('git');
+    await el.updateComplete;
+    expect(el.explorerView).toBe('git');
+    expect(el.querySelector('workspace-layout')!.hasAttribute('hidden')).toBe(true);
+    await vi.waitFor(() => expect(el.querySelector('spectre-git-workspace')).not.toBeNull());
+
+    el.dispatchEvent(
+      new CustomEvent('git-open-file', {
+        detail: { path: 'docs/readme.md' },
+        bubbles: true,
+        composed: true
+      })
+    );
+    await el.updateComplete;
+    expect(el.explorerView).toBe('files');
+    expect(el.querySelector('workspace-layout')!.hasAttribute('hidden')).toBe(false);
+    expect(el.querySelector('spectre-git-workspace')).toBeNull();
+    expect(openTab).toHaveBeenCalledWith('docs/readme.md');
+  });
+
+  it('routes explorer-view-request and the explorer.git command to the Git view', async () => {
+    const el = await mountRoot();
+    el.dispatchEvent(
+      new CustomEvent('explorer-view-request', {
+        detail: { view: 'git' },
+        bubbles: true,
+        composed: true
+      })
+    );
+    await el.updateComplete;
+    expect(el.explorerView).toBe('git');
+    expect(el.treeVisible).toBe(true);
+
+    await commandService.execute('explorer.git');
+    await el.updateComplete;
+    expect(el.explorerView).toBe('git');
+    expect(el.treeVisible).toBe(false);
+    await commandService.execute('explorer.git');
+    await el.updateComplete;
+    expect(el.treeVisible).toBe(true);
+  });
+
   it('opens search view and focuses/query the search panel after render', async () => {
     const el = await mountRoot();
     const panel = el.querySelector<HTMLElement>('workspace-search-panel')!;

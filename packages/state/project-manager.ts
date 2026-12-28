@@ -43,6 +43,12 @@ function makeProjectKey(): string {
   return 'project-' + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 11));
 }
 
+export const IMPORT_IGNORED_DIRS: ReadonlySet<string> = new Set([
+  '.git', 'node_modules', 'target', '.next', '.nuxt', '.cache',
+  '.venv', 'venv', '__pycache__', '.gradle', '.idea', '.vs',
+  'coverage', 'bin', 'obj', '__MACOSX'
+]);
+
 function basename(fsPath: string): string {
   const parts = fsPath.replace(/[\\/]+$/, '').split(/[\\/]/);
   return parts[parts.length - 1] || 'Local Folder';
@@ -1272,16 +1278,12 @@ export class ProjectManager {
     await this.switchProject(projectKey);
   }
 
-  async importProjectFolder(fileList: FileList): Promise<void> {
+  async importProjectFolder(fileList: FileList | File[]): Promise<void> {
     const filesToSave: WorkspaceFile[] = [];
     const projectKey = makeProjectKey();
     let projName = 'Imported Folder';
     let hasNativeGitDir = false;
-    const IGNORED_DIRS = new Set([
-      '.git', 'node_modules', 'target', '.next', '.nuxt', '.cache',
-      '.venv', 'venv', '__pycache__', '.gradle', '.idea', '.vs',
-      'coverage', 'bin', 'obj', '__MACOSX'
-    ]);
+    const IGNORED_DIRS = IMPORT_IGNORED_DIRS;
 
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i] as File & { webkitRelativePath?: string };
