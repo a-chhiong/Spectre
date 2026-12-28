@@ -286,7 +286,7 @@ describe('spectre-git-graph interactions', () => {
     totalDeletions: 1
   };
 
-  it('emits commit-select, ctrl-click compare, parent jump, and popout window events', async () => {
+  it('emits commit-select, ctrl-click compare, parent jump, and focused detail events', async () => {
     const el = await mountGraph({
       commits: DEFAULT_COMMITS,
       selectedSha: DEFAULT_COMMITS[0].sha,
@@ -294,6 +294,7 @@ describe('spectre-git-graph interactions', () => {
     });
     const selects = collectEvents<{ sha: string }>(el, 'commit-select');
     const compares = collectEvents<{ baseSha: string; targetSha: string }>(el, 'commit-compare');
+    const focused = collectEvents<{ expanded: boolean }>(el, 'detail-focus-change');
     const rows = el.renderRoot.querySelectorAll<HTMLElement>('.row');
 
     rows[1].click();
@@ -307,19 +308,37 @@ describe('spectre-git-graph interactions', () => {
     (el.renderRoot.querySelector('.parent-link') as HTMLButtonElement).click();
     expect(selects[1]).toEqual({ sha: DEFAULT_COMMITS[1].sha });
 
-    // Double click opens popout dialog
+    // No fake modal dialog exists anymore.
+    expect(el.renderRoot.querySelector('dialog.commit-dlg')).toBeNull();
+
+    // Double click expands the inline commit detail review.
     rows[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await el.updateComplete;
-    const dlg = el.renderRoot.querySelector<HTMLDialogElement>('dialog.commit-dlg')!;
-    expect(dlg.hasAttribute('open')).toBe(true);
-    (el.renderRoot.querySelector('button[aria-label="Close commit window"]') as HTMLButtonElement).click();
-    await el.updateComplete;
-    expect(dlg.hasAttribute('open')).toBe(false);
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-detail-focused')).toBe(true);
+    expect(focused).toEqual([{ expanded: true }]);
 
-    // Popout button also opens
-    (el.renderRoot.querySelector('button[aria-label="Open in commit window"]') as HTMLButtonElement).click();
+    // Focus button toggles back out.
+    (el.renderRoot.querySelector('button[aria-label="Exit focused commit details"]') as HTMLButtonElement).click();
     await el.updateComplete;
-    expect(dlg.hasAttribute('open')).toBe(true);
+    expect(el.detailExpanded).toBe(false);
+    expect(el.classList.contains('is-detail-focused')).toBe(false);
+    expect(focused).toEqual([{ expanded: true }, { expanded: false }]);
+
+    // Focus button enters again; Escape exits.
+    (el.renderRoot.querySelector('button[aria-label="Focus commit details"]') as HTMLButtonElement).click();
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-detail-focused')).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(false);
+    expect(focused).toEqual([
+      { expanded: true },
+      { expanded: false },
+      { expanded: true },
+      { expanded: false }
+    ]);
   });
 
   it('opens the commit context menu with all history actions and emits commit-action', async () => {

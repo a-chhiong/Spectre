@@ -62,7 +62,7 @@ export class SpectreGitGraph extends LitElement {
     contextLines: { type: Number },
     entireFile: { type: Boolean },
     detailTab: { type: String, state: true },
-    windowOpen: { type: Boolean, state: true },
+    detailExpanded: { type: Boolean, state: true },
     columnOrder: { type: Array, state: true },
     colWidths: { type: Object, state: true },
     dragColId: { type: String, state: true },
@@ -104,7 +104,7 @@ export class SpectreGitGraph extends LitElement {
   declare contextLines: number;
   declare entireFile: boolean;
   declare detailTab: 'commit' | 'changes';
-  declare windowOpen: boolean;
+  declare detailExpanded: boolean;
   declare splitRatio: number;
   declare isResizingSplit: boolean;
   declare expandedFiles: Record<string, boolean>;
@@ -626,14 +626,12 @@ export class SpectreGitGraph extends LitElement {
       .ctx-item:hover { background: var(--git-row-hover); }
       .ctx-item.danger { color: var(--git-danger); }
       .ctx-sep { height: 1px; margin: 3px 6px; background: var(--border, #e3e6ea); }
-      dialog.commit-dlg {
-        width: min(880px, 92vw);
-        height: min(620px, 84vh);
+      :host(.is-detail-focused) .list,
+      :host(.is-detail-focused) .graph-h-splitter {
         display: none;
-        flex-direction: column;
       }
-      dialog.commit-dlg[open] {
-        display: flex;
+      :host(.is-detail-focused) .detail {
+        flex: 1 1 auto;
       }
     `
   ];
@@ -657,7 +655,7 @@ export class SpectreGitGraph extends LitElement {
     this.contextLines = 3;
     this.entireFile = false;
     this.detailTab = 'commit';
-    this.windowOpen = false;
+    this.detailExpanded = false;
     this.columnOrder = [...DEFAULT_COL_ORDER];
     this.colWidths = defaultColWidths();
     this.dragColId = null;
@@ -733,9 +731,13 @@ export class SpectreGitGraph extends LitElement {
       if (this.contextMenu) this.contextMenu = null;
     };
     this._onWindowKeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.contextMenu) {
+      if (e.key !== 'Escape') return;
+      if (this.contextMenu) {
         e.preventDefault();
         this.contextMenu = null;
+      } else if (this.detailExpanded) {
+        e.preventDefault();
+        this.setDetailExpanded(false);
       }
     };
     window.addEventListener('click', this._onWindowClick);
@@ -746,6 +748,12 @@ export class SpectreGitGraph extends LitElement {
     super.disconnectedCallback();
     if (this._onWindowClick) window.removeEventListener('click', this._onWindowClick);
     if (this._onWindowKeydown) window.removeEventListener('keydown', this._onWindowKeydown);
+  }
+
+  private setDetailExpanded(expanded: boolean): void {
+    if (this.detailExpanded === expanded) return;
+    this.detailExpanded = expanded;
+    this.emit('detail-focus-change', { expanded });
   }
 
   private openCommitMenu(x: number, y: number, sha: string, shortSha: string): void {
@@ -940,18 +948,7 @@ export class SpectreGitGraph extends LitElement {
     this.style.setProperty('--graph-cols', this.gridTemplate());
     this.style.setProperty('--graph-top-flex', String(this.splitRatio));
     this.style.setProperty('--graph-bot-flex', String(1 - this.splitRatio));
-    if (changed.has('windowOpen')) {
-      const dlg = this.renderRoot.querySelector<HTMLDialogElement>('dialog.commit-dlg');
-      if (dlg) {
-        if (this.windowOpen && !dlg.open) {
-          if (typeof dlg.showModal === 'function') dlg.showModal();
-          else dlg.setAttribute('open', '');
-        } else if (!this.windowOpen && dlg.open) {
-          if (typeof dlg.close === 'function') dlg.close();
-          else dlg.removeAttribute('open');
-        }
-      }
-    }
+    this.classList.toggle('is-detail-focused', this.detailExpanded);
     if (changed.has('detail') && this.detail) {
       const firstFile = this.detail.files[0]?.path || '';
       if (!this.changesSelectedFile || (!this.changesTreeShowAll && !this.detail.files.some((f) => f.path === this.changesSelectedFile))) {
@@ -1532,7 +1529,7 @@ export class SpectreGitGraph extends LitElement {
                     }}
                     @dblclick=${() => {
                       this.emit('commit-select', { sha: c.sha });
-                      this.windowOpen = true;
+                      this.setDetailExpanded(true);
                     }}
                   >
                     ${this.columnOrder.map((id) => this.renderCell(id, c, lanes[idx]))}
@@ -1588,8 +1585,20 @@ export class SpectreGitGraph extends LitElement {
                   >
                     ${shellIcon('more', 'ic')}
                   </button>
-                  <button type="button" class="icon-btn" aria-label="Open in commit window" title="Pop out commit window" @click=${() => (this.windowOpen = true)}>
-                    ${shellIcon('popout', 'ic')}
+                  <button
+                    type="button"
+                    class="icon-btn ${this.detailExpanded ? 'is-active' : ''}"
+                    aria-label=${this.detailExpanded ? 'Exit focused commit details' : 'Focus commit details'}
+                    title=${this.detailExpanded ? 'Exit focus view (Esc)' : 'Focus commit details'}
+                    aria-pressed=${this.detailExpanded ? 'true' : 'false'}
+                    @click=${(e: MouseEvent) => {
+                      e.stopPropagation();
+                      this.setDetailExpanded(!this.detailExpanded);
+                    }}
+                  >
+                    ${this.detailExpanded
+                      ? html`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"></path></svg>`
+                      : shellIcon('fullscreen', 'ic')}
                   </button>
                 `
               : ''}
@@ -1688,30 +1697,6 @@ export class SpectreGitGraph extends LitElement {
             </div>
           `
         : ''}
-      <dialog
-        class="commit-dlg"
-        aria-label="Commit details window"
-        @cancel=${(e: Event) => {
-          e.preventDefault();
-          this.windowOpen = false;
-        }}
-        @click=${(e: MouseEvent) => {
-          if (e.target === e.currentTarget) this.windowOpen = false;
-        }}
-      >
-        <div class="strip">
-          <span class="mono" style="font-size:11.5px;font-weight:600;">${this.detail?.commit.shortSha || ''}</span>
-          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;">
-            ${this.detail?.commit.subject || ''}
-          </span>
-          <button type="button" class="icon-btn" aria-label="Close commit window" @click=${() => (this.windowOpen = false)}>
-            ${shellIcon('close', 'ic')}
-          </button>
-        </div>
-        <div class="detail-body">
-          ${this.detail ? this.renderDetailBody(this.detail) : ''}
-        </div>
-      </dialog>
     `;
   }
 }

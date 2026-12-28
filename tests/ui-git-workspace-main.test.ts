@@ -937,6 +937,27 @@ describe('spectre-git-workspace', () => {
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s+\.sep\s*\{[^}]*display:\s*none/);
     });
 
+    it('focuses commit details across the full Git workspace and resets when leaving graph view', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      (el as unknown as { gitView: string }).gitView = 'graph';
+      el.requestUpdate();
+      await el.updateComplete;
+      const graph = query<HTMLElement>(el, 'spectre-git-graph') as SpectreGitGraph;
+      graph.dispatchEvent(
+        new CustomEvent('detail-focus-change', { detail: { expanded: true }, bubbles: true, composed: true })
+      );
+      await el.updateComplete;
+      expect(el.detailFocused).toBe(true);
+      expect(query<HTMLElement>(el, '.shell').classList.contains('is-detail-focused')).toBe(true);
+
+      // Leaving graph view clears focus so the sidebar returns in other Git views.
+      (el as unknown as { setGitView: (view: string) => void }).setGitView('changes');
+      await el.updateComplete;
+      expect(el.detailFocused).toBe(false);
+      expect(query<HTMLElement>(el, '.shell').classList.contains('is-detail-focused')).toBe(false);
+    });
+
     it('stacks the Git layout cleanly on narrow/phone screens without a splitter gap', async () => {
       const el = await mountWorkspace();
       const styles = (el.constructor as { styles?: unknown }).styles;
