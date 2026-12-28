@@ -226,6 +226,7 @@ export class SpectreGitWorkspace extends LitElement {
         min-width: 0;
         min-height: 0;
         background: var(--bg-chrome, #f7f8fa);
+        container-type: inline-size;
       }
       .repo-toolbar {
         display: flex;
@@ -233,6 +234,27 @@ export class SpectreGitWorkspace extends LitElement {
         gap: 3px;
         flex: 1;
         min-width: 0;
+      }
+      /* Keep every repository action + the overflow menu reachable when the
+         Git sidebar is dragged down to its 200px minimum width. */
+      @container (max-width: 235px) {
+        .sidebar > .strip {
+          padding: 0 3px;
+          gap: 2px;
+        }
+        .repo-toolbar {
+          gap: 1px;
+        }
+        .repo-toolbar .sep {
+          display: none;
+        }
+        .repo-toolbar .icon-btn,
+        .sidebar > .strip > .icon-btn {
+          width: 22px;
+        }
+        .repo-toolbar .repo-action-chev {
+          width: 12px;
+        }
       }
       .sep {
         width: 1px;
@@ -763,8 +785,28 @@ export class SpectreGitWorkspace extends LitElement {
       .menu-item:hover:not(:disabled) { background: var(--git-row-hover); }
       .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
       @media (max-width: 820px) {
-        .shell { grid-template-columns: 1fr; grid-template-rows: 240px minmax(0, 1fr); }
+        .shell {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
+        }
+        /* The column splitter has no meaning in the stacked layout and would
+           otherwise take a grid row as a blank gap between sidebar and main. */
+        .git-splitter { display: none; }
         .sidebar { border-right: 0; border-bottom: 1px solid var(--border, #e3e6ea); }
+        .nav-list {
+          flex-direction: row;
+          gap: 4px;
+          padding: 4px 6px;
+        }
+        .nav-btn {
+          flex: 1 1 0;
+          width: auto;
+          height: 30px;
+          padding: 0 6px;
+        }
+        .sidebar-filter { padding: 4px 6px; }
+        .file-row,
+        .tree-folder { height: 32px; }
       }
     `
   ];

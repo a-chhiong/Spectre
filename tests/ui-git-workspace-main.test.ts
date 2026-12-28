@@ -927,6 +927,31 @@ describe('spectre-git-workspace', () => {
       expect(localStorage.getItem('spectre_git_sidebar_w')).toBe('260');
     });
 
+    it('compacts the repository toolbar when the Git sidebar is dragged narrow', async () => {
+      const el = await mountWorkspace();
+      const styles = (el.constructor as { styles?: unknown }).styles;
+      const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+      expect(css).toMatch(/\.sidebar\s*\{[^}]*container-type:\s*inline-size/);
+      expect(css).toMatch(/@container\s*\(max-width:\s*235px\)/);
+      expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s*\{[^}]*gap:\s*1px/);
+      expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s+\.sep\s*\{[^}]*display:\s*none/);
+    });
+
+    it('stacks the Git layout cleanly on narrow/phone screens without a splitter gap', async () => {
+      const el = await mountWorkspace();
+      const styles = (el.constructor as { styles?: unknown }).styles;
+      const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+      expect(css).toMatch(
+        /@media\s*\(max-width:\s*820px\)[\s\S]*?\.git-splitter\s*\{[^}]*display:\s*none/
+      );
+      expect(css).toMatch(
+        /@media\s*\(max-width:\s*820px\)[\s\S]*?grid-template-rows:\s*minmax\(220px,\s*42%\)\s+minmax\(0,\s*1fr\)/
+      );
+      expect(css).toMatch(
+        /@media\s*\(max-width:\s*820px\)[\s\S]*?\.nav-list\s*\{[^}]*flex-direction:\s*row/
+      );
+    });
+
     it('logs console output with a helpful error when no provider is attached', async () => {
       const el = await mountWorkspace();
       const consoleEl = query(el, 'spectre-git-console') as SpectreGitConsole;

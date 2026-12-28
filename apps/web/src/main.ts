@@ -1,4 +1,9 @@
 import './app-root.js';
+import { isTauri } from '../../../packages/state/storage/runtime';
+
+if (typeof document !== 'undefined' && isTauri()) {
+  document.documentElement.classList.add('is-tauri');
+}
 
 // Styles
 import '../../../packages/ui/styles/main.css';

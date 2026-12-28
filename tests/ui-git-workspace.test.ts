@@ -168,6 +168,11 @@ describe('Git UI Lit components', () => {
     expect(el.renderRoot.querySelector('.lane-svg circle')).not.toBeNull();
     expect(el.renderRoot.querySelector('.filter-chip')?.textContent).toContain('main');
     expect(el.renderRoot.querySelector('.graph-h-splitter')).not.toBeNull();
+    const graphStyles = (el.constructor as { styles?: unknown }).styles;
+    const graphCss = Array.isArray(graphStyles)
+      ? graphStyles.map(String).join('')
+      : String(graphStyles ?? '');
+    expect(graphCss).toMatch(/\.graph-h-splitter\s*\{[^}]*flex:\s*0 0 1px/);
 
     // Expand file diff inline in Commit tab
     const fileRow = el.renderRoot.querySelector('.commit-file-row') as HTMLElement;

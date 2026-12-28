@@ -139,23 +139,23 @@ export class SpectreGitGraph extends LitElement {
         overflow-x: hidden;
       }
       .graph-h-splitter {
-        flex: 0 0 6px;
+        flex: 0 0 1px;
+        height: 1px;
         position: relative;
         cursor: row-resize;
         touch-action: none;
-        border-top: 1px solid var(--border, #e3e6ea);
-        background: transparent;
+        background: var(--border, #e3e6ea);
         z-index: 4;
       }
       .graph-h-splitter::before {
         content: '';
         position: absolute;
-        inset: -3px 0;
+        inset: -4px 0;
       }
       .graph-h-splitter:hover,
       .graph-h-splitter.dragging {
-        border-top-color: var(--accent, #0ea5b4);
-        box-shadow: inset 0 1px 0 var(--accent, #0ea5b4);
+        background: var(--accent, #0ea5b4);
+        box-shadow: 0 0 0 1px var(--accent, #0ea5b4);
       }
       .filter-chips-bar {
         flex: 0 0 auto;
