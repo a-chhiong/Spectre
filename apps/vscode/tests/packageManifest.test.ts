@@ -50,6 +50,16 @@ describe('VSIX manifest coexistence with Markdown Preview Kit', () => {
     }
   });
 
+  it('contributes the Check for Updates command and activation event', () => {
+    expect(manifest.activationEvents).toContain('onCommand:spectre.checkForUpdates');
+    const command = manifest.contributes.commands.find(
+      (entry) => entry.command === 'spectre.checkForUpdates'
+    );
+    expect(command).toBeDefined();
+    expect(command?.title).toBe('Check for Updates');
+    expect(command?.category).toBe('Spectre');
+  });
+
   it('keeps Spectre preview actions available for standalone diagrams', () => {
     const titleMenu = manifest.contributes.menus['editor/title'].find(
       (entry) => entry.command === 'spectre.openPreview'

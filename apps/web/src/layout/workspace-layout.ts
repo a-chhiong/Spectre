@@ -96,33 +96,54 @@ export class WorkspaceLayout extends LitElement {
       border-bottom: 1px solid var(--border, #e3e6ea);
     }
 
-    /* Slide-over drawer for tablet widths (721–1023px) */
-    :host(.layout-vertical) .folder-tree-col {
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      width: 280px;
-      z-index: 60;
-      border-right: 1px solid var(--border, #e3e6ea);
-      box-shadow: var(--shadow-pop, 0 8px 32px rgba(0, 0, 0, 0.2));
-      overflow: visible;
+    /* Tablet (721–1023px): docked Explorer sidebar like desktop, while the
+       Editor/Preview panes remain stacked vertically in the remaining space. */
+    :host(.layout-vertical:not(.phone-layout)) {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      grid-template-rows: 1fr 1px 1fr;
     }
 
-    @media (max-width: 767px) {
-      :host(.layout-vertical) .folder-tree-col {
-        width: 85vw;
-        max-width: 320px;
-      }
+    :host(.layout-vertical:not(.phone-layout)) .folder-tree-col {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      position: static;
+      width: auto;
+      height: auto;
+      z-index: auto;
+      border-right: 1px solid var(--border, #e3e6ea);
+      box-shadow: none;
+      overflow: hidden;
+      animation: none;
+    }
+
+    :host(.layout-vertical:not(.phone-layout)) .editor-col,
+    :host(.layout-vertical:not(.phone-layout)) .previewer-col {
+      grid-column: 2;
+      height: auto;
+      min-height: 0;
+    }
+
+    :host(.layout-vertical:not(.phone-layout)) .previewer-col {
+      grid-row: 1;
+    }
+
+    :host(.layout-vertical:not(.phone-layout)) .editor-col {
+      grid-row: 3;
+    }
+
+    :host(.layout-vertical:not(.phone-layout)) .splitter-2 {
+      grid-column: 2;
+      grid-row: 2;
     }
 
     .drawer-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.28);
+      background: rgba(10, 12, 16, 0.38);
       backdrop-filter: blur(1px);
       -webkit-backdrop-filter: blur(1px);
-      z-index: 55;
+      z-index: 65;
     }
 
     /* 1px hairline splitters with an 8px forgiving hit area */
@@ -213,6 +234,7 @@ export class WorkspaceLayout extends LitElement {
     }
 
     :host(.phone-layout) .folder-tree-col {
+      position: absolute;
       left: 0;
       right: auto;
       top: 0;
@@ -221,6 +243,7 @@ export class WorkspaceLayout extends LitElement {
       z-index: 70;
       border-right: 1px solid var(--border, #e3e6ea);
       box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
+      overflow: visible;
       animation: phone-drawer-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
@@ -434,8 +457,17 @@ export class WorkspaceLayout extends LitElement {
     const editorCol = this.renderRoot?.querySelector<HTMLElement>('.editor-col');
     const previewCol = this.renderRoot?.querySelector<HTMLElement>('.previewer-col');
 
-    if (this.phoneMode || this.isMobileLayout) {
+    if (this.phoneMode) {
       this.style.gridTemplateColumns = '';
+      this.style.gridTemplateRows = '';
+      if (editorCol) {
+        editorCol.style.gridRow = '';
+        editorCol.style.flex = '';
+      }
+      if (previewCol) {
+        previewCol.style.gridRow = '';
+        previewCol.style.flex = '';
+      }
       if (editorCol && previewCol) {
         if (this.editorVisible && this.previewVisible) {
           previewCol.style.flex = `${this.previewHeightPercent} 1 0%`;
@@ -448,8 +480,36 @@ export class WorkspaceLayout extends LitElement {
       return;
     }
 
-    if (editorCol) editorCol.style.flex = '';
-    if (previewCol) previewCol.style.flex = '';
+    // Tablet: docked sidebar column + vertically stacked Editor/Preview panes.
+    if (this.isMobileLayout) {
+      this.style.gridTemplateColumns = this.treeVisible
+        ? `${this.treeWidth}px 1fr`
+        : '0px 1fr';
+      if (editorCol) editorCol.style.flex = '';
+      if (previewCol) previewCol.style.flex = '';
+      if (editorCol && previewCol) {
+        if (this.editorVisible && this.previewVisible) {
+          this.style.gridTemplateRows = `${this.previewHeightPercent}fr 1px ${this.editorHeightPercent}fr`;
+          previewCol.style.gridRow = '1';
+          editorCol.style.gridRow = '3';
+        } else {
+          this.style.gridTemplateRows = '1fr';
+          previewCol.style.gridRow = '1';
+          editorCol.style.gridRow = '1';
+        }
+      }
+      return;
+    }
+
+    this.style.gridTemplateRows = '';
+    if (editorCol) {
+      editorCol.style.flex = '';
+      editorCol.style.gridRow = '';
+    }
+    if (previewCol) {
+      previewCol.style.flex = '';
+      previewCol.style.gridRow = '';
+    }
 
     let treeSpec = '0px';
     let split1Spec = '0px';
@@ -582,7 +642,7 @@ export class WorkspaceLayout extends LitElement {
 
   render(): TemplateResult {
     const allHidden = !this.treeVisible && !this.editorVisible && !this.previewVisible;
-    const showBackdrop = (this.phoneMode || this.isMobileLayout) && this.treeVisible;
+    const showBackdrop = this.phoneMode && this.treeVisible;
 
     if (allHidden) {
       return html`

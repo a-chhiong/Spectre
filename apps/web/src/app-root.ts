@@ -18,14 +18,14 @@ import type { WorkspaceFile } from '../../../packages/core/types/workspace';
 import type { TableStyle } from '../../../packages/core/markdown/markdown-render';
 import './layout/activity-rail';
 import './layout/workspace-sidebar';
-import './explorer/outline-panel';
+import './layout/workspace-status-bar';
 import './editor/format-toolbar';
 import './layout/command-palette';
 import './explorer/project-manager-view';
 import './explorer/workspace-search-panel';
 
 const LAYOUTS = ['split', 'editor', 'preview'] as const;
-const EXPLORER_VIEWS = ['files', 'search', 'outline', 'projects', 'git'] as const;
+const EXPLORER_VIEWS = ['files', 'search', 'projects', 'git'] as const;
 type AppLayout = (typeof LAYOUTS)[number];
 type ExplorerView = (typeof EXPLORER_VIEWS)[number];
 
@@ -119,7 +119,6 @@ export class AppRoot extends LitElement {
       savedOpen = localStorage.getItem('spectre_explorer_open');
       const viewRaw = localStorage.getItem('spectre_explorer_view');
       if (isExplorerView(viewRaw)) savedView = viewRaw;
-      else if (localStorage.getItem('spectre_sidebar_tab') === 'outline') savedView = 'outline';
     } catch {
       // ignore storage failures
     }
@@ -129,9 +128,11 @@ export class AppRoot extends LitElement {
     this.treeVisible =
       savedOpen !== null
         ? savedOpen === 'true'
-        : projectManager.isTauri || initialWidth >= 1024;
+        : projectManager.isTauri || initialWidth > 720;
     this.phoneMode = isPhone;
     this._desktopSnapshot = null;
+    // Phone is the only overlay-drawer layout: start it closed and keep the
+    // docked desktop/tablet sidebar preference in memory until widened.
     if (isPhone) {
       this._desktopSnapshot = { treeVisible: this.treeVisible };
       this.treeVisible = false;
@@ -175,6 +176,7 @@ export class AppRoot extends LitElement {
     this.addEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.addEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
     this.addEventListener('git-open-file', this.handleGitOpenFile);
+    this.addEventListener('git-branch-switcher-request', this.handleGitBranchSwitcherRequest);
 
     this.registerGlobalCommands();
 
@@ -197,11 +199,6 @@ export class AppRoot extends LitElement {
         if (key === 'f') {
           e.preventDefault();
           this.openSearchView();
-          return;
-        }
-        if (key === 'o') {
-          e.preventDefault();
-          this.toggleExplorerView('outline');
           return;
         }
         if (key === 'g') {
@@ -239,19 +236,19 @@ export class AppRoot extends LitElement {
 
     if (projectManager.isTauri) {
       void this._setupTauriCloseGuard();
-      this._updateCheckTimer = setTimeout(() => {
-        this._updateCheckTimer = null;
-        if (this._destroyed) return;
-        void updateService.checkForUpdates({ manual: false }).then((info) => {
-          if (info && updateService.hasVisibleUpdate()) {
-            showToast(
-              `Spectre v${info.latestVersion} is available — open Preferences to download.`,
-              'info'
-            );
-          }
-        });
-      }, 2500);
     }
+    this._updateCheckTimer = setTimeout(() => {
+      this._updateCheckTimer = null;
+      if (this._destroyed) return;
+      void updateService.checkForUpdates({ manual: false }).then((info) => {
+        if (info && updateService.hasVisibleUpdate()) {
+          showToast(
+            `Spectre v${info.latestVersion} is available — click the update chip in the footer to view the release.`,
+            'info'
+          );
+        }
+      });
+    }, 2500);
 
     gitService.setProviderFactory((project) => {
       if (projectManager.isTauri && project.rootPath) {
@@ -377,6 +374,7 @@ export class AppRoot extends LitElement {
     this.removeEventListener('show-global-dialog', this.handleShowGlobalDialog);
     this.removeEventListener('resolve-fs-conflict', this.handleResolveFsConflict);
     this.removeEventListener('git-open-file', this.handleGitOpenFile);
+    this.removeEventListener('git-branch-switcher-request', this.handleGitBranchSwitcherRequest);
     if (this._windowOpenRefHandler) {
       window.removeEventListener('spectre-open-ref', this._windowOpenRefHandler);
     }
@@ -509,7 +507,9 @@ export class AppRoot extends LitElement {
   setPhoneMode(next: boolean): void {
     if (next === this.phoneMode) return;
     if (next) {
-      this._desktopSnapshot = { treeVisible: this.treeVisible };
+      if (!this._desktopSnapshot) {
+        this._desktopSnapshot = { treeVisible: this.treeVisible };
+      }
       this.phoneMode = true;
       this.treeVisible = false;
     } else {
@@ -559,19 +559,28 @@ export class AppRoot extends LitElement {
     const path = (e as CustomEvent<{ path?: string }>).detail?.path;
     if (!path) return;
     this.showExplorerView('files');
+    this.handleFilePicked();
     projectManager.openTab(path);
   };
 
+  handleGitBranchSwitcherRequest = (): void => {
+    const workspace = this.querySelector<
+      HTMLElement & { openBranchSwitcher?: () => void }
+    >('spectre-git-workspace');
+    if (typeof workspace?.openBranchSwitcher === 'function') {
+      workspace.openBranchSwitcher();
+      return;
+    }
+    this.showExplorerView('git');
+  };
+
   handleFilePicked = (): void => {
-    if (
-      typeof window !== 'undefined' &&
-      (this.phoneMode || (window.innerWidth < 1024 && this.treeVisible))
-    ) {
-      if (this.treeVisible) {
-        this.treeVisible = false;
-        this.persistExplorer();
-        this.requestWorkspaceResize();
-      }
+    // Only the phone layout uses an overlay drawer. Tablet and desktop keep
+    // their docked Explorer sidebar open while opening files.
+    if (this.phoneMode && this.treeVisible) {
+      this.treeVisible = false;
+      this.persistExplorer();
+      this.requestWorkspaceResize();
     }
   };
 
@@ -673,13 +682,6 @@ export class AppRoot extends LitElement {
         category: 'View',
         keywords: 'search find replace',
         run: () => this.openSearchView()
-      }),
-      commandService.register({
-        id: 'explorer.outline',
-        title: 'Show Explorer: Document Outline',
-        category: 'View',
-        keywords: 'outline symbols',
-        run: () => this.showExplorerView('outline')
       }),
       commandService.register({
         id: 'explorer.git',
@@ -915,7 +917,6 @@ export class AppRoot extends LitElement {
           <workspace-sidebar slot="tree" .activeView=${this.explorerView}>
             <folder-tree slot="files"></folder-tree>
             <workspace-search-panel slot="search"></workspace-search-panel>
-            <outline-panel slot="outline"></outline-panel>
             <project-manager-view slot="projects"></project-manager-view>
           </workspace-sidebar>
 
@@ -931,6 +932,8 @@ export class AppRoot extends LitElement {
           ? html`<spectre-git-workspace></spectre-git-workspace>`
           : ''}
       </div>
+
+      <workspace-status-bar .activeView=${this.explorerView}></workspace-status-bar>
 
       <command-palette></command-palette>
       <app-dialog id="global-dialog"></app-dialog>

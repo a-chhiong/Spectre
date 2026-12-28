@@ -32,7 +32,8 @@ dbml-viewer {
   overflow-y: auto;
   position: relative;
   background: var(--viewer-canvas);
-  padding: 24px;
+  /* Match the Markdown viewer: spacing comes from .markdown-preview itself. */
+  padding: 0;
 }
 
 .dbml-breadcrumb {
@@ -825,11 +826,12 @@ details[open].dbdocs-note-collapsible .dbdocs-read-more-pill::after {
    -------------------------------------------------------------------------- */
 @media (max-width: 720px) {
   .dbml-main-content {
-    padding: 60px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 0;
   }
 
   .dbml-preview.markdown-preview {
-    padding: 0 2px 1rem;
+    /* Match the Markdown viewer's mobile gutters/top spacing. */
+    padding: 0.85em 16px calc(1.75rem + env(safe-area-inset-bottom, 0px));
     font-size: calc(15px * var(--preview-font-scale, 1));
     line-height: 1.6;
   }

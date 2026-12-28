@@ -1,7 +1,11 @@
 /* markdown-viewer.css - Co-located companion for markdown-viewer.ts */
 
 markdown-viewer {
-  display: contents;
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .markdown-viewer-host {

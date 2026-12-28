@@ -109,7 +109,12 @@ describe('dbml-viewer', () => {
     expect(el.viewMode).toBe('document');
     expect(el.groupingMode).toBe('schema');
     expect(el.getExportMarkdown()).toBe('');
-    expect(el.querySelector('dbml-menu')).not.toBeNull();
+    const menu = el.querySelector<DbmlMenu>('dbml-menu')!;
+    expect(menu).not.toBeNull();
+    expect(menu.isOpen).toBe(false);
+    el.outlineOpen = true;
+    await el.updateComplete;
+    expect(menu.isOpen).toBe(true);
     expect(el.querySelector('.dbml-main-content')).not.toBeNull();
     expect(el.querySelector('diagram-viewer')).toBeNull();
 

@@ -22,9 +22,7 @@ interface DialogCall {
 }
 
 interface TabBarInternals {
-  _wordStats: () => { words: number; chars: number; lines: number };
   _formatPaletteOpen: boolean;
-  _statsOpen: boolean;
   _formatPinned: boolean;
   _overflowLeft: boolean;
   _overflowRight: boolean;
@@ -120,16 +118,11 @@ describe('tab-bar', () => {
     expect(el.locked).toBe(true);
     const root = el.shadowRoot!;
     expect(root.querySelector('.tabs-empty')?.textContent).toBe('No open files');
-    const statChip = root.querySelector<HTMLButtonElement>('.stat-chip')!;
     const fmtToggle = root.querySelector<HTMLButtonElement>('.fmt-toggle')!;
-    expect(statChip.disabled).toBe(true);
-    expect(statChip.textContent?.trim()).toBe('0 words');
     expect(fmtToggle.disabled).toBe(true);
-    expect(internals(el)._wordStats()).toEqual({ words: 0, chars: 0, lines: 0 });
-    el.activeFile = makeFile('a.md', '  ');
-    expect(internals(el)._wordStats()).toEqual({ words: 0, chars: 2, lines: 1 });
-    el.activeFile = makeFile('a.md', 'Hello\nworld test');
-    expect(internals(el)._wordStats()).toEqual({ words: 3, chars: 16, lines: 2 });
+    // Document stats moved to the unified shell footer.
+    expect(root.querySelector('.stat-chip')).toBeNull();
+    expect(root.querySelector('.stats-pop')).toBeNull();
   });
 
   it('subscribes to open tabs, active file, dirty paths, and lock state', async () => {
@@ -153,7 +146,7 @@ describe('tab-bar', () => {
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].querySelector('.dirty-dot')).not.toBeNull();
     expect(tabs[1].querySelector('.dirty-dot')).toBeNull();
-    expect(root.querySelector('.stat-chip')?.textContent).toContain('3 words');
+    expect(root.querySelector('.stat-chip')).toBeNull();
     expect(root.querySelector<HTMLButtonElement>('.fmt-toggle')!.disabled).toBe(false);
   });
 
@@ -359,36 +352,6 @@ describe('tab-bar', () => {
     expect(tabEls[2].classList.contains('drag-over')).toBe(false);
   });
 
-  it('toggles statistics and closes them on outside click or Escape', async () => {
-    const el = await createBar();
-    projectManager.openTabs$.next(['a.md']);
-    projectManager.activeFile$.next(makeFile('a.md', 'one two\nthree'));
-    await el.updateComplete;
-    el.handleStatsToggle();
-    await el.updateComplete;
-    const root = el.shadowRoot!;
-    expect(root.querySelector('.stats-pop')?.textContent).toContain('Document');
-    expect(root.querySelector('.stats-pop')?.textContent).toContain('3words');
-    expect(root.querySelector('.stats-pop')?.textContent).toContain('13chars');
-    expect(root.querySelector('.stats-pop')?.textContent).toContain('2lines');
-
-    // Clicking inside the stat wrapper must not close it.
-    root.querySelector<HTMLElement>('.stat-wrap')!.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, composed: true })
-    );
-    expect(root.querySelector('.stats-pop')).not.toBeNull();
-
-    window.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await el.updateComplete;
-    expect(root.querySelector('.stats-pop')).toBeNull();
-
-    el.handleStatsToggle();
-    await el.updateComplete;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await el.updateComplete;
-    expect(root.querySelector('.stats-pop')).toBeNull();
-  });
-
   it('opens, pins, unpins, and closes the formatting palette', async () => {
     const el = await createBar();
     projectManager.openTabs$.next(['a.md']);
@@ -405,11 +368,9 @@ describe('tab-bar', () => {
       'true'
     );
 
-    el.handleStatsToggle();
-    expect(internals(el)._formatPaletteOpen).toBe(false);
-    expect(internals(el)._statsOpen).toBe(true);
     el.handleFormatToggle();
-    expect(internals(el)._statsOpen).toBe(false);
+    expect(internals(el)._formatPaletteOpen).toBe(false);
+    el.handleFormatToggle();
     expect(internals(el)._formatPaletteOpen).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -594,15 +555,5 @@ describe('tab-bar', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     window.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(internals(el)._formatPaletteOpen).toBe(true);
-
-    const el2 = await createBar();
-    projectManager.activeFile$.next(makeFile('a.md'));
-    await el2.updateComplete;
-    el2.handleStatsToggle();
-    await el2.updateComplete;
-    el2.remove();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    window.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(internals(el2)._statsOpen).toBe(true);
   });
 });

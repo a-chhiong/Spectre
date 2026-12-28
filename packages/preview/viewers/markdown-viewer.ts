@@ -15,6 +15,8 @@ import { isImagePath } from '../../core/workspace/path-utils';
 import { findWorkspaceImageFile, getWorkspaceImageDataUrl } from '../../core/workspace/workspace-images';
 import { settingsService, type MermaidFitMode } from '../../state/settings';
 import type { WorkspaceFile } from '../../core/types/workspace';
+import type { MarkdownOutlineItem } from './markdown-outline.js';
+import './markdown-outline.js';
 import './markdown-viewer.css';
 
 function hashRenderKey(material: string): string {
@@ -47,12 +49,23 @@ export class MarkdownViewer extends LitElement {
   static properties = {
     activeFile: { type: Object },
     files: { type: Array },
-    theme: { type: String }
+    theme: { type: String },
+    outlineOpen: { type: Boolean },
+    _outlineHeadings: { state: true },
+    _activeHeadingId: { state: true }
   };
 
   activeFile: WorkspaceFile | null;
   files: WorkspaceFile[];
   theme: string;
+  outlineOpen: boolean;
+  declare _outlineHeadings: MarkdownOutlineItem[];
+  declare _activeHeadingId: string;
+  private _headingElements = new Map<string, HTMLElement>();
+  private _headingHost: HTMLElement | null = null;
+  private _onHeadingScroll = (): void => {
+    this.updateActiveHeading();
+  };
   private subs: Subscription[] = [];
   private _tableResizeObserver?: ResizeObserver;
   private _tableScrollAbort?: AbortController;
@@ -73,6 +86,9 @@ export class MarkdownViewer extends LitElement {
     this.activeFile = null;
     this.files = [];
     this.theme = 'light';
+    this.outlineOpen = false;
+    this._outlineHeadings = [];
+    this._activeHeadingId = '';
   }
 
   connectedCallback(): void {
@@ -101,8 +117,85 @@ export class MarkdownViewer extends LitElement {
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
     this.teardownTableObservers();
+    if (this._headingHost) {
+      this._headingHost.removeEventListener('scroll', this._onHeadingScroll);
+      this._headingHost = null;
+    }
     this._previewEl = null;
   }
+
+  private attachHeadingScroll(host: HTMLElement): void {
+    if (this._headingHost === host) return;
+    if (this._headingHost) {
+      this._headingHost.removeEventListener('scroll', this._onHeadingScroll);
+    }
+    this._headingHost = host;
+    host.addEventListener('scroll', this._onHeadingScroll, { passive: true });
+  }
+
+  private refreshOutline(previewEl: HTMLElement): void {
+    const headings = Array.from(
+      previewEl.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
+    );
+    const items: MarkdownOutlineItem[] = [];
+    this._headingElements.clear();
+    headings.forEach((heading, index) => {
+      const id = heading.id || `__md_outline_heading_${index}`;
+      this._headingElements.set(id, heading);
+      const label = (heading.textContent || '').replace(/\s+/g, ' ').trim() || '(empty heading)';
+      items.push({
+        id,
+        label,
+        level: Number(heading.tagName.slice(1)) || 1
+      });
+    });
+    const same =
+      items.length === this._outlineHeadings.length &&
+      items.every((item, index) => {
+        const previous = this._outlineHeadings[index];
+        return (
+          previous &&
+          previous.id === item.id &&
+          previous.label === item.label &&
+          previous.level === item.level
+        );
+      });
+    if (!same) this._outlineHeadings = items;
+    if (!this._headingElements.has(this._activeHeadingId)) {
+      this._activeHeadingId = items[0]?.id || '';
+    }
+    this.updateActiveHeading();
+  }
+
+  private updateActiveHeading(): void {
+    const host = this._headingHost;
+    if (!host || host.clientHeight <= 0 || this._outlineHeadings.length === 0) return;
+    const hostTop = host.getBoundingClientRect().top;
+    let active = this._outlineHeadings[0].id;
+    for (const item of this._outlineHeadings) {
+      const el = this._headingElements.get(item.id);
+      if (!el) continue;
+      const top = el.getBoundingClientRect().top - hostTop;
+      if (top <= 28) active = item.id;
+      else break;
+    }
+    if (this._activeHeadingId !== active) this._activeHeadingId = active;
+  }
+
+  private handleOutlineHeadingClick = (e: Event): void => {
+    const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+    if (!id) return;
+    const target = this._headingElements.get(id);
+    const host = this._headingHost || this.querySelector<HTMLElement>('.markdown-viewer-host');
+    if (!target || !host) return;
+    this._activeHeadingId = id;
+    const top = host.scrollTop + (target.getBoundingClientRect().top - host.getBoundingClientRect().top) - 12;
+    if (typeof host.scrollTo === 'function') {
+      host.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    } else {
+      host.scrollTop = Math.max(0, top);
+    }
+  };
 
   private applyDiagramFit(fit: MermaidFitMode): void {
     if (!this._previewEl) return;
@@ -307,6 +400,9 @@ export class MarkdownViewer extends LitElement {
   private renderEmptyPlaceholder(host: HTMLElement): void {
     this.teardownTableObservers();
     this._previewEl = null;
+    this._headingElements.clear();
+    this._outlineHeadings = [];
+    this._activeHeadingId = '';
     host.replaceChildren(
       htmlToFragment(`
       <div class="markdown-viewer-placeholder">
@@ -333,6 +429,7 @@ export class MarkdownViewer extends LitElement {
 
     const host = this.querySelector<HTMLElement>('.markdown-viewer-host');
     if (!host) return;
+    this.attachHeadingScroll(host);
     const renderPath = this.activeFile.path;
     const renderContent = this.activeFile.content;
     let seq = -1;
@@ -404,6 +501,7 @@ export class MarkdownViewer extends LitElement {
       await renderDiagrams(previewEl, isDark, { enableZoom: true });
       if (seq !== this._renderSeq) return;
       previewEl.removeAttribute('data-rendering');
+      this.refreshOutline(previewEl);
       this.refreshTableOverflow();
     } catch (err) {
       if (seq !== -1 && seq !== this._renderSeq) return;
@@ -411,6 +509,9 @@ export class MarkdownViewer extends LitElement {
       this._lastSignature = '';
       this.teardownTableObservers();
       this._previewEl = null;
+      this._headingElements.clear();
+      this._outlineHeadings = [];
+      this._activeHeadingId = '';
       const message = err instanceof Error ? err.message : String(err);
       const errorEl = document.createElement('div');
       errorEl.className = 'markdown-viewer-error';
@@ -422,6 +523,12 @@ export class MarkdownViewer extends LitElement {
   render() {
     return html`
       <div class="markdown-viewer-host"></div>
+      <markdown-outline
+        .headings=${this._outlineHeadings}
+        .isOpen=${this.outlineOpen}
+        .activeId=${this._activeHeadingId}
+        @heading-click=${this.handleOutlineHeadingClick}
+      ></markdown-outline>
     `;
   }
 }

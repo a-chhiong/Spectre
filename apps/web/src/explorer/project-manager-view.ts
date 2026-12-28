@@ -634,6 +634,10 @@ export class ProjectManagerView extends LitElement {
         composed: true
       })
     );
+    // On tablet/phone layouts the sidebar is an overlay drawer: selecting or
+    // importing a project should reveal the workspace instead of leaving the
+    // drawer open. Desktop keeps its docked sidebar (file-picked is a no-op).
+    this.dispatchEvent(new CustomEvent('file-picked', { bubbles: true, composed: true }));
   }
 
   private openRowContextMenu(e: MouseEvent, project: ProjectRecord): void {

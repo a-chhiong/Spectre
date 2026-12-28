@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../apps/web/src/layout/activity-rail';
-import '../apps/web/src/explorer/explorer-status-foot';
 import type { ActivityRail } from '../apps/web/src/layout/activity-rail';
-import type { ExplorerStatusFoot } from '../apps/web/src/explorer/explorer-status-foot';
 import { gitService } from '../packages/state/git/git-service';
 import { projectManager } from '../packages/state/project-manager';
-import { makeCommit, makeStatus, resetGitService } from './helpers/fake-git-provider';
+import { updateService, type UpdateInfo } from '../packages/state/update-service';
+import { makeStatus, resetGitService } from './helpers/fake-git-provider';
 import type { ProjectRecord } from '../packages/core/types/workspace';
 
 const PROJECT: ProjectRecord = {
@@ -32,6 +31,9 @@ describe('Git UI integration surfaces', () => {
     projectManager.fsStatus$.next('ready');
     projectManager.dirtyPaths$.next([]);
     projectManager.activeFile$.next(null);
+    updateService.updateInfo$.next(null);
+    updateService.dismissedVersion$.next('');
+    updateService.lastError$.next(null);
   });
 
   afterEach(() => {
@@ -40,6 +42,8 @@ describe('Git UI integration surfaces', () => {
     projectManager.projects$.next([]);
     projectManager.currentProjectKey$.next('');
     projectManager.dirtyPaths$.next([]);
+    updateService.updateInfo$.next(null);
+    updateService.dismissedVersion$.next('');
     vi.restoreAllMocks();
   });
 
@@ -89,60 +93,48 @@ describe('Git UI integration surfaces', () => {
     });
   });
 
-  describe('explorer-status-foot git branch chip', () => {
-    function mountFoot(): ExplorerStatusFoot {
-      const el = document.createElement('explorer-status-foot') as ExplorerStatusFoot;
+  describe('activity-rail Preferences release notice (web)', () => {
+    const info: UpdateInfo = {
+      currentVersion: '0.3.1',
+      latestVersion: '0.9.0',
+      hasUpdate: true,
+      releaseUrl: 'https://github.com/a-chhiong/Spectre/releases/tag/v0.9.0',
+      releaseName: 'Spectre v0.9.0',
+      releaseNotes: 'Notes',
+      publishedAt: '2026-12-28T00:00:00Z'
+    };
+
+    it('shows the Updates section on web with no version text inside the gear popup', async () => {
+      const el = document.createElement('activity-rail') as ActivityRail;
       document.body.appendChild(el);
-      return el;
-    }
-
-    it('shows branch chip with ahead/behind data and emits explorer-view-request on click', async () => {
-      gitService.repoInitialized$.next(true);
-      gitService.status$.next(makeStatus({ branch: 'main', ahead: 2, behind: 1 }));
-      const el = mountFoot();
       await el.updateComplete;
-
-      const chip = el.renderRoot.querySelector<HTMLButtonElement>('.branch-chip')!;
-      expect(chip).not.toBeNull();
-      expect(chip.textContent).toContain('main');
-      expect(chip.getAttribute('title')).toContain('Branch main');
-      expect(chip.classList.contains('is-detached')).toBe(false);
-
-      const requested: Array<{ view: string }> = [];
-      el.addEventListener('explorer-view-request', (e) => requested.push((e as CustomEvent).detail));
-      chip.click();
-      expect(requested).toEqual([{ view: 'git' }]);
-
-      gitService.status$.next(
-        makeStatus({
-          branch: 'main',
-          detachedHead: {
-            sha: makeCommit({ sha: 'abcdef1234567890abcdef1234567890abcdef12' }).sha,
-            shortSha: 'abcdef1',
-            prevBranch: 'main'
-          }
-        })
-      );
+      const gear = () => el.renderRoot.querySelector<HTMLButtonElement>('.rail-gear')!;
+      gear().click();
       await el.updateComplete;
-      const detached = el.renderRoot.querySelector<HTMLButtonElement>('.branch-chip')!;
-      expect(detached.classList.contains('is-detached')).toBe(true);
-      expect(detached.textContent).toContain('HEAD · abcdef1');
-      expect(detached.getAttribute('title')).toContain('HEAD detached at abcdef1');
-    });
+      const pop = el.renderRoot.querySelector<HTMLElement>('.prefs-pop')!;
+      expect(pop).not.toBeNull();
+      expect(pop.textContent).toContain('Updates');
+      expect(pop.textContent).toContain('Check for Updates');
+      expect(pop.querySelector('.prefs-version')).toBeNull();
+      expect(pop.textContent).not.toMatch(/v0\.3\.1/);
 
-    it('hides the branch chip when git is uninitialized or has no branch', async () => {
-      const el = mountFoot();
+      updateService.updateInfo$.next(info);
       await el.updateComplete;
-      expect(el.renderRoot.querySelector('.branch-chip')).toBeNull();
+      expect(gear().querySelector('.rail-update-dot')).not.toBeNull();
+      expect(gear().getAttribute('aria-label')).toBe('Preferences, update available');
+      expect(pop.textContent).toContain('Update available');
+      expect(pop.textContent).not.toContain('0.9.0');
+      expect(pop.querySelector('.prefs-version')).toBeNull();
 
-      gitService.repoInitialized$.next(true);
-      gitService.status$.next(makeStatus({ branch: '' }));
+      updateService.dismissedVersion$.next('0.9.0');
       await el.updateComplete;
-      expect(el.renderRoot.querySelector('.branch-chip')).toBeNull();
+      expect(gear().querySelector('.rail-update-dot')).toBeNull();
+      expect(pop.querySelector('.prefs-update-card')).toBeNull();
 
-      gitService.status$.next(makeStatus({ branch: 'develop' }));
+      updateService.updateInfo$.next({ ...info, hasUpdate: false, latestVersion: '0.3.1' });
       await el.updateComplete;
-      expect(el.renderRoot.querySelector('.branch-chip')?.textContent).toContain('develop');
+      expect(pop.textContent).toContain('Up to date');
+      expect(pop.textContent).not.toMatch(/v0\.3\.1/);
     });
   });
 });

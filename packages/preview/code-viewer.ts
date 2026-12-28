@@ -26,7 +26,8 @@ export class CodeViewer extends LitElement {
     theme: { type: String },
     viewMode: { type: String },
     _dbmlBreadcrumb: { type: Object, state: true },
-    _diagramZoom: { type: Number, state: true }
+    _diagramZoom: { type: Number, state: true },
+    _outlineOpen: { type: Boolean, state: true }
   };
 
   activeFile: WorkspaceFile | null;
@@ -36,6 +37,7 @@ export class CodeViewer extends LitElement {
   viewMode: string;
   _dbmlBreadcrumb: DbmlBreadcrumb | null;
   _diagramZoom: number;
+  _outlineOpen: boolean;
   private _lastYjvPath = '';
   private _yjvSummary: { key: string; ok: boolean; nodeCount: number } = {
     key: '',
@@ -63,6 +65,7 @@ export class CodeViewer extends LitElement {
     this.viewMode = 'document'; // default
     this._dbmlBreadcrumb = null;
     this._diagramZoom = 100;
+    this._outlineOpen = false;
 
     // Instantiate the slim coordinator controller
     this.viewerController = new ViewerController(this);
@@ -74,6 +77,7 @@ export class CodeViewer extends LitElement {
       if (nextPath !== this._lastYjvPath) {
         const previousPath = this._lastYjvPath;
         this._lastYjvPath = nextPath;
+        this._outlineOpen = false;
         if (previousPath) {
           this.getYamlJsonViewer()?.resetView?.();
         }
@@ -102,6 +106,7 @@ export class CodeViewer extends LitElement {
     };
     window.addEventListener('spectre-editor-scroll', this._editorScrollHandler);
     this.addEventListener('scroll', this._handlePreviewScroll, true);
+    this.addEventListener('outline-open-change', this.handleOutlineOpenChange);
 
     this._diagramKeyHandler = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
@@ -131,7 +136,22 @@ export class CodeViewer extends LitElement {
       window.removeEventListener('keydown', this._diagramKeyHandler);
     }
     this.removeEventListener('scroll', this._handlePreviewScroll, true);
+    this.removeEventListener('outline-open-change', this.handleOutlineOpenChange);
   }
+
+  private handleOutlineOpenChange = (e: Event): void => {
+    const open = Boolean((e as CustomEvent<{ open?: boolean }>).detail?.open);
+    this._outlineOpen = open;
+  };
+
+  private handleOutlineToggle = (): void => {
+    this._outlineOpen = !this._outlineOpen;
+  };
+
+  private handleViewModeChange = (e: CustomEvent<{ mode: string }>): void => {
+    this.viewMode = e.detail.mode;
+    if (this.viewMode === 'diagram') this._outlineOpen = false;
+  };
 
   private getActiveDiagramViewer(): (HTMLElement & {
     zoomIn?: () => void;
@@ -321,6 +341,7 @@ export class CodeViewer extends LitElement {
           .activeFile=${this.activeFile}
           .files=${this.files}
           .theme=${this.theme}
+          .outlineOpen=${this._outlineOpen}
         ></markdown-viewer>
       `;
     }
@@ -378,6 +399,7 @@ export class CodeViewer extends LitElement {
           .files=${this.files}
           .theme=${this.theme}
           .viewMode=${this.viewMode}
+          .outlineOpen=${this._outlineOpen}
           @breadcrumb-change=${(e: CustomEvent<DbmlBreadcrumb>) => { this._dbmlBreadcrumb = e.detail; }}
         ></dbml-viewer>
       `;
@@ -399,6 +421,7 @@ export class CodeViewer extends LitElement {
             .fileKey=${isStructured ? (this.activeFile?.path || '') : ''}
             .contentType=${this.currentContentType}
             .viewMode=${this.viewMode}
+            .outlineOpen=${this._outlineOpen}
             .zoomPercent=${this._diagramZoom}
             .breadcrumb=${this._dbmlBreadcrumb}
             .yjvNodeCount=${yjvSummary.nodeCount}
@@ -411,7 +434,8 @@ export class CodeViewer extends LitElement {
                 viewer.handleBreadcrumbNavigation(e.detail);
               }
             }}
-            @view-mode-change=${(e: CustomEvent<{ mode: string }>) => { this.viewMode = e.detail.mode; }}
+            @view-mode-change=${this.handleViewModeChange}
+            @outline-toggle=${this.handleOutlineToggle}
             @yjv-filter-change=${this.handleYjvFilterChange}
             @yjv-expand-all=${this.handleYjvExpandAll}
             @yjv-collapse-all=${this.handleYjvCollapseAll}

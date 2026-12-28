@@ -11,12 +11,6 @@ interface TabContextMenu {
   path: string;
 }
 
-interface WordStats {
-  words: number;
-  chars: number;
-  lines: number;
-}
-
 export class TabBar extends LitElement {
   static properties = {
     tabs: { type: Array },
@@ -24,7 +18,6 @@ export class TabBar extends LitElement {
     dirtyPaths: { type: Array },
     locked: { type: Boolean },
     contextMenu: { type: Object },
-    _statsOpen: { state: true },
     _formatPaletteOpen: { state: true },
     _formatPinned: { state: true },
     _overflowLeft: { state: true },
@@ -199,34 +192,10 @@ export class TabBar extends LitElement {
       gap: 2px;
       flex: 0 0 auto;
     }
-    .stat-wrap,
     .fmt-wrap {
       position: relative;
       display: inline-flex;
       align-items: center;
-    }
-    .stat-chip {
-      height: 24px;
-      padding: 0 7px;
-      border: 0;
-      border-radius: 6px;
-      background: transparent;
-      color: var(--text-3, #8a93a0);
-      font-family: var(--font-sans);
-      font-size: 10.5px;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.12s ease, color 0.12s ease;
-    }
-    .stat-chip:hover,
-    .stat-chip[aria-expanded='true'] {
-      background: var(--bg-hover, #ebeef2);
-      color: var(--text-2, #5b6471);
-    }
-    .stat-chip:disabled {
-      opacity: 0.45;
-      cursor: default;
     }
     .fmt-toggle {
       width: auto;
@@ -283,64 +252,10 @@ export class TabBar extends LitElement {
       transform: rotate(180deg);
       color: var(--accent-fg, #087f8c);
     }
-    .stat-chip:focus-visible,
     .fmt-toggle:focus-visible,
     .tab-close:focus-visible {
       outline: 2px solid var(--accent, #0ea5b4);
       outline-offset: 1px;
-    }
-
-    .stats-pop {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: -4px;
-      width: 222px;
-      padding: 8px;
-      border: 1px solid var(--border-strong, #cfd4db);
-      border-radius: 11px;
-      background: var(--bg-raised, #ffffff);
-      box-shadow: var(--shadow-pop, 0 14px 36px rgba(18, 22, 28, 0.14));
-      z-index: 300;
-      box-sizing: border-box;
-      animation: pop-in 0.13s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .pop-label {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 0 6px;
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.085em;
-      text-transform: uppercase;
-      color: var(--text-3, #8a93a0);
-    }
-    .wp-stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
-      padding: 2px 4px 6px;
-    }
-    .wp-stats div {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-      padding: 6px 7px;
-      border-radius: 7px;
-      background: var(--bg-canvas-muted, #f5f6f8);
-    }
-    .wp-stats strong {
-      font-size: 13px;
-      font-weight: 650;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.01em;
-    }
-    .wp-stats span {
-      font-size: 9px;
-      font-weight: 650;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      color: var(--text-3, #8a93a0);
     }
 
     .format-palette {
@@ -417,9 +332,6 @@ export class TabBar extends LitElement {
         height: 20px;
         flex-basis: 20px;
       }
-      .stat-chip {
-        display: none;
-      }
       .fmt-toggle {
         min-width: 42px;
         height: 32px;
@@ -451,14 +363,10 @@ export class TabBar extends LitElement {
       .format-palette format-toolbar {
         display: block;
       }
-      .stats-pop {
-        display: none;
-      }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .format-palette,
-      .stats-pop {
+      .format-palette {
         animation: none;
       }
     }
@@ -469,7 +377,6 @@ export class TabBar extends LitElement {
   dirtyPaths: string[] = [];
   locked = true;
   contextMenu: TabContextMenu | null = null;
-  private _statsOpen = false;
   private _formatPaletteOpen = false;
   private _formatPinned = false;
   private _overflowLeft = false;
@@ -489,7 +396,6 @@ export class TabBar extends LitElement {
     this.dirtyPaths = [];
     this.locked = true;
     this.contextMenu = null;
-    this._statsOpen = false;
     this._formatPaletteOpen = false;
     this._formatPinned = false;
     this._overflowLeft = false;
@@ -514,7 +420,6 @@ export class TabBar extends LitElement {
         this.activeFile = af;
         if (nextPath !== prevPath) {
           this._formatPaletteOpen = false;
-          this._statsOpen = false;
           setTimeout(() => this.scrollToActiveTab(), 10);
         }
       })
@@ -536,9 +441,6 @@ export class TabBar extends LitElement {
             ((el.classList && classes.some((c) => el.classList.contains(c))) ||
               tags.includes(el.tagName))
         );
-      if (this._statsOpen && !inside(['stat-wrap', 'stats-pop'])) {
-        this._statsOpen = false;
-      }
       if (
         this._formatPaletteOpen &&
         !inside(['fmt-wrap', 'format-palette', 'format-bar'], ['FORMAT-TOOLBAR'])
@@ -553,9 +455,6 @@ export class TabBar extends LitElement {
       if (this._formatPaletteOpen) {
         e.preventDefault();
         this._formatPaletteOpen = false;
-      } else if (this._statsOpen) {
-        e.preventDefault();
-        this._statsOpen = false;
       }
     };
     window.addEventListener('keydown', this._keydown);
@@ -621,29 +520,12 @@ export class TabBar extends LitElement {
     }
   }
 
-  private _wordStats(): WordStats {
-    const content =
-      this.activeFile && typeof this.activeFile.content === 'string' ? this.activeFile.content : '';
-    const trimmed = content.trim();
-    return {
-      words: trimmed ? trimmed.split(/\s+/).length : 0,
-      chars: content.length,
-      lines: content.length === 0 ? 0 : content.split('\n').length
-    };
-  }
-
   persistPinned(): void {
     try {
       localStorage.setItem('spectre_format_pinned', String(this._formatPinned));
     } catch {
       // ignore storage failures
     }
-  }
-
-  handleStatsToggle(): void {
-    if (!this.activeFile) return;
-    this._statsOpen = !this._statsOpen;
-    if (this._statsOpen) this._formatPaletteOpen = false;
   }
 
   handleFormatToggle(): void {
@@ -655,7 +537,6 @@ export class TabBar extends LitElement {
       return;
     }
     this._formatPaletteOpen = !this._formatPaletteOpen;
-    if (this._formatPaletteOpen) this._statsOpen = false;
   }
 
   handlePinFormat(): void {
@@ -784,7 +665,6 @@ export class TabBar extends LitElement {
   }
 
   render(): TemplateResult {
-    const stats = this._wordStats();
     const hasFile = !!this.activeFile;
     const contextMenu = this.contextMenu;
     const paletteOpen = this._formatPaletteOpen && !this._formatPinned && hasFile && !this.locked;
@@ -844,28 +724,6 @@ export class TabBar extends LitElement {
         </div>
 
         <div class="strip-actions">
-          <div class="stat-wrap">
-            <button
-              class="stat-chip"
-              aria-haspopup="dialog"
-              aria-expanded=${this._statsOpen}
-              title="Document statistics"
-              ?disabled=${!hasFile}
-              @click=${this.handleStatsToggle}
-            >${stats.words} words</button>
-            ${this._statsOpen && hasFile
-              ? html`
-                  <div class="stats-pop" role="dialog" aria-label="Document statistics">
-                    <div class="pop-label">Document</div>
-                    <div class="wp-stats">
-                      <div><strong>${stats.words}</strong><span>words</span></div>
-                      <div><strong>${stats.chars}</strong><span>chars</span></div>
-                      <div><strong>${stats.lines}</strong><span>lines</span></div>
-                    </div>
-                  </div>
-                `
-              : ''}
-          </div>
           <div class="fmt-wrap">
             <button
               class="fmt-toggle ${formatActive ? 'is-active' : ''}"

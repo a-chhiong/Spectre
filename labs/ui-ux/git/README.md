@@ -137,7 +137,7 @@ The modal is now a real **rebase plan editor** (740px sheet, mobile-friendly):
 ## 1. What's in this version
 
 ### Shell
-- **46px activity rail** — Projects, Explorer, Search, Outline, **Source Control** (dirty badge); Split / Write / Read view toggle; theme toggle; **Preferences** gear (settings only).
+- **46px activity rail** — Projects, Explorer, Search, **Source Control** (dirty badge); Split / Write / Read view toggle; theme toggle; **Preferences** gear (settings only).
 - **Status foot** — `Disk · N dirty` + branch pill with quick-switch popover.
 - **Responsive ≤900px** — sidebar becomes a drawer (hamburger in the mobile strip), panes stack.
 
@@ -202,7 +202,7 @@ The modal is now a real **rebase plan editor** (740px sheet, mobile-friendly):
 | Parameter | Values | Effect |
 | :--- | :--- | :--- |
 | `theme` | `light` / `dark` | Start theme (also remembered in `localStorage`) |
-| `rail` | `git` / `files` / `search` / `outline` / `projects` | Initial rail view |
+| `rail` | `git` / `files` / `search` / `projects` | Initial rail view |
 | `view` | `changes` / `graph` / `stash` / `history` | Initial Git view (`history` = File History & Blame) |
 | `historyFile` | file path e.g. `schema.dbml` | File opened in File History & Blame view |
 | `historyTab` | `history` / `blame` | Initial tab inside File History & Blame view |
@@ -280,7 +280,7 @@ Examples: `?runtime=sandbox`, `?modal=branch`, `?modal=reset&view=graph&commit=c
 | Visual preview (Read mode / stash / time-travel) | Existing viewers (`packages/preview/viewers/dbml-viewer.ts`, `diagram-viewer.ts`, `markdown-viewer.ts`) with diff overlays. |
 | Accounts modal & token flow | `packages/state/git/auth/` — OS keychain via Tauri plugin / VS Code `SecretStorage`; OAuth device flow or PAT entry; server providers (GitHub/GitLab/Bitbucket); token status checks and notification settings. Never store tokens in IndexedDB/localStorage. |
 | Ref filters (text + funnel reachable sets) | `packages/state/git/ref-filter.ts` — pure ref matching + commit reachability via `git rev-list <refs>`; persisted per repo/workspace. |
-| Activity rail / status foot / gear / repo menu | Extend `<activity-rail>` (Git entry, settings-only gear), `<explorer-status-foot>` (branch pill/popover), Preferences popover (editor settings only), and the Repository menu (grouped actions + Accounts row opening the Accounts modal). |
+| Activity rail / status foot / gear / repo menu | Extend `<activity-rail>` (Git entry, settings-only gear), `<workspace-status-bar>` (branch chip/popover), Preferences popover (editor settings only), and the Repository menu (grouped actions + Accounts row opening the Accounts modal). |
 
 ## 5. Verification done on this prototype
 

@@ -272,6 +272,7 @@ export class DbmlViewer extends LitElement {
     files: { type: Array },
     theme: { type: String },
     viewMode: { type: String }, // 'document' | 'diagram' | 'raw'
+    outlineOpen: { type: Boolean },
     activeEntityPath: { type: String },
     groupingMode: { type: String },
     database: { type: Object }
@@ -282,6 +283,7 @@ export class DbmlViewer extends LitElement {
   theme = 'light';
   database: Database | null = null;
   viewMode: 'document' | 'diagram' = 'document';
+  outlineOpen = false;
   private _rawContent: string | null = null;
   activeEntityPath: string | null = null;
   groupingMode = 'schema';
@@ -302,6 +304,7 @@ export class DbmlViewer extends LitElement {
     this.theme = 'light';
     this.database = null;
     this.viewMode = 'document';
+    this.outlineOpen = false;
     this._rawContent = null;
     this.activeEntityPath = null;
     this.groupingMode = 'schema';
@@ -532,13 +535,7 @@ export class DbmlViewer extends LitElement {
         if (targetEl) {
           const containerRect = mainContainer.getBoundingClientRect();
           const targetRect = targetEl.getBoundingClientRect();
-          // On phones the floating outline button sits above the scrolling
-          // content; keep the selected card title clear of it.
-          const topInset =
-            typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
-              ? 62
-              : 0;
-          const offset = targetRect.top - containerRect.top + mainContainer.scrollTop - topInset;
+          const offset = targetRect.top - containerRect.top + mainContainer.scrollTop;
           mainContainer.scrollTo({ top: Math.max(0, offset), behavior: 'auto' });
           scrolled = true;
         }
@@ -764,6 +761,7 @@ export class DbmlViewer extends LitElement {
       <div class="dbml-viewer-layout" style="position: relative;">
         <dbml-menu
           .database=${this.database}
+          .isOpen=${this.outlineOpen}
           .activeNodePath=${this.activeEntityPath}
           .groupingMode=${this.groupingMode}
           @node-click=${this.handleSidebarNodeClick}

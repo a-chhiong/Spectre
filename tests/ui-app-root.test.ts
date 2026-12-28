@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectManager } from '../packages/state/project-manager';
 import { commandService } from '../packages/state/commands';
 import { settingsService } from '../packages/state/settings';
+import { updateService, type UpdateInfo } from '../packages/state/update-service';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { AppRoot } from '../apps/web/src/app-root.js';
 import type { WorkspaceFile } from '../packages/core/types/workspace';
@@ -10,7 +11,6 @@ import '../apps/web/src/app-root.js';
 
 vi.mock('../apps/web/src/layout/activity-rail', () => ({}));
 vi.mock('../apps/web/src/layout/workspace-sidebar', () => ({}));
-vi.mock('../apps/web/src/explorer/outline-panel', () => ({}));
 vi.mock('../apps/web/src/editor/format-toolbar', () => ({}));
 vi.mock('../apps/web/src/layout/command-palette', () => ({}));
 vi.mock('../apps/web/src/explorer/project-manager-view', () => ({}));
@@ -123,6 +123,10 @@ describe('app-root', () => {
     (projectManager as unknown as { isTauri: boolean }).isTauri = false;
     settingsService.spellcheck$.next(defaults.spellcheck);
     settingsService.scrollSync$.next(defaults.scrollSync);
+    updateService.updateInfo$.next(null);
+    updateService.dismissedVersion$.next('');
+    updateService.lastError$.next(null);
+    vi.spyOn(updateService, 'checkForUpdates').mockResolvedValue(null);
 
     initSpy = vi.spyOn(projectManager, 'init').mockResolvedValue(undefined);
     vi.spyOn(projectManager, 'saveActiveFileNow').mockResolvedValue(undefined);
@@ -172,8 +176,10 @@ describe('app-root', () => {
     expect(el.querySelector('workspace-sidebar')?.getAttribute('slot')).toBe('tree');
     expect(el.querySelector('folder-tree')?.getAttribute('slot')).toBe('files');
     expect(el.querySelector('workspace-search-panel')?.getAttribute('slot')).toBe('search');
-    expect(el.querySelector('outline-panel')?.getAttribute('slot')).toBe('outline');
     expect(el.querySelector('project-manager-view')?.getAttribute('slot')).toBe('projects');
+    expect(el.querySelector('workspace-status-bar')).not.toBeNull();
+    expect(el.querySelector('explorer-status-foot')).toBeNull();
+    expect(el.querySelector('outline-panel')).toBeNull();
     expect(el.querySelector('tab-bar')).not.toBeNull();
     expect(el.querySelector('code-editor')).not.toBeNull();
     expect(el.querySelector('code-viewer')?.getAttribute('slot')).toBe('preview');
@@ -192,25 +198,40 @@ describe('app-root', () => {
     expect(el.explorerView).toBe('projects');
   });
 
-  it('falls back to outline sidebar tab and ignores invalid stored values', () => {
+  it('ignores invalid stored values and the retired outline sidebar tab', () => {
     localStorage.setItem('spectre_layout', 'bogus');
-    localStorage.setItem('spectre_explorer_view', 'bogus');
+    localStorage.setItem('spectre_explorer_view', 'outline');
     localStorage.setItem('spectre_sidebar_tab', 'outline');
     const el = createRoot();
     expect(el.layout).toBe('split');
-    expect(el.explorerView).toBe('outline');
+    expect(el.explorerView).toBe('files');
     expect(el.treeVisible).toBe(true);
   });
 
-  it('starts in phone mode on narrow viewports and snapshots desktop tree state', () => {
+  it('starts in phone mode on narrow viewports and snapshots desktop tree state', async () => {
     localStorage.setItem('spectre_explorer_open', 'true');
     setViewportWidth(600);
-    const el = createRoot();
+    const el = await mountRoot();
     expect(el.phoneMode).toBe(true);
     expect(el.treeVisible).toBe(false);
     el.setPhoneMode(false);
     expect(el.phoneMode).toBe(false);
     expect(el.treeVisible).toBe(true);
+  });
+
+  it('keeps the tablet sidebar docked like desktop instead of an overlay drawer', async () => {
+    setViewportWidth(800);
+    const el = await mountRoot();
+    expect(el.phoneMode).toBe(false);
+    // Tablet defaults to the docked sidebar just like desktop.
+    expect(el.treeVisible).toBe(true);
+    // Picking a file leaves the docked sidebar open.
+    el.handleFilePicked();
+    expect(el.treeVisible).toBe(true);
+    localStorage.setItem('spectre_explorer_open', 'true');
+    el.toggleExplorerView('files');
+    expect(el.treeVisible).toBe(false);
+    expect(localStorage.getItem('spectre_explorer_open')).toBe('false');
   });
 
   it('falls back to defaults when localStorage access throws', () => {
@@ -279,13 +300,13 @@ describe('app-root', () => {
     el.toggleExplorerView('search');
     expect(el.treeVisible).toBe(true);
     el.toggleExplorerView('outline');
-    expect(el.explorerView).toBe('outline');
+    expect(el.explorerView).toBe('search');
     expect(el.treeVisible).toBe(true);
     el.showExplorerView('invalid');
-    expect(el.explorerView).toBe('outline');
+    expect(el.explorerView).toBe('search');
     el.toggleExplorerView('invalid');
-    expect(el.explorerView).toBe('outline');
-    expect(resize).toHaveBeenCalledTimes(4);
+    expect(el.explorerView).toBe('search');
+    expect(resize).toHaveBeenCalledTimes(3);
   });
 
   it('switches to the Git workspace view, lazy-loads it, and routes git-open-file back to files', async () => {
@@ -333,6 +354,95 @@ describe('app-root', () => {
     expect(el.treeVisible).toBe(true);
   });
 
+  it('keeps one unified status bar mounted across views and phone mode', async () => {
+    const el = await mountRoot();
+    const bar = el.querySelector('workspace-status-bar')!;
+    expect(bar).not.toBeNull();
+    expect(bar.getAttribute('slot')).toBeNull();
+
+    el.showExplorerView('search');
+    await el.updateComplete;
+    expect(el.querySelector('workspace-status-bar')).toBe(bar);
+    el.showExplorerView('projects');
+    await el.updateComplete;
+    expect(el.querySelector('workspace-status-bar')).toBe(bar);
+    el.setPhoneMode(true);
+    await el.updateComplete;
+    expect(el.querySelector('workspace-status-bar')).toBe(bar);
+    expect(el.querySelector('explorer-status-foot')).toBeNull();
+  });
+
+  it('routes the footer branch switcher request to the Git workspace', async () => {
+    const el = await mountRoot();
+    el.showExplorerView('git');
+    await el.updateComplete;
+    await vi.waitFor(() => {
+      const workspace = el.querySelector<HTMLElement & { openBranchSwitcher?: () => void }>(
+        'spectre-git-workspace'
+      );
+      expect(typeof workspace?.openBranchSwitcher).toBe('function');
+    });
+    const workspace = el.querySelector<HTMLElement & { openBranchSwitcher: () => void }>(
+      'spectre-git-workspace'
+    )!;
+    const spy = vi.spyOn(workspace, 'openBranchSwitcher').mockImplementation(() => {});
+    el.dispatchEvent(
+      new CustomEvent('git-branch-switcher-request', { bubbles: true, composed: true })
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the phone overlay drawer after opening a file from Git or picking a project', async () => {
+    setViewportWidth(600);
+    const el = await mountRoot();
+    const openTab = vi.spyOn(projectManager, 'openTab').mockImplementation(() => {});
+    el.showExplorerView('files');
+    expect(el.treeVisible).toBe(true);
+    el.dispatchEvent(
+      new CustomEvent('git-open-file', {
+        detail: { path: 'docs/readme.md' },
+        bubbles: true,
+        composed: true
+      })
+    );
+    await el.updateComplete;
+    expect(openTab).toHaveBeenCalledWith('docs/readme.md');
+    expect(el.treeVisible).toBe(false);
+
+    // Selecting/importing a project in the Project manager also closes the drawer.
+    el.showExplorerView('projects');
+    expect(el.treeVisible).toBe(true);
+    el.dispatchEvent(new CustomEvent('file-picked', { bubbles: true, composed: true }));
+    expect(el.treeVisible).toBe(false);
+  });
+
+  it('runs the web release-notice auto-check after 2.5s and shows the update toast', async () => {
+    const info: UpdateInfo = {
+      currentVersion: '0.3.1',
+      latestVersion: '0.9.0',
+      hasUpdate: true,
+      releaseUrl: 'https://github.com/a-chhiong/Spectre/releases/tag/v0.9.0',
+      releaseName: 'Spectre v0.9.0',
+      releaseNotes: 'Notes',
+      publishedAt: '2026-12-28T00:00:00Z'
+    };
+    const checkSpy = vi.mocked(updateService.checkForUpdates);
+    checkSpy.mockImplementation(async () => {
+      updateService.updateInfo$.next(info);
+      return info;
+    });
+    await mountRoot();
+    expect(checkSpy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2500);
+    await Promise.resolve();
+    expect(checkSpy).toHaveBeenCalledWith({ manual: false });
+    expect(
+      Array.from(document.querySelectorAll('.spectre-toast')).some((t) =>
+        t.textContent?.includes('Spectre v0.9.0 is available')
+      )
+    ).toBe(true);
+  });
+
   it('opens search view and focuses/query the search panel after render', async () => {
     const el = await mountRoot();
     const panel = el.querySelector<HTMLElement>('workspace-search-panel')!;
@@ -363,9 +473,9 @@ describe('app-root', () => {
   it('routes shell events for explorer, layout, view, lock, create, and toggle-panel', async () => {
     const el = await mountRoot();
     el.dispatchEvent(
-      new CustomEvent('explorer-toggle', { detail: { view: 'outline' }, bubbles: true })
+      new CustomEvent('explorer-toggle', { detail: { view: 'projects' }, bubbles: true })
     );
-    expect(el.explorerView).toBe('outline');
+    expect(el.explorerView).toBe('projects');
     el.dispatchEvent(new CustomEvent('layout-change', { detail: { layout: 'editor' }, bubbles: true }));
     expect(el.layout).toBe('editor');
     el.dispatchEvent(
@@ -421,7 +531,7 @@ describe('app-root', () => {
     expect(media.listeners.size).toBe(0);
   });
 
-  it('closes the explorer when picking a file in phone or narrow layouts only', async () => {
+  it('closes the explorer when picking a file on phone only', async () => {
     const el = await mountRoot();
     const resize = vi.fn();
     window.addEventListener('workspace-resize', resize);
@@ -430,16 +540,16 @@ describe('app-root', () => {
     el.handleFilePicked();
     expect(el.treeVisible).toBe(true);
 
+    // Tablet keeps the docked sidebar open like desktop.
     setViewportWidth(900);
     el.handleFilePicked();
-    expect(el.treeVisible).toBe(false);
-    expect(resize).toHaveBeenCalledTimes(1);
+    expect(el.treeVisible).toBe(true);
+    expect(resize).not.toHaveBeenCalled();
 
-    el.treeVisible = true;
     el.phoneMode = true;
     el.handleFilePicked();
     expect(el.treeVisible).toBe(false);
-    expect(resize).toHaveBeenCalledTimes(2);
+    expect(resize).toHaveBeenCalledTimes(1);
   });
 
   it('handles keyboard shortcuts and prevents default when handled', async () => {
@@ -463,8 +573,10 @@ describe('app-root', () => {
     expect(el.explorerView).toBe('search');
     expect(el.treeVisible).toBe(true);
 
-    press('o', { ctrlKey: true, shiftKey: true });
-    expect(el.explorerView).toBe('outline');
+    // Ctrl+Shift+O no longer opens a dedicated outline explorer view.
+    const outlineShortcut = press('o', { ctrlKey: true, shiftKey: true });
+    expect(outlineShortcut.defaultPrevented).toBe(false);
+    expect(el.explorerView).toBe('search');
 
     press('m', { ctrlKey: true, shiftKey: true });
     expect(el.layout).toBe('editor');
@@ -595,7 +707,7 @@ describe('app-root', () => {
     expect(ids).toContain('view.layoutPreview');
     expect(ids).toContain('explorer.files');
     expect(ids).toContain('explorer.search');
-    expect(ids).toContain('explorer.outline');
+    expect(ids).not.toContain('explorer.outline');
     expect(ids).toContain('view.toggleTheme');
     expect(ids).toContain('settings.toggleLineNumbers');
     expect(ids).toContain('settings.tableStyle.github');
@@ -630,8 +742,6 @@ describe('app-root', () => {
     expect(el.explorerView).toBe('files');
     await commandService.execute('explorer.search');
     expect(el.explorerView).toBe('search');
-    await commandService.execute('explorer.outline');
-    expect(el.explorerView).toBe('outline');
 
     await commandService.execute('view.toggleTheme');
     expect(projectManager.setTheme).toHaveBeenCalledWith('dark');

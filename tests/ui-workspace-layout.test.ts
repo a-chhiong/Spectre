@@ -177,22 +177,26 @@ describe('workspace-layout', () => {
     const el = await createLayout();
     expect(el.isMobileLayout).toBe(true);
     expect(el.classList.contains('layout-vertical')).toBe(true);
-    expect(el.style.gridTemplateColumns).toBe('');
+    // Tablet docks the Explorer column and stacks Editor/Preview in a grid.
+    expect(el.style.gridTemplateColumns).toBe('236px 1fr');
+    expect(el.style.gridTemplateRows).toBe('50fr 1px 50fr');
 
     const editorCol = el.shadowRoot!.querySelector<HTMLElement>('.editor-col')!;
     const previewCol = el.shadowRoot!.querySelector<HTMLElement>('.previewer-col')!;
-    expect(editorCol.style.flex).toBe('50 1 0%');
-    expect(previewCol.style.flex).toBe('50 1 0%');
+    expect(editorCol.style.gridRow).toBe('3');
+    expect(previewCol.style.gridRow).toBe('1');
 
     el.previewVisible = false;
     await el.updateComplete;
-    expect(editorCol.style.flex).toBe('1 1 0%');
-    expect(previewCol.style.flex).toBe('');
+    expect(el.style.gridTemplateRows).toBe('1fr');
+    expect(editorCol.style.gridRow).toBe('1');
+    expect(previewCol.style.gridRow).toBe('1');
     el.previewVisible = true;
     el.editorVisible = false;
     await el.updateComplete;
-    expect(editorCol.style.flex).toBe('');
-    expect(previewCol.style.flex).toBe('1 1 0%');
+    expect(el.style.gridTemplateRows).toBe('1fr');
+    expect(editorCol.style.gridRow).toBe('1');
+    expect(previewCol.style.gridRow).toBe('1');
   });
 
   it('responds to media query changes and cleans up its listener on disconnect', async () => {
@@ -229,6 +233,27 @@ describe('workspace-layout', () => {
     await el.updateComplete;
     expect(el.classList.contains('phone-layout')).toBe(false);
     expect(el.shadowRoot!.querySelector('.drawer-backdrop')).toBeNull();
+  });
+
+  it('docks the tablet sidebar like desktop without an overlay backdrop', async () => {
+    setViewportWidth(800);
+    installMatchMedia(true);
+    const el = await createLayout();
+    expect(el.classList.contains('layout-vertical')).toBe(true);
+    expect(el.classList.contains('phone-layout')).toBe(false);
+    // Tablet keeps the Editor/Preview vertical stacking, but the Explorer is
+    // docked in flow (no scrim/backdrop).
+    expect(el.shadowRoot!.querySelector('.drawer-backdrop')).toBeNull();
+    const css = String((el.constructor as typeof WorkspaceLayout).styles);
+    expect(css).toMatch(
+      /\.layout-vertical:not\(\.phone-layout\)\)\s*\.folder-tree-col\s*\{[^}]*position:\s*static/
+    );
+    expect(css).toMatch(
+      /\.layout-vertical:not\(\.phone-layout\)\)\s*\{[^}]*display:\s*grid/
+    );
+    // Phone keeps its slide-over drawer + backdrop effect untouched.
+    expect(css).toMatch(/\.phone-layout\)\s*\.folder-tree-col\s*\{[^}]*position:\s*absolute/);
+    expect(css).toMatch(/\.phone-layout\)\s*\.folder-tree-col\s*\{[^}]*animation:\s*phone-drawer-in/);
   });
 
   it('drags splitter 1 within clamp bounds and persists width', async () => {

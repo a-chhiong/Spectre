@@ -74,17 +74,18 @@ describe('dbml-menu', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders closed by default with an empty outline when no database is set', async () => {
+  it('renders closed by default with an empty outline and no floating trigger', async () => {
     const el = await createMenu();
     expect(el.isOpen).toBe(false);
     expect(el.database).toBeNull();
     expect(el.buildSidebarTree()).toEqual([]);
-    const button = el.shadowRoot!.querySelector<HTMLButtonElement>('.dbml-menu-btn')!;
-    expect(button.classList.contains('hidden')).toBe(false);
-    expect(button.getAttribute('aria-expanded')).toBe('false');
+    // The outline trigger lives in the viewer toolbar now.
+    expect(el.shadowRoot!.querySelector('.dbml-menu-btn')).toBeNull();
     const panel = el.shadowRoot!.querySelector<HTMLElement>('.dbml-menu-panel')!;
     expect(panel.classList.contains('open')).toBe(false);
     expect(panel.getAttribute('aria-hidden')).toBe('true');
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-label')).toBe('Table outline');
     expect(el.shadowRoot!.querySelectorAll('.dbml-tree-node')).toHaveLength(0);
   });
 
@@ -170,38 +171,41 @@ describe('dbml-menu', () => {
     ]);
   });
 
-  it('opens and closes through the button, close button, scrim, and Escape key', async () => {
+  it('opens from toolbar-controlled state and closes via close button, scrim, and Escape key', async () => {
     const el = await createMenu();
-    const button = el.shadowRoot!.querySelector<HTMLButtonElement>('.dbml-menu-btn')!;
     const panel = el.shadowRoot!.querySelector<HTMLElement>('.dbml-menu-panel')!;
     const scrim = el.shadowRoot!.querySelector<HTMLElement>('.dbml-menu-scrim')!;
     const close = el.shadowRoot!.querySelector<HTMLButtonElement>('.panel-close')!;
+    const changes: boolean[] = [];
+    el.addEventListener('outline-open-change', (e) => {
+      changes.push((e as CustomEvent<{ open: boolean }>).detail.open);
+    });
 
-    button.click();
+    el.isOpen = true;
     await el.updateComplete;
-    expect(el.isOpen).toBe(true);
     expect(panel.classList.contains('open')).toBe(true);
-    expect(button.classList.contains('hidden')).toBe(true);
     expect(scrim.classList.contains('open')).toBe(true);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(panel.getAttribute('aria-hidden')).toBe('false');
 
     scrim.click();
     await el.updateComplete;
     expect(el.isOpen).toBe(false);
+    expect(changes).toEqual([false]);
 
-    button.click();
+    el.isOpen = true;
     await el.updateComplete;
     close.click();
     await el.updateComplete;
     expect(el.isOpen).toBe(false);
+    expect(changes).toEqual([false, false]);
 
-    button.click();
+    el.isOpen = true;
     await el.updateComplete;
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(el.isOpen).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(el.isOpen).toBe(false);
+    expect(changes).toEqual([false, false, false]);
   });
 
   it('removes the window keydown listener when disconnected', async () => {

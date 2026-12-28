@@ -518,30 +518,9 @@ export class SpectreGitWorkspace extends LitElement {
       .ref-action-btn:disabled { opacity: 0.25; cursor: not-allowed; }
       .ref-meta { font-size: 10px; font-weight: 600; color: var(--accent-fg); }
       .ref-meta.warn { color: var(--git-warn); }
-      .foot-branch-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        height: 20px;
-        padding: 0 7px;
-        border: 1px solid var(--border, #e3e6ea);
-        border-radius: 999px;
-        background: var(--bg-raised, #ffffff);
-        color: var(--text, #1c2026);
-        font-family: inherit;
-        font-size: 10.5px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .foot-branch-btn:hover { background: var(--git-row-hover); }
-      .foot-branch-btn.warn {
-        border-color: var(--git-warn-border);
-        background: var(--git-warn-bg);
-        color: var(--git-warn);
-      }
       .popover.bottom-pop {
         top: auto;
-        bottom: 34px;
+        bottom: 8px;
         right: 6px;
         left: 6px;
         width: auto;
@@ -707,28 +686,6 @@ export class SpectreGitWorkspace extends LitElement {
       }
       .file-row .row-act { opacity: 0; }
       .file-row:hover .row-act, .file-row:focus-within .row-act { opacity: 1; }
-      .side-foot {
-        flex: 0 0 30px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        padding: 0 10px;
-        border-top: 1px solid var(--border, #e3e6ea);
-        font-size: 11px;
-        color: var(--text-2, #5b6471);
-      }
-      .dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--git-success);
-      }
-      .dot.sandbox {
-        background: transparent;
-        border: 1.5px solid var(--text-2, #5b6471);
-      }
-      .dot.dirty { background: var(--git-warn); }
       .main {
         display: flex;
         flex-direction: column;
@@ -1059,6 +1016,14 @@ export class SpectreGitWorkspace extends LitElement {
       const msg = err instanceof Error ? err.message : String(err);
       showToast(`${label}: ${msg}`, 'error');
     }
+  }
+
+  openBranchSwitcher(): void {
+    if (!this.repoInitialized) return;
+    const next = !this.branchPopoverOpen;
+    this.closeAllPopovers();
+    this.branchPopoverOpen = next;
+    this.branchPopoverFilter = '';
   }
 
   async selectFile(path: string, staged: boolean, revealLarge = false): Promise<void> {
@@ -2645,35 +2610,6 @@ export class SpectreGitWorkspace extends LitElement {
               `
             : ''}
 
-          <div class="side-foot">
-            <span style="display:inline-flex;align-items:center;gap:6px;">
-              <span class="dot ${this.mode === 'sandbox' ? 'sandbox' : ''} ${this.status.dirtyCount > 0 ? 'dirty' : ''}"></span>
-              <strong>${this.mode === 'sandbox' ? 'Sandbox' : 'Disk'}</strong>
-              <span>·</span>
-              <span>${!this.repoInitialized ? 'No repo' : this.status.dirtyCount > 0 ? `${this.status.dirtyCount} dirty` : 'Clean'}</span>
-            </span>
-            ${this.repoInitialized
-              ? html`
-                  <button
-                    type="button"
-                    class="foot-branch-btn ${this.status.detachedHead ? 'warn' : ''}"
-                    aria-label="Switch branch"
-                    title="Switch or create branch"
-                    @click=${(e: Event) => {
-                      e.stopPropagation();
-                      const next = !this.branchPopoverOpen;
-                      this.closeAllPopovers();
-                      this.branchPopoverOpen = next;
-                      this.branchPopoverFilter = '';
-                    }}
-                  >
-                    ${shellIcon('branch', 'ic')}
-                    <span>${this.status.detachedHead ? `HEAD · ${this.status.detachedHead.shortSha}` : this.status.branch}</span>
-                    ${shellIcon('chev-down', 'ic')}
-                  </button>
-                `
-              : ''}
-          </div>
         </aside>
 
         ${this.branchContextMenu

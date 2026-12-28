@@ -941,5 +941,20 @@ describe('spectre-git-workspace', () => {
       await consoleEl.updateComplete;
       expect(consoleEl.renderRoot.textContent).toContain('Open or create a project in Projects before running Git commands.');
     });
+
+    it('removes the Git sidebar footer and exposes openBranchSwitcher for the unified footer', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      expect(el.renderRoot.querySelector('.side-foot')).toBeNull();
+      expect(el.renderRoot.querySelector('.foot-branch-btn')).toBeNull();
+
+      el.openBranchSwitcher();
+      await el.updateComplete;
+      expect(el.branchPopoverOpen).toBe(true);
+      expect(el.renderRoot.querySelector('.popover.bottom-pop')).not.toBeNull();
+      el.openBranchSwitcher();
+      await el.updateComplete;
+      expect(el.branchPopoverOpen).toBe(false);
+    });
   });
 });

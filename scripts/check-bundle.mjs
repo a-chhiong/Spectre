@@ -74,6 +74,11 @@ const FORBIDDEN_AUTHORED_NO_NETWORK_PATTERNS = [
   { name: 'network call in preview source', regex: /\b(fetch\s*\(|new\s+XMLHttpRequest\b)/ },
 ];
 
+// The only authored runtime network call is the opt-in release-notice check
+// against GitHub Releases (public metadata, 12h throttle in update-service).
+// Preview rendering/diagram sources remain fully offline.
+const ALLOWED_NETWORK_SOURCE_FILES = [path.join('packages', 'state', 'update-service.ts')];
+
 // Swagger UI's third-party webpack bundle contains a fallback `new Function`
 // behind `typeof globalThis`, but it is not part of the diagram/Markdown
 // preview runtime. It is explicitly exempted from the runtime scan.
@@ -199,7 +204,10 @@ function checkAuthoredPreviewSources(repoRoot) {
     scanFile(filePath, FORBIDDEN_AUTHORED_PREVIEW_PATTERNS);
     // Browser source stays free of direct fetch()/XMLHttpRequest calls; export
     // embedding goes through the guarded remote-image-fetcher's fetchImpl hook.
-    scanFile(filePath, FORBIDDEN_AUTHORED_NO_NETWORK_PATTERNS);
+    // update-service.ts is the sole allowlisted release-notice caller.
+    if (!ALLOWED_NETWORK_SOURCE_FILES.some((allowed) => filePath.endsWith(allowed))) {
+      scanFile(filePath, FORBIDDEN_AUTHORED_NO_NETWORK_PATTERNS);
+    }
     // Export file-exporter.js deliberately supports pinned jsDelivr/Google
     // Fonts CDN export mode; diagrams and other preview modules stay offline.
     if (!filePath.endsWith(path.join('rendering', 'file-exporter.js'))) {

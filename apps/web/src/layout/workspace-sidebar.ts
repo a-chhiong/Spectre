@@ -1,13 +1,12 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import '../explorer/folder-header';
-import '../explorer/explorer-status-foot';
 
 export class WorkspaceSidebar extends LitElement {
   static properties = {
     activeView: { type: String }
   };
 
-  declare activeView: 'files' | 'search' | 'outline' | 'projects';
+  declare activeView: 'files' | 'search' | 'projects';
 
   static styles = css`
     :host {
@@ -67,14 +66,10 @@ export class WorkspaceSidebar extends LitElement {
         <div class="pane" ?hidden=${this.activeView !== 'search'}>
           <slot name="search"></slot>
         </div>
-        <div class="pane" ?hidden=${this.activeView !== 'outline'}>
-          <slot name="outline"></slot>
-        </div>
         <div class="pane" ?hidden=${this.activeView !== 'projects'}>
           <slot name="projects"></slot>
         </div>
       </div>
-      <explorer-status-foot></explorer-status-foot>
     `;
   }
 }

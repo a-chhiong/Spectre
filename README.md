@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.3.1](https://img.shields.io/badge/version-v0.3.1-emerald.svg)](./package.json)
+[![Version: v0.3.2](https://img.shields.io/badge/version-v0.3.2-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
@@ -14,9 +14,9 @@
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Shell & workflow** | **46px activity rail** (Explorer / Search / Outline, `Split` / `Write` / `Read`, theme, fullscreen, Preferences), aligned **32px pane strips**, filterable **Projects popover** with ZIP/folder import-export and mode-aware delete/close, **Document stats**, **`Aa` formatting palette** (pinnable), **1px splitters**, and a **≤720px single-pane phone shell**. Writing workflow includes Quick Open, Command Palette, inline Explorer Search, Focus Mode alias, outline, scroll sync, and project templates. |
+| **Shell & workflow** | **46px activity rail** (Projects / Explorer / Search / Source Control, `Split` / `Write` / `Read`, theme, fullscreen, Preferences), aligned **32px pane strips**, filterable **Projects popover** with ZIP/folder import-export and mode-aware delete/close, **Document stats**, **`Aa` formatting palette** (pinnable), **1px splitters**, and a **≤720px single-pane phone shell**. Writing workflow includes Quick Open, Command Palette, inline Explorer Search, Focus Mode alias, in-viewer outlines (Markdown + DBML), scroll sync, and project templates. |
 | **Storage** | **Web Sandbox**: IndexedDB (`spec_studio_db`) with opt-in default project/template creation, ZIP import/export, and folder upload. **Tauri Desktop**: native folder picker (including new-project save location), direct UTF-8 file I/O, 500ms debounced autosave, recursive file watching, mtime conflict resolution, unsaved-close guards, missing-folder relocation, OS Trash deletion, and non-intrusive GitHub Releases **update notices**. |
-| **Preview engines** | **Markdown** (GFM alerts, tasks, footnotes, emoji, TOC, table presets, highlighting, sanitized Mermaid/PlantUML blocks), **OpenAPI/Swagger** (multi-file `$ref` resolution + Swagger UI), **DBML** (multi-file Doc + ERD views with outline, breadcrumbs, and theming), **Mermaid & offline PlantUML** (pure-JS Graphviz, includes/themes, pan/zoom/fit), **YAML/JSON** tree viewer, and **sandboxed HTML** iframe. |
+| **Preview engines** | **Markdown** (GFM alerts, tasks, footnotes, emoji, TOC, table presets, highlighting, sanitized Mermaid/PlantUML blocks, toolbar heading outline), **OpenAPI/Swagger** (multi-file `$ref` resolution + Swagger UI), **DBML** (multi-file Doc + ERD views with toolbar table outline, breadcrumbs, and theming), **Mermaid & offline PlantUML** (pure-JS Graphviz, includes/themes, pan/zoom/fit), **YAML/JSON** tree viewer, and **sandboxed HTML** iframe. |
 | **Editor** | CodeMirror 6 with YAML/JSON/XML/HTML/Markdown/PlantUML/Mermaid/DBML support, hybrid rich Markdown, formatting/snippet/table/image/TOC tools, inline diagnostics, document formatting, `F12` / `Shift+F12` / `F2` navigation, and clickable `$ref`/include/link jumps. |
 | **Source Control (Git)** | Integrated Quiet Rails Git workspace (`Ctrl/Cmd+Shift+G`) across all three targets via `GitProvider`: Local Changes (hunk & line-level staging/discarding, binary preview, rename/mode/EOL & large-file guards), **3-pane `A \| B` + live `Output` Merge Conflict Resolver**, Commit Composer (Amend, Merge), SVG Commit Graph & Compare, Branches & Detached `HEAD`, Stashes, Tags, Safe Reset & Reflog, File History & Blame, and the detached **`Git Console & Activity`** window. Desktop & VSIX run allow-listed non-interactive system `git`; Web Sandbox persists local Git in IndexedDB with `.git/` ZIP export. |
 | **Exports & security** | SVG, PNG, self-contained offline HTML, PDF (A4, optional cover), rich-text copy, and ZIP import/export; DOMPurify + allowlist SVG sanitization; strict CSP without `unsafe-eval` or `wasm-unsafe-eval`; fully offline diagram runtime. |
@@ -31,10 +31,11 @@ Spectre uses **Lit 3 Web Components** wired to a central **RxJS** `projectManage
 flowchart TB
     subgraph Shell ["1. Workspace Shell & Layout (apps/web/src/)"]
         App["app-root<br/>ContextProvider • Layout/Explorer State • Shortcuts • Tauri Close Guard"]
-        Rail["activity-rail<br/>Explorer/Search/Outline • Split/Write/Read • Theme • Preferences"]
-        Layout["workspace-layout<br/>1px Splitters • Tablet Drawer • Phone Sheet"]
-        Tree["workspace-sidebar • folder-header • folder-tree • explorer-status-foot<br/>Projects Popover • Lock • CRUD • Storage/Conflict Status"]
-        Editor["tab-bar & code-editor<br/>Tabs • Document Stats • Aa Palette/Pin • CodeMirror 6"]
+        Rail["activity-rail<br/>Explorer/Search/Source Control • Split/Write/Read • Theme • Preferences"]
+        Layout["workspace-layout<br/>1px Splitters • Docked Tablet Sidebar • Phone Slide-Over Drawer"]
+        Tree["workspace-sidebar • folder-header • folder-tree<br/>Projects Popover • Lock • CRUD • File Tree"]
+        Editor["tab-bar & code-editor<br/>Tabs • Aa Palette/Pin • CodeMirror 6"]
+        Status["workspace-status-bar<br/>Storage/Save • Branch • Update Notice • Ln/Col + Word Stats"]
         Overlays["command-palette • workspace-search-panel • app-dialog<br/>Quick Open • Inline Search • Conflict/Trash/Prompt Modals"]
     end
 
@@ -53,6 +54,7 @@ flowchart TB
 
     App --> Rail
     App --> Layout
+    App --> Status
     App --> Overlays
     Layout --> Tree
     Layout --> Editor
@@ -70,23 +72,23 @@ flowchart TB
     classDef viewers fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
     classDef core fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
     classDef provider fill:#fae8ff,stroke:#c026d3,stroke-width:1.5px,color:#701a75
-    class App,Rail,Layout,Tree,Editor,Overlays shell
+    class App,Rail,Layout,Tree,Editor,Status,Overlays shell
     class CodeViewer,Engines,Utils viewers
     class PM,Router core
     class IDB,TauriFS provider
 ```
 
-The shell components — `<activity-rail>` (Explorer / Search / Outline, Split / Write / Read, Preferences), `<workspace-sidebar>` (strips + Files/Search/Outline slots + `<explorer-status-foot>`), `<outline-panel>`, `<tab-bar>` (tabs + Document stats + `Aa` palette), `<format-toolbar>`, `<command-palette>`, `<workspace-search-panel>`, and `<tool-bar>` — are mounted in [`apps/web/src/app-root.ts`](./apps/web/src/app-root.ts), so every writing feature ships to both the browser and Tauri desktop targets.
+The shell components — `<activity-rail>` (Explorer / Search / Source Control, Split / Write / Read, Preferences), `<workspace-sidebar>` (strips + Files/Search/Projects slots), `<workspace-status-bar>` (unified 20px/24px footer: save state, branch, update notice, Ln/Col + word stats), `<tab-bar>` (tabs + `Aa` palette), `<format-toolbar>`, `<command-palette>`, `<workspace-search-panel>`, and `<tool-bar>` — are mounted in [`apps/web/src/app-root.ts`](./apps/web/src/app-root.ts), so every writing feature ships to both the browser and Tauri desktop targets.
 
 ### Workspace shell map
 
 | Region | Component(s) | What lives there |
 | :--- | :--- | :--- |
-| **46px activity rail** | `<activity-rail>` | Spectre mark; Explorer / Search / Outline buttons; icon-only `Split` / `Write` / `Read` view switch; fullscreen; theme; **Preferences** gear + popover (font size, line numbers, spellcheck, scroll sync, version) |
+| **46px activity rail** | `<activity-rail>` | Spectre mark; Projects / Explorer / Search / Source Control buttons; icon-only `Split` / `Write` / `Read` view switch; fullscreen; theme; **Preferences** gear + popover (font size, line numbers, spellcheck, scroll sync, Updates) |
 | **Explorer strip** | `<folder-header>` inside `<workspace-sidebar>` | Project switcher + 248px Projects popover (New, Load/Open folder, Import ZIP, Export ZIP, mode-aware Delete/Close + filter + keyboard list + confirm dialog), New file / New folder (when unlocked and Files view), lock toggle |
-| **Explorer body** | `<folder-tree>`, `<workspace-search-panel>`, `<outline-panel>` | Files tree (dirty dots, active accent bar), inline workspace Search (`Aa` / `ab` / `.*` + results), document outline |
-| **Explorer status foot** | `<explorer-status-foot>` | `Sandbox` / `Disk` mode, saved/dirty/saving state, click to save, contextual `Resolve` (disk conflict) or `Relocate` (missing folder) |
-| **Editor strip** | `<tab-bar>` | Tabs with overflow scroll/fades, drag reorder, context menu, word-count chip → Document stats popover, `Aa ▾` formatting palette + Pinned formatting bar |
+| **Explorer body** | `<folder-tree>`, `<workspace-search-panel>` | Files tree (dirty dots, active accent bar), inline workspace Search (`Aa` / `ab` / `.*` + results) |
+| **Unified status footer** | `<workspace-status-bar>` (shell bottom, 20px desktop / 24px phone) | Icon-only `Sandbox` / `Disk` mode + save state, click to save / `Resolve` / `Relocate`, Git branch / `HEAD` chip, update chip (`Spectre vX.Y.Z` → release page), `Ln/Col` + Word stats popover (moved from tab bar); no drawer footer |
+| **Editor strip** | `<tab-bar>` | Tabs with overflow scroll/fades, drag reorder, context menu, `Aa ▾` formatting palette + Pinned formatting bar |
 | **Preview strip** | `<tool-bar>` | Format glyph (tooltip + aria-label) + filename / DBML breadcrumb; structured filter, DBML Doc/ERD icon switch, diagram zoom; style, copy, export |
 | **Splitters** | `<workspace-layout>` | 1px hairlines with 8px hit areas; drag to resize (persisted), double-click collapses Explorer / hides Preview |
 
@@ -104,7 +106,6 @@ The shell components — `<activity-rail>` (Explorer / Search / Outline, Split /
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> | Global | Command Palette (formatting, navigation, view, settings, insert snippets) |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> | Global | Toggle Explorer (Files view) |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Global | Open Explorer Search in workspace (case/word/regex toggles, inline results) |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> | Global | Toggle Explorer (Document Outline view) |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>F</kbd> | CodeMirror Editor | In-file search & replace panel (`@codemirror/search`) |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>K</kbd> | CodeMirror Editor (Markdown) | Bold, italic, and link formatting |
 | <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> | CodeMirror Editor | Format Document (JSON, YAML preserving comments, Markdown, DBML) |
@@ -127,11 +128,11 @@ The shell components — `<activity-rail>` (Explorer / Search / Outline, Split /
 | Feature | Details |
 | :--- | :--- |
 | **Project Lock (`locked$`)** | Projects open in read-only safety mode (`locked: true`) by default. Toggle the lock icon in `<folder-header>` to enable editing and file/folder CRUD. |
-| **Layout & Breakpoint** | Desktop (`>= 1024px`) uses the Quiet Rails 46px rail + aligned 32px pane strips; Explorer clamps to `160px`–`450px` and Editor/Preview to `10%`–`90%` via 1px splitters (persisted in `spectre_explorer_width` / `spectre_split_ratio`). Tablet (`721–1023px`) keeps the stacked Editor/Preview split with a slide-over Explorer drawer. Phone (`<= 720px`) is a single-pane shell: top-bar rail, Write/Read only, Explorer slide-over sheet, bottom-sheet formatting palette. |
-| **Local Persistence & URLs** | Stores `spec_studio_theme` (`light` / `dark`), `spec_studio_linenumbers`, `spec_studio_current_project`, `spectre_layout` (`split` / `editor` / `preview`), `spectre_explorer_view` (`files` / `search` / `outline`), `spectre_explorer_open`, `spectre_explorer_width`, `spectre_split_ratio`, and `spectre_format_pinned`, and syncs active state into `#/<projectKey>/<filePath>` via `history.replaceState`. |
+| **Layout & Breakpoint** | Desktop (`>= 1024px`) uses the Quiet Rails 46px rail + aligned 32px pane strips; Explorer clamps to `160px`–`450px` and Editor/Preview to `10%`–`90%` via 1px splitters (persisted in `spectre_explorer_width` / `spectre_split_ratio`). Tablet (`721–1023px`) keeps the 46px rail, docks the Explorer sidebar like desktop (`treeVisible` open by default, persisted), and stacks Editor/Preview vertically in the remaining space. Phone (`<= 720px`) is a single-pane shell: top-bar rail, Write/Read only, Explorer slide-over drawer, bottom-sheet formatting palette, and 24px footer. |
+| **Local Persistence & URLs** | Stores `spec_studio_theme` (`light` / `dark`), `spec_studio_linenumbers`, `spec_studio_current_project`, `spectre_layout` (`split` / `editor` / `preview`), `spectre_explorer_view` (`files` / `search` / `projects` / `git`), `spectre_explorer_open`, `spectre_explorer_width`, `spectre_split_ratio`, and `spectre_format_pinned`, and syncs active state into `#/<projectKey>/<filePath>` via `history.replaceState`. |
 | **Supported Preview Formats** | `.md` / `.markdown`, `.yaml` / `.yml` / `.json` (OpenAPI/Swagger specs + fragments → Swagger UI; conventional YAML/JSON → structured tree viewer), `.dbml`, `.mmd` / `.mermaid`, `.puml` / `.plantuml` / `.pu` / `.wsd` / `.iuml`, and `.html` / `.htm` (plus editor highlighting for `.xml` / `.svg` / `.xsd` / `.wsdl`). |
 | **Export Pipeline** | **Diagrams & DBML ERD**: `Export SVG`, `Export PNG`, `Export PDF`. **Markdown, DBML Doc, Swagger & HTML**: self-contained offline `Export HTML` (inline CSS/SVG, inlined Swagger UI assets), `Export PDF`, and `Export PDF (cover page)` with A4 `@page` rules and break-avoidance for tables/code/diagrams. Offline remote-image embedding is guarded: http(s) only, no credentials, loopback/private/link-local hosts blocked, image content-type allowlist, 10 MiB per-image / 25 MiB total / 100-image caps, timeout, and bounded concurrency. Tauri uses native Save dialogs; web uses downloads. Also **Copy preview as rich text** (`text/html` + `text/plain`), **Copy preview as Markdown** (raw generated Markdown for DBML previews), and **Export / Import ZIP** in both Web and Tauri modes. |
-| **Writing Preferences** | Persisted in localStorage: `spectre_spellcheck` (default on), `spectre_hybrid_markdown` (hybrid rich Markdown mode, toggled from the formatting palette `Rich` action), `spectre_scroll_sync` (default on), `spectre_font_size` (`11–22px`, default `14`), `spectre_table_style` (`unified` / `github` / `striped` / `bordered` / `minimal`), `spectre_mermaid_light_theme` / `spectre_mermaid_dark_theme` (`spectre` / `neutral` / `default` / `base` / `forest` / `dark`), `spectre_mermaid_fit` (`fit` / `actual` / `stretch`), `spectre_plantuml_max_svg_size` (default `8192`, `0` disables), and `spectre_format_pinned` (format bar pinned). Preview Style controls (tint, table style, Mermaid themes/fit) live in the preview strip’s style popover and Command Palette. The **Preferences** rail popover owns Editor settings only (font size stepper, line numbers, spellcheck, scroll sync) and shows `v<package.json version>` once in its header; the Editor strip word-count chip opens **Document stats** (words/chars/lines), and storage/save state lives in the Explorer status foot. |
+| **Writing Preferences** | Persisted in localStorage: `spectre_spellcheck` (default on), `spectre_hybrid_markdown` (hybrid rich Markdown mode, toggled from the formatting palette `Rich` action), `spectre_scroll_sync` (default on), `spectre_font_size` (`11–22px`, default `14`), `spectre_table_style` (`unified` / `github` / `striped` / `bordered` / `minimal`), `spectre_mermaid_light_theme` / `spectre_mermaid_dark_theme` (`spectre` / `neutral` / `default` / `base` / `forest` / `dark`), `spectre_mermaid_fit` (`fit` / `actual` / `stretch`), `spectre_plantuml_max_svg_size` (default `8192`, `0` disables), and `spectre_format_pinned` (format bar pinned). Preview Style controls (tint, table style, Mermaid themes/fit) live in the preview strip’s style popover and Command Palette. The **Preferences** rail popover owns Editor settings (font size stepper, line numbers, spellcheck, scroll sync) plus the Updates release-notice section; the version surface lives only in the footer update chip, **Document stats** (words/chars/lines) opens from the footer words chip, and storage/save + cursor state live in `<workspace-status-bar>`. |
 
 ---
 
@@ -174,8 +175,8 @@ Spectre/
 │   ├── web/                       # Web & desktop app: index.html, vite.config.ts, src/
 │   │   └── src/
 │   │       ├── main.ts, app-root.ts, workspace-context.ts
-│   │       ├── layout/            # activity-rail, command-palette, workspace-layout, workspace-sidebar
-│   │       ├── explorer/          # folder-header, folder-tree, project-manager-view, workspace-search-panel, outline-panel, explorer-status-foot
+│   │       ├── layout/            # activity-rail, command-palette, workspace-layout, workspace-sidebar, workspace-status-bar
+│   │       ├── explorer/          # folder-header, folder-tree, project-manager-view, workspace-search-panel
 │   │       └── editor/            # CodeMirror 6 editor, controller, tools, format-toolbar, highlight-handler, live-preview, tab-bar
 │   ├── desktop/                   # Flat Tauri v2 native wrapper around apps/web/dist
 │   │   └── Cargo.toml, tauri.conf.json, build.rs, capabilities/, icons/, src/

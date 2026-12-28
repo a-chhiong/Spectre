@@ -185,7 +185,7 @@ describe('editor-controller', () => {
   it('initializes an editor view, emits cursor and scroll synchronization events', () => {
     const { host, controller } = createController();
     host.activeFile = makeFile('docs/a.md', 'line one\nline two');
-    const cursorEvents: Array<{ line: number; path: string }> = [];
+    const cursorEvents: Array<{ line: number; column: number; path: string }> = [];
     const scrollEvents: Array<{ ratio: number; path: string }> = [];
     window.addEventListener('spectre-editor-cursor-line', (e) =>
       cursorEvents.push((e as CustomEvent).detail)
@@ -202,7 +202,7 @@ describe('editor-controller', () => {
     const view = controller.editorView!;
     expect(view).not.toBeNull();
     expect(view.state.doc.toString()).toBe('line one\nline two');
-    expect(cursorEvents).toEqual([{ line: 1, path: 'docs/a.md' }]);
+    expect(cursorEvents).toEqual([{ line: 1, column: 1, path: 'docs/a.md' }]);
 
     Object.defineProperty(view.scrollDOM, 'scrollHeight', { configurable: true, value: 1100 });
     Object.defineProperty(view.scrollDOM, 'clientHeight', { configurable: true, value: 100 });
@@ -232,7 +232,7 @@ describe('editor-controller', () => {
     controller.initializeEditor(container);
     const view = controller.editorView!;
 
-    const cursorEvents: Array<{ line: number; path: string }> = [];
+    const cursorEvents: Array<{ line: number; column: number; path: string }> = [];
     window.addEventListener('spectre-editor-cursor-line', (e) =>
       cursorEvents.push((e as CustomEvent).detail)
     );
@@ -246,7 +246,7 @@ describe('editor-controller', () => {
     projectManager.activeFile$.next(makeFile('b.yaml', 'x: 1\ny: 2'));
     expect(view.state.doc.toString()).toBe('x: 1\ny: 2');
     expect(host.activeFile?.path).toBe('b.yaml');
-    expect(cursorEvents.at(-1)).toEqual({ line: 1, path: 'b.yaml' });
+    expect(cursorEvents.at(-1)).toEqual({ line: 1, column: 1, path: 'b.yaml' });
 
     // Editing dispatches content back to project manager.
     view.dispatch({ changes: { from: view.state.doc.length, insert: '\nz: 3' } });
@@ -255,7 +255,7 @@ describe('editor-controller', () => {
     // Moving selection emits a new cursor line event.
     cursorEvents.length = 0;
     view.dispatch({ selection: { anchor: view.state.doc.length } });
-    expect(cursorEvents.at(-1)).toEqual({ line: 3, path: 'b.yaml' });
+    expect(cursorEvents.at(-1)).toEqual({ line: 3, column: 5, path: 'b.yaml' });
     controller.hostDisconnected();
   });
 

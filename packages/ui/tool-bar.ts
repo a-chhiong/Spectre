@@ -31,6 +31,7 @@ export class ToolBar extends LitElement {
     filename: { type: String },
     fileKey: { type: String },
     viewMode: { type: String }, // 'document' | 'diagram' (for DBML)
+    outlineOpen: { type: Boolean },
     yjvNodeCount: { type: Number },
     yjvParseOk: { type: Boolean },
     zoomPercent: { type: Number },
@@ -43,6 +44,7 @@ export class ToolBar extends LitElement {
   filename: string;
   fileKey: string;
   viewMode: string;
+  outlineOpen: boolean;
   yjvNodeCount: number;
   yjvParseOk: boolean;
   zoomPercent: number;
@@ -664,6 +666,7 @@ export class ToolBar extends LitElement {
     this.filename = 'Preview';
     this.fileKey = '';
     this.viewMode = 'document'; // 'document' | 'diagram' (for DBML)
+    this.outlineOpen = false;
     this.yjvNodeCount = 0;
     this.yjvParseOk = true;
     this.zoomPercent = 100;
@@ -752,6 +755,36 @@ export class ToolBar extends LitElement {
 
   private isStandaloneDiagram(): boolean {
     return this.contentType === 'mermaid' || this.contentType === 'plantuml';
+  }
+
+  private supportsOutline(): boolean {
+    return (
+      this.contentType === 'markdown' ||
+      (this.contentType === 'dbml' && this.viewMode !== 'diagram')
+    );
+  }
+
+  private renderOutlineButton(): TemplateResult {
+    if (!this.supportsOutline()) return html``;
+    const label = this.contentType === 'dbml' ? 'Table outline' : 'Document outline';
+    const tooltip = this.outlineOpen ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`;
+    return html`
+      <button
+        class="os-toolbar-btn ${this.outlineOpen ? 'active' : ''}"
+        data-tooltip=${tooltip}
+        aria-label=${label}
+        aria-expanded=${this.outlineOpen}
+        @click=${() => this.dispatchViewerEvent('outline-toggle')}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="8" y1="12" x2="20" y2="12"></line>
+          <line x1="8" y1="18" x2="20" y2="18"></line>
+          <circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"></circle>
+          <circle cx="4" cy="18" r="1" fill="currentColor" stroke="none"></circle>
+        </svg>
+      </button>
+    `;
   }
 
   private dispatchDiagramEvent(name: string): void {
@@ -1113,6 +1146,8 @@ export class ToolBar extends LitElement {
         </div>
         <span class="toolbar-divider" aria-hidden="true"></span>
       ` : ''}
+
+      ${this.renderOutlineButton()}
 
       ${this.showStyleButton()
         ? html`

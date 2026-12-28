@@ -245,6 +245,8 @@ describe('ProjectManagerView drag-and-drop import', () => {
     el.addEventListener('explorer-view-request', (e) => {
       requested.push((e as CustomEvent<{ view: string }>).detail);
     });
+    let filePicked = 0;
+    el.addEventListener('file-picked', () => { filePicked++; });
     const root = fakeDirEntry('ProjectAlpha', [
       fakeFileEntry(new File(['# readme'], 'README.md')),
       fakeDirEntry('src', [fakeFileEntry(new File(['export const x = 1;'], 'index.ts'))]),
@@ -262,6 +264,7 @@ describe('ProjectManagerView drag-and-drop import', () => {
     ]);
     expect(zipSpy).not.toHaveBeenCalled();
     expect(requested).toEqual([{ view: 'files' }]);
+    expect(filePicked).toBe(1);
     expect(lastToastText()).toContain('Imported folder');
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector('.drop-overlay')).toBeNull();

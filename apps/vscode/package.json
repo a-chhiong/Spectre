@@ -2,7 +2,7 @@
   "name": "spectre",
   "displayName": "Spectre",
   "description": "Local-first preview and Git workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "a-chhiong",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -38,7 +38,8 @@
     "onView:spectre.gitSidebar",
     "onCommand:spectre.openPreview",
     "onCommand:spectre.openGit",
-    "onCommand:spectre.refreshGitSidebar"
+    "onCommand:spectre.refreshGitSidebar",
+    "onCommand:spectre.checkForUpdates"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -187,6 +188,12 @@
         "title": "Refresh Git Status",
         "category": "Spectre",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "spectre.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "Spectre",
+        "icon": "$(cloud-download)"
       }
     ],
     "keybindings": [

@@ -182,9 +182,13 @@ export class EditorController implements ReactiveController {
   private _emitCursorLine(): void {
     if (!this.editorView) return;
     const sel = this.editorView.state.selection.main;
-    const line = this.editorView.state.doc.lineAt(sel.head).number;
+    const lineInfo = this.editorView.state.doc.lineAt(sel.head);
     window.dispatchEvent(new CustomEvent('spectre-editor-cursor-line', {
-      detail: { line, path: this.host.activeFile ? this.host.activeFile.path : '' }
+      detail: {
+        line: lineInfo.number,
+        column: sel.head - lineInfo.from + 1,
+        path: this.host.activeFile ? this.host.activeFile.path : ''
+      }
     }));
   }
 

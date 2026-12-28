@@ -1,6 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
-import { DEFAULT_LATEST_RELEASE_URL, sanitizeReleaseUrl } from '../core/shared/semver';
+import { DEFAULT_LATEST_RELEASE_URL, isNewerVersion, sanitizeReleaseUrl } from '../core/shared/semver';
 import { projectManager } from './project-manager';
+import packageJson from '../../package.json';
 
 export interface UpdateInfo {
   currentVersion: string;
@@ -24,6 +25,58 @@ export interface CheckForUpdatesOptions {
 const DISMISSED_KEY = 'spectre_dismissed_update_version';
 const LAST_CHECK_KEY = 'spectre_last_update_check_ts';
 export const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+export const GITHUB_LATEST_RELEASE_API =
+  'https://api.github.com/repos/a-chhiong/Spectre/releases/latest';
+const UPDATE_FETCH_TIMEOUT_MS = 8000;
+
+function cleanVersion(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^[vV]/, '');
+}
+
+export function parseGithubReleasePayload(currentVersion: string, payload: unknown): UpdateInfo {
+  const record =
+    payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
+  const rawTag = typeof record.tag_name === 'string' ? record.tag_name.trim() : '';
+  if (!rawTag) {
+    throw new Error('GitHub release payload missing tag_name.');
+  }
+  const latestVersion = cleanVersion(rawTag);
+  const currentClean = cleanVersion(currentVersion);
+  const rawUrl = typeof record.html_url === 'string' ? record.html_url : '';
+  const rawName = typeof record.name === 'string' ? record.name.trim() : '';
+  const rawNotes = typeof record.body === 'string' ? record.body.trim() : '';
+  return {
+    currentVersion: currentClean,
+    latestVersion,
+    hasUpdate: isNewerVersion(currentClean, latestVersion),
+    releaseUrl: sanitizeReleaseUrl(rawUrl),
+    releaseName: rawName || `Spectre v${latestVersion}`,
+    releaseNotes: rawNotes.slice(0, 400),
+    publishedAt: typeof record.published_at === 'string' ? record.published_at.trim() : ''
+  };
+}
+
+async function defaultWebFetch(currentVersion: string): Promise<UpdateInfo> {
+  if (typeof fetch !== 'function') {
+    throw new Error('Update checks are unavailable in this browser.');
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), UPDATE_FETCH_TIMEOUT_MS) : null;
+  try {
+    const response = await fetch(GITHUB_LATEST_RELEASE_API, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: controller?.signal
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub Releases check failed (HTTP ${response.status}).`);
+    }
+    return parseGithubReleasePayload(currentVersion, await response.json());
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function readStorage(key: string): string {
   try {
@@ -59,7 +112,7 @@ export class UpdateService {
     const invoker = options.invoker;
     const nowMs = options.nowMs ?? Date.now();
 
-    if (!invoker && !projectManager.isTauri) {
+    if (!invoker && !projectManager.isTauri && typeof fetch !== 'function') {
       return null;
     }
 
@@ -78,8 +131,11 @@ export class UpdateService {
     this.lastError$.next(null);
 
     try {
-      const call = invoker ?? defaultTauriInvoke;
-      const raw = await call<UpdateInfo>('check_for_update');
+      const raw = invoker
+        ? await invoker<UpdateInfo>('check_for_update')
+        : projectManager.isTauri
+          ? await defaultTauriInvoke<UpdateInfo>('check_for_update')
+          : await defaultWebFetch(packageJson.version);
       const normalized: UpdateInfo = {
         currentVersion: String(raw?.currentVersion ?? ''),
         latestVersion: String(raw?.latestVersion ?? ''),

@@ -3,6 +3,7 @@ import { GitPanel } from './gitPanel';
 import { GitSidebarProvider } from './gitSidebarView';
 import { PreviewPanel } from './previewPanel';
 import { SpectreEditorProvider } from './spectreEditorProvider';
+import { UpdateNotice } from './updateNotice';
 
 export function activate(context: vscode.ExtensionContext): void {
   const gitSidebar = new GitSidebarProvider();
@@ -51,8 +52,18 @@ export function activate(context: vscode.ExtensionContext): void {
 
   GitPanel.setMutationListener(() => scheduleRefresh(false));
 
+  const updateNotice = new UpdateNotice(context);
+  updateNotice.start();
+
   context.subscriptions.push(
     statusBarItem,
+    updateNotice,
+    vscode.commands.registerCommand('spectre.checkForUpdates', async () => {
+      await updateNotice.check({ manual: true });
+    }),
+    vscode.commands.registerCommand('spectre.openReleasePage', async () => {
+      await updateNotice.openReleasePage();
+    }),
     {
       dispose: () => {
         if (refreshTimer) clearTimeout(refreshTimer);

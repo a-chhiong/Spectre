@@ -9,9 +9,8 @@ import {
 import { gitService } from '../../../../packages/state/git/git-service';
 import { updateService, type UpdateInfo } from '../../../../packages/state/update-service';
 import { shellIcon } from '../../../../packages/ui/shell-icons';
-import packageJson from '../../../../package.json';
 
-export type ExplorerView = 'files' | 'search' | 'outline' | 'projects' | 'git';
+export type ExplorerView = 'files' | 'search' | 'projects' | 'git';
 export type LayoutMode = 'split' | 'editor' | 'preview';
 
 const icon = (name: string, className = 'ic'): TemplateResult => shellIcon(name, className);
@@ -306,11 +305,6 @@ export class ActivityRail extends LitElement {
       font-weight: 700;
       letter-spacing: -0.01em;
       color: var(--text, #1c2026);
-    }
-    .prefs-version {
-      font-family: var(--font-mono);
-      font-size: 9.5px;
-      color: var(--text-3, #8a93a0);
     }
     .prefs-section {
       padding: 5px 8px 3px;
@@ -757,12 +751,6 @@ export class ActivityRail extends LitElement {
             icon('search')
           )}
           ${this.renderExplorerButton(
-            'outline',
-            'Document outline',
-            'Outline · ⌘⇧O',
-            icon('outline')
-          )}
-          ${this.renderExplorerButton(
             'git',
             'Source Control',
             'Source Control · ⌘⇧G',
@@ -842,10 +830,10 @@ export class ActivityRail extends LitElement {
           <button
             class="rail-btn rail-gear"
             data-tip=${this.updateInfo?.hasUpdate && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
-              ? `Preferences · Update available (v${this.updateInfo.latestVersion})`
+              ? 'Preferences · Update available'
               : 'Preferences'}
             aria-label=${this.updateInfo?.hasUpdate && this.updateInfo.latestVersion !== this.dismissedUpdateVersion
-              ? `Preferences, update v${this.updateInfo.latestVersion} available`
+              ? 'Preferences, update available'
               : 'Preferences'}
             aria-haspopup="dialog"
             aria-expanded=${this.prefsOpen}
@@ -866,7 +854,6 @@ export class ActivityRail extends LitElement {
                 >
                   <div class="prefs-head">
                     <span class="prefs-title">Preferences</span>
-                    <span class="prefs-version">v${packageJson.version}</span>
                   </div>
                   <div class="prefs-section">Editor</div>
                   <div class="pref-row">
@@ -933,48 +920,42 @@ export class ActivityRail extends LitElement {
                     <span class="pref-label">Editor–preview scroll sync</span>
                     <span class="switch-btn" aria-hidden="true"><span class="switch"></span></span>
                   </button>
-                  ${projectManager.isTauri
+                  <div class="prefs-section">Updates</div>
+                  ${this.updateInfo?.hasUpdate &&
+                  this.updateInfo.latestVersion !== this.dismissedUpdateVersion
                     ? html`
-                        <div class="prefs-section">Updates</div>
-                        ${this.updateInfo?.hasUpdate &&
-                        this.updateInfo.latestVersion !== this.dismissedUpdateVersion
-                          ? html`
-                              <div class="prefs-update-card">
-                                <div class="prefs-update-title">
-                                  v${this.updateInfo.latestVersion} available
-                                </div>
-                                <div class="prefs-update-actions">
-                                  <button
-                                    type="button"
-                                    class="prefs-update-btn primary"
-                                    @click=${() => void updateService.openReleasePage()}
-                                  >Download Release</button>
-                                  <button
-                                    type="button"
-                                    class="prefs-update-btn"
-                                    @click=${() => updateService.dismissUpdate(this.updateInfo!.latestVersion)}
-                                  >Dismiss</button>
-                                </div>
-                              </div>
-                            `
-                          : ''}
-                        <div class="pref-row">
-                          <button
-                            type="button"
-                            class="prefs-update-btn"
-                            ?disabled=${this.updateChecking}
-                            @click=${() => void updateService.checkForUpdates({ manual: true })}
-                          >
-                            ${this.updateChecking ? 'Checking…' : 'Check for Updates'}
-                          </button>
+                        <div class="prefs-update-card">
+                          <div class="prefs-update-title">Update available</div>
+                          <div class="prefs-update-actions">
+                            <button
+                              type="button"
+                              class="prefs-update-btn primary"
+                              @click=${() => void updateService.openReleasePage()}
+                            >View Release</button>
+                            <button
+                              type="button"
+                              class="prefs-update-btn"
+                              @click=${() => updateService.dismissUpdate(this.updateInfo!.latestVersion)}
+                            >Dismiss</button>
+                          </div>
                         </div>
-                        ${this.updateError
-                          ? html`<div class="prefs-update-meta is-error">${this.updateError}</div>`
-                          : this.updateInfo && !this.updateInfo.hasUpdate
-                            ? html`<div class="prefs-update-meta">Up to date (v${packageJson.version})</div>`
-                            : ''}
                       `
                     : ''}
+                  <div class="pref-row">
+                    <button
+                      type="button"
+                      class="prefs-update-btn"
+                      ?disabled=${this.updateChecking}
+                      @click=${() => void updateService.checkForUpdates({ manual: true })}
+                    >
+                      ${this.updateChecking ? 'Checking…' : 'Check for Updates'}
+                    </button>
+                  </div>
+                  ${this.updateError
+                    ? html`<div class="prefs-update-meta is-error">${this.updateError}</div>`
+                    : this.updateInfo && !this.updateInfo.hasUpdate
+                      ? html`<div class="prefs-update-meta">Up to date</div>`
+                      : ''}
                 </div>
               `
             : ''}
