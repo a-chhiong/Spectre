@@ -114,6 +114,8 @@ export class SpectreGitWorkspace extends LitElement {
     changesSplitRatio: { type: Number, state: true },
     isResizingChanges: { type: Boolean, state: true },
     detailFocused: { type: Boolean, state: true },
+    busy: { type: Boolean, state: true },
+    gitError: { type: String, state: true },
     collapsedDirs: { type: Object, state: true }
   };
 
@@ -183,6 +185,8 @@ export class SpectreGitWorkspace extends LitElement {
   declare changesSplitRatio: number | null;
   declare isResizingChanges: boolean;
   declare detailFocused: boolean;
+  declare busy: boolean;
+  declare gitError: string;
   declare collapsedDirs: Record<string, boolean>;
 
   private subs: Subscription[] = [];
@@ -193,12 +197,77 @@ export class SpectreGitWorkspace extends LitElement {
       :host {
         display: flex;
         flex: 1 1 auto;
+        position: relative;
         width: 100%;
         height: 100%;
         min-width: 0;
         min-height: 0;
         background: var(--bg-chrome, #f7f8fa);
         overflow: hidden;
+      }
+      .git-notices {
+        position: absolute;
+        top: 38px;
+        right: 10px;
+        z-index: 45;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-width: min(420px, calc(100% - 20px));
+        pointer-events: none;
+      }
+      .git-notice {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 8px;
+        border: 1px solid var(--git-border-strong, #cfd4db);
+        border-radius: 8px;
+        background: var(--bg-raised, #ffffff);
+        box-shadow: var(--shadow-pop, 0 10px 24px rgba(15, 23, 42, 0.16));
+        color: var(--text, #1c2026);
+        font-size: 11.5px;
+        line-height: 1.25;
+        pointer-events: auto;
+      }
+      .git-notice.is-error {
+        border-color: var(--git-danger-border, rgba(209, 67, 67, 0.4));
+        background: var(--git-danger-soft, rgba(209, 67, 67, 0.12));
+        color: var(--git-danger, #d14343);
+      }
+      .git-notice .btn.xs {
+        height: 20px;
+        padding: 0 6px;
+        font-size: 10.5px;
+        flex-shrink: 0;
+      }
+      .git-spinner {
+        width: 12px;
+        height: 12px;
+        flex: 0 0 12px;
+        border: 1.5px solid var(--border, #e3e6ea);
+        border-top-color: var(--accent, #0ea5b4);
+        border-radius: 50%;
+        animation: git-spin 0.7s linear infinite;
+      }
+      @keyframes git-spin {
+        to { transform: rotate(360deg); }
+      }
+      .git-loading-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 32px 28px;
+        color: var(--text-2, #5b6471);
+        font-size: 12px;
+        text-align: center;
+      }
+      .git-loading-card .git-spinner {
+        width: 22px;
+        height: 22px;
+        flex-basis: 22px;
+        border-width: 2px;
       }
       .shell {
         display: grid;
@@ -451,29 +520,51 @@ export class SpectreGitWorkspace extends LitElement {
         color: var(--text-3, #8a93a0);
       }
       .changes-splitter {
-        flex: 0 0 6px;
+        flex: 0 0 7px;
+        height: 7px;
         position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         cursor: row-resize;
         touch-action: none;
-        display: grid;
-        place-items: center;
-        border-top: 1px solid var(--border, #e3e6ea);
-        border-bottom: 1px solid var(--border, #e3e6ea);
-        background: var(--bg-chrome, #f7f8fa);
+        outline: none;
+        border: 0;
+        background: transparent;
       }
-      .changes-splitter:hover,
-      .changes-splitter.dragging {
-        border-color: var(--accent, #0ea5b4);
+      .changes-splitter::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 3px;
+        height: 1px;
+        background: var(--border, #e3e6ea);
+        transition: background 0.12s ease;
       }
       .changes-splitter-grip {
-        width: 26px;
-        height: 2px;
+        position: relative;
+        width: 34px;
+        height: 3px;
         border-radius: 999px;
         background: var(--border-strong, #cfd4db);
+        opacity: 0.7;
+        transition: opacity 0.12s ease, background 0.12s ease, width 0.12s ease;
+      }
+      .changes-splitter:hover::before,
+      .changes-splitter:focus-visible::before,
+      .changes-splitter.dragging::before {
+        background: var(--git-accent-border, rgba(14, 165, 180, 0.38));
       }
       .changes-splitter:hover .changes-splitter-grip,
+      .changes-splitter:focus-visible .changes-splitter-grip,
       .changes-splitter.dragging .changes-splitter-grip {
+        opacity: 1;
         background: var(--accent, #0ea5b4);
+        width: 44px;
+      }
+      .changes-splitter:focus-visible {
+        box-shadow: inset 0 0 0 1px var(--git-accent-border, rgba(14, 165, 180, 0.38));
       }
       .ref-section-btn {
         display: flex;
@@ -891,6 +982,8 @@ export class SpectreGitWorkspace extends LitElement {
     this.changesSplitRatio = SpectreGitWorkspace.readChangesSplit();
     this.isResizingChanges = false;
     this.detailFocused = false;
+    this.busy = false;
+    this.gitError = '';
     this.collapsedDirs = {};
   }
 
@@ -1015,6 +1108,8 @@ export class SpectreGitWorkspace extends LitElement {
     this.subs.push(
       gitService.provider$.subscribe((p) => (this.hasProvider = Boolean(p))),
       gitService.activeMode$.subscribe((m) => (this.mode = m)),
+      gitService.busy$.subscribe((v) => (this.busy = v)),
+      gitService.lastError$.subscribe((e) => (this.gitError = e || '')),
       gitService.capabilities$.subscribe((c) => (this.capabilities = c)),
       gitService.repoInitialized$.subscribe((v) => (this.repoInitialized = v)),
       gitService.status$.subscribe((s) => {
@@ -1860,6 +1955,17 @@ export class SpectreGitWorkspace extends LitElement {
   }
 
   private renderZeroState(): TemplateResult {
+    if (this.busy) {
+      return html`
+        <div class="zero-state-wrap">
+          <div class="empty-card git-loading-card" role="status" aria-live="polite">
+            <span class="git-spinner" aria-hidden="true"></span>
+            <strong>Reading repository…</strong>
+            <span>Scanning Git metadata and changed files. Large native .git folders may take a few seconds.</span>
+          </div>
+        </div>
+      `;
+    }
     if (!this.hasProvider) {
       return html`
         <div class="zero-state-wrap">
@@ -1896,7 +2002,7 @@ export class SpectreGitWorkspace extends LitElement {
           <h2 class="empty-title">${nativeGitDetected ? 'Native .git Repository Detected' : 'Initialize or Clone a Repository'}</h2>
           <p class="empty-desc">
             ${nativeGitDetected
-              ? 'This uploaded folder contains a native .git/ directory. Browser Sandbox cannot read binary Git packfiles or run native git — open the folder in Spectre Desktop or VS Code for full history and remotes, or initialize a fresh browser-only Sandbox repo below.'
+              ? 'This uploaded folder contains a native .git/ directory, but Browser Sandbox can only store files in IndexedDB — it cannot read binary Git packfiles or run git. Your files are intact: open this folder in Spectre Desktop or VS Code for full history and remotes, or start a new browser-only Git history from the current files below.'
               : this.mode === 'sandbox'
                 ? 'Browser Sandbox stores Git history locally in IndexedDB. Initialize a local repo here or use Desktop / VS Code for remotes.'
                 : 'This folder is not a Git repository yet. Initialize a new repo with a .gitignore template or clone from a remote URL.'}
@@ -2326,6 +2432,34 @@ export class SpectreGitWorkspace extends LitElement {
     const switcherBranches = this.branches.filter((b) => !b.isRemote && (!bpq || b.name.toLowerCase().includes(bpq)));
 
     return html`
+      ${this.busy || this.gitError
+        ? html`
+            <div class="git-notices" aria-live="polite">
+              ${this.busy
+                ? html`<div class="git-notice" role="status">
+                    <span class="git-spinner" aria-hidden="true"></span>
+                    <span>${this.repoInitialized ? 'Refreshing repository…' : 'Reading repository…'}</span>
+                  </div>`
+                : ''}
+              ${this.gitError
+                ? html`<div class="git-notice is-error" role="alert">
+                    <span style="min-width:0;overflow-wrap:anywhere;">${this.gitError}</span>
+                    <button
+                      type="button"
+                      class="btn xs"
+                      @click=${() => void gitService.refreshAll()}
+                    >Retry</button>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      aria-label="Dismiss Git error"
+                      @click=${() => gitService.lastError$.next(null)}
+                    >${shellIcon('close', 'ic')}</button>
+                  </div>`
+                : ''}
+            </div>
+          `
+        : ''}
       <div class="shell ${this.detailFocused ? 'is-detail-focused' : ''}" style="--git-sidebar-w:${this.sidebarWidth}px" @click=${() => this.closeAllPopovers()}>
         <aside class="sidebar">
           <div class="strip">

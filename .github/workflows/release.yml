@@ -210,7 +210,9 @@ jobs:
       matrix:
         include:
           - label: macOS Universal
-            platform: macos-15
+            # Build the universal app on the Intel pool: GitHub's arm64 macOS
+            # runners are frequently capacity-capped and cancel after ~15m.
+            platform: macos-15-intel
             target: aarch64-apple-darwin x86_64-apple-darwin
             args: --target universal-apple-darwin
           - label: Linux

@@ -94,6 +94,26 @@ describe('spectre-git-workspace', () => {
   });
 
   describe('zero states & repository initialization', () => {
+    it('shows async loading and error notices with retry and dismiss controls', async () => {
+      const el = await mountWorkspace();
+      gitService.busy$.next(true);
+      gitService.lastError$.next('Failed to read .git folder');
+      await el.updateComplete;
+      expect(query(el, '.git-loading-card')?.textContent).toContain('Reading repository');
+      expect(query(el, '.git-notice')?.textContent).toContain('Reading repository');
+      const errorNotice = query(el, '.git-notice.is-error');
+      expect(errorNotice.textContent).toContain('Failed to read .git folder');
+      expect(buttonByText(errorNotice, 'Retry')).toBeDefined();
+
+      gitService.busy$.next(false);
+      await el.updateComplete;
+      expect(query(el, '.git-loading-card')).toBeNull();
+      (query(el, 'button[aria-label="Dismiss Git error"]') as HTMLButtonElement).click();
+      await el.updateComplete;
+      expect(query(el, '.git-notice.is-error')).toBeNull();
+      gitService.lastError$.next(null);
+    });
+
     it('shows Open Projects when no provider is attached and emits explorer-view-request', async () => {
       const el = await mountWorkspace();
       expect(query(el, '.empty-title').textContent).toBe('Open a Project First');
@@ -935,6 +955,10 @@ describe('spectre-git-workspace', () => {
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)/);
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s*\{[^}]*gap:\s*1px/);
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s+\.sep\s*\{[^}]*display:\s*none/);
+      // Unstaged/Staged divider follows the prototype hairline + pill grip style.
+      expect(css).toMatch(/\.changes-splitter\s*\{[^}]*flex:\s*0 0 7px/);
+      expect(css).toMatch(/\.changes-splitter::before\s*\{[^}]*height:\s*1px/);
+      expect(css).not.toMatch(/\.changes-splitter\s*\{[^}]*border-top:\s*1px solid/);
     });
 
     it('focuses commit details across the full Git workspace and resets when leaving graph view', async () => {
