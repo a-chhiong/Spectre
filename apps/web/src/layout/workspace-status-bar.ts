@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { gitService } from '../../../../packages/state/git/git-service';
@@ -64,6 +65,7 @@ export class WorkspaceStatusBar extends LitElement {
   private _onCursorLine?: (e: Event) => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: block;
       flex: 0 0 auto;
@@ -666,7 +668,8 @@ export class WorkspaceStatusBar extends LitElement {
         : `Branch ${this.gitBranch} — open Source Control`;
 
     const updateVisible = Boolean(
-      this.updateInfo?.hasUpdate &&
+      projectManager.isTauri &&
+        this.updateInfo?.hasUpdate &&
         this.updateInfo.latestVersion &&
         this.updateInfo.latestVersion !== this.dismissedVersion
     );

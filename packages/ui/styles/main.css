@@ -105,7 +105,10 @@ body.is-resizing {
   background-clip: padding-box;
 }
 
-@supports not selector(::-webkit-scrollbar) {
+/* Firefox-only fallback: Chromium supports scrollbar-width/color now, and
+   setting them disables the ::-webkit-scrollbar rules above, which would bring
+   back classic OS scrollbars with arrow buttons. */
+@supports (-moz-appearance: none) {
   * {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;

@@ -225,28 +225,41 @@ describe('workspace-status-bar — unified thin footer', () => {
     expect(detached.getAttribute('title')).toContain('HEAD detached at abcdef1');
   });
 
-  it('shows the update chip only for a newer non-dismissed release and opens the release page', async () => {
-    const openSpy = vi.spyOn(updateService, 'openReleasePage').mockResolvedValue();
+  it('never shows the update chip on the web app', async () => {
     const el = await mountBar();
-    expect(q(el, '.update-chip')).toBeNull();
-    expect(q(el, '.update-slot')).not.toBeNull();
-
     updateService.updateInfo$.next(UPDATE_INFO);
     await el.updateComplete;
-    const chip = q<HTMLButtonElement>(el, '.update-chip');
-    expect(chip.textContent).toContain('Spectre v0.9.0');
-    expect(chip.getAttribute('aria-label')).toContain('open release page');
-    chip.click();
-    expect(openSpy).toHaveBeenCalledTimes(1);
-
-    updateService.dismissedVersion$.next('0.9.0');
-    await el.updateComplete;
     expect(q(el, '.update-chip')).toBeNull();
+    expect(q(el, '.update-slot')).not.toBeNull();
+  });
 
-    updateService.dismissedVersion$.next('');
-    updateService.updateInfo$.next({ ...UPDATE_INFO, hasUpdate: false, latestVersion: '0.3.1' });
-    await el.updateComplete;
-    expect(q(el, '.update-chip')).toBeNull();
+  it('shows the update chip only on Tauri desktop for a newer non-dismissed release and opens the release page', async () => {
+    const openSpy = vi.spyOn(updateService, 'openReleasePage').mockResolvedValue();
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    try {
+      const el = await mountBar();
+      expect(q(el, '.update-chip')).toBeNull();
+      expect(q(el, '.update-slot')).not.toBeNull();
+
+      updateService.updateInfo$.next(UPDATE_INFO);
+      await el.updateComplete;
+      const chip = q<HTMLButtonElement>(el, '.update-chip');
+      expect(chip.textContent).toContain('Spectre v0.9.0');
+      expect(chip.getAttribute('aria-label')).toContain('open release page');
+      chip.click();
+      expect(openSpy).toHaveBeenCalledTimes(1);
+
+      updateService.dismissedVersion$.next('0.9.0');
+      await el.updateComplete;
+      expect(q(el, '.update-chip')).toBeNull();
+
+      updateService.dismissedVersion$.next('');
+      updateService.updateInfo$.next({ ...UPDATE_INFO, hasUpdate: false, latestVersion: '0.3.1' });
+      await el.updateComplete;
+      expect(q(el, '.update-chip')).toBeNull();
+    } finally {
+      (projectManager as unknown as { isTauri: boolean }).isTauri = false;
+    }
   });
 
   it('renders cursor metadata, word stats popover, and closes it on outside click/Escape', async () => {

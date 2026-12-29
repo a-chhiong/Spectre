@@ -240,18 +240,22 @@ export class AppRoot extends LitElement {
     if (projectManager.isTauri) {
       void this._setupTauriCloseGuard();
     }
-    this._updateCheckTimer = setTimeout(() => {
-      this._updateCheckTimer = null;
-      if (this._destroyed) return;
-      void updateService.checkForUpdates({ manual: false }).then((info) => {
-        if (info && updateService.hasVisibleUpdate()) {
-          showToast(
-            `Spectre v${info.latestVersion} is available — click the update chip in the footer to view the release.`,
-            'info'
-          );
-        }
-      });
-    }, 2500);
+    // Only the Tauri desktop app checks for new installer releases; the browser
+    // app always loads the latest deployment on refresh.
+    if (projectManager.isTauri) {
+      this._updateCheckTimer = setTimeout(() => {
+        this._updateCheckTimer = null;
+        if (this._destroyed) return;
+        void updateService.checkForUpdates({ manual: false }).then((info) => {
+          if (info && updateService.hasVisibleUpdate()) {
+            showToast(
+              `Spectre v${info.latestVersion} is available — click the update chip in the footer to view the release.`,
+              'info'
+            );
+          }
+        });
+      }, 2500);
+    }
 
     // Native Git is Desktop/VS Code only; the browser web app has no Git surface.
     if (projectManager.isTauri) {
@@ -737,23 +741,33 @@ export class AppRoot extends LitElement {
         category: 'Settings',
         run: () => settingsService.resetFontSize()
       }),
-      commandService.register({
-        id: 'app.checkForUpdates',
-        title: 'Check for Updates',
-        category: 'App',
-        keywords: 'update version release upgrade desktop',
-        run: () => {
-          void updateService.checkForUpdates({ manual: true }).then((info) => {
-            if (info?.hasUpdate) {
-              showToast(`Spectre v${info.latestVersion} is available!`, 'info');
-            } else if (info) {
-              showToast(`You are on the latest version (v${info.currentVersion}).`, 'success');
-            } else {
-              showToast(updateService.lastError$.value || 'Could not check for updates.', 'error');
-            }
-          });
-        }
-      })
+      ...(projectManager.isTauri
+        ? [
+            commandService.register({
+              id: 'app.checkForUpdates',
+              title: 'Check for Updates',
+              category: 'App',
+              keywords: 'update version release upgrade desktop',
+              run: () => {
+                void updateService.checkForUpdates({ manual: true }).then((info) => {
+                  if (info?.hasUpdate) {
+                    showToast(`Spectre v${info.latestVersion} is available!`, 'info');
+                  } else if (info) {
+                    showToast(
+                      `You are on the latest version (v${info.currentVersion}).`,
+                      'success'
+                    );
+                  } else {
+                    showToast(
+                      updateService.lastError$.value || 'Could not check for updates.',
+                      'error'
+                    );
+                  }
+                });
+              }
+            })
+          ]
+        : [])
     ];
     const styles: TableStyle[] = ['unified', 'github', 'striped', 'bordered', 'minimal'];
     for (const style of styles) {

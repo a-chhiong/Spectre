@@ -565,7 +565,7 @@ export class SpectreGitDiff extends LitElement {
         border: 0;
         font-family: var(--git-code-font, var(--font-mono));
         font-size: 11px;
-        color: var(--text-3, #8a93a0);
+        color: var(--accent-fg, #087f8c);
         user-select: none;
         white-space: nowrap;
         overflow: visible;
@@ -699,7 +699,7 @@ export class SpectreGitDiff extends LitElement {
         padding: 0 8px;
         font-family: var(--git-code-font, var(--font-mono));
         font-size: 11px;
-        color: var(--text-3, #8a93a0);
+        color: var(--accent-fg, #087f8c);
         user-select: none;
         white-space: nowrap;
         width: 100%;
@@ -776,25 +776,31 @@ export class SpectreGitDiff extends LitElement {
       .diff-gap-row {
         display: flex;
         align-items: center;
-        justify-content: center;
-        gap: 6px;
+        justify-content: flex-start;
+        gap: 5px;
         width: 100%;
-        height: 22px;
-        padding: 0 10px;
+        height: 20px;
+        padding: 0 10px 0 84px;
         border: 0;
-        border-top: 1px dashed var(--border, #e3e6ea);
-        border-bottom: 1px dashed var(--border, #e3e6ea);
-        background: var(--bg-canvas-muted, #f5f6f8);
+        background: transparent;
         color: var(--text-3, #8a93a0);
-        font-family: var(--font-sans);
+        font-family: var(--git-code-font, var(--font-mono));
         font-size: 10.5px;
+        line-height: 18px;
+        text-align: left;
         cursor: pointer;
         user-select: none;
         white-space: nowrap;
       }
+      .sbs-pane .diff-gap-row {
+        padding-left: 46px;
+      }
+      .sbs-pane .diff-gap-row.is-blank {
+        padding-left: 0;
+      }
       .diff-gap-row:hover {
-        background: var(--accent-soft, rgba(14, 165, 180, 0.1));
-        color: var(--accent-fg, #087f8c);
+        background: var(--bg-hover, #ebeef2);
+        color: var(--text-2, #5b6471);
       }
       .tok-cmt { color: #6e7781; font-style: italic; }
       .tok-str { color: #0a7f5a; }
@@ -891,26 +897,10 @@ export class SpectreGitDiff extends LitElement {
       .sbs-pane.left {
         border-right: 1px solid var(--border-subtle, var(--border, #eef0f3));
       }
+      /* Sync-scroll split panes: keep the right pane's vertical scrollbar and
+         both horizontal scrollbars; shared quiet scrollbar styling handles the rest. */
       .sbs-pane.left::-webkit-scrollbar {
         width: 0;
-        height: 9px;
-      }
-      .sbs-pane.right::-webkit-scrollbar {
-        width: 9px;
-        height: 9px;
-      }
-      .sbs-pane::-webkit-scrollbar-thumb {
-        background: var(--border-strong, #cbd2d9);
-        border-radius: 999px;
-      }
-      .sbs-pane::-webkit-scrollbar-thumb:hover {
-        background: var(--text-3, #8a93a0);
-      }
-      .sbs-pane::-webkit-scrollbar-track {
-        background: transparent;
-      }
-      .sbs-pane::-webkit-scrollbar-corner {
-        background: transparent;
       }
       .sbs-pane-row {
         display: grid;
@@ -969,7 +959,6 @@ export class SpectreGitDiff extends LitElement {
         padding: 0 8px 0 4px;
         overflow-x: auto;
         overflow-y: hidden;
-        scrollbar-width: thin;
       }
       .wrap .sbs-cell .code {
         white-space: pre-wrap;
@@ -1518,17 +1507,16 @@ export class SpectreGitDiff extends LitElement {
     `;
   }
 
-  private renderGapRow(gapCount: number): TemplateResult | string {
+  private renderGapRow(gapCount: number, showLabel = true): TemplateResult | string {
     if (this.entireFile || gapCount <= 0) return '';
     return html`
       <button
         type="button"
-        class="diff-gap-row"
-        title="Expand hidden context lines (show entire file)"
+        class="diff-gap-row ${showLabel ? '' : 'is-blank'}"
+        title="Show entire file"
+        aria-label=${`Show entire file (${gapCount} unchanged line${gapCount === 1 ? '' : 's'} hidden)`}
         @click=${() => this.emit('diff-option', { key: 'entireFile' })}
-      >
-        ··· Expand ${gapCount} hidden line${gapCount === 1 ? '' : 's'} ···
-      </button>
+      >${showLabel ? `⋯ ${gapCount} unchanged line${gapCount === 1 ? '' : 's'}` : ''}</button>
     `;
   }
 
@@ -1676,7 +1664,7 @@ export class SpectreGitDiff extends LitElement {
             const segments = segmentHunkIntoClusters(hunk);
             const changeCount = segments.filter((s) => s.kind === 'change').length;
             return html`
-              ${gap > 0 ? this.renderGapRow(gap) : ''}
+              ${gap > 0 ? this.renderGapRow(gap, side === 'left') : ''}
               ${!this.entireFile
                 ? html`<div class="sbs-hunk-hdr"><span>${hunk.header}</span></div>`
                 : ''}
@@ -1710,7 +1698,7 @@ export class SpectreGitDiff extends LitElement {
           const rows = pairHunkLinesForSideBySide(hunk.lines);
           const isHovered = this.hoveredHunkId === hunk.id;
           return html`
-            ${gap > 0 ? this.renderGapRow(gap) : ''}
+            ${gap > 0 ? this.renderGapRow(gap, side === 'left') : ''}
             <div
               class="sbs-hunk-block ${isHovered ? 'is-hovered' : ''}"
               @mouseenter=${() => (this.hoveredHunkId = hunk.id)}

@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../ui/styles/scrollbars';
 
 export interface MarkdownOutlineItem {
   id: string;
@@ -22,6 +23,7 @@ export class MarkdownOutline extends LitElement {
   private _keydownHandler: (e: KeyboardEvent) => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: block;
       position: absolute;

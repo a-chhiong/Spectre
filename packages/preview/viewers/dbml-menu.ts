@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../ui/styles/scrollbars';
 import type { Database, Table } from '@dbml/core';
 
 export type DbmlGroupingMode = 'schema' | 'tableGroup';
@@ -24,6 +25,7 @@ export class DbmlMenu extends LitElement {
   };
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: block;
       position: absolute;

@@ -1,4 +1,5 @@
 import { LitElement, html, css } from 'lit';
+import { quietScrollbarStyles } from './styles/scrollbars';
 import { shellIcon } from './shell-icons';
 
 export type DialogType =
@@ -53,6 +54,7 @@ export class AppDialog extends LitElement {
   private _resolve: ((value: unknown) => void) | null;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: none;
     }

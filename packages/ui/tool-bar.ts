@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from './styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import {
   settingsService,
@@ -53,6 +54,7 @@ export class ToolBar extends LitElement {
   private _settingsSubs: Subscription[] = [];
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       align-items: center;

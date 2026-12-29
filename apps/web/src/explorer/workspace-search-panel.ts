@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { searchWorkspace, type SearchMatch, type SearchOptions } from '../../../../packages/core/workspace/workspace-search';
@@ -24,6 +25,7 @@ export class WorkspaceSearchPanel extends LitElement {
   private _searchHandler?: (e: Event) => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;

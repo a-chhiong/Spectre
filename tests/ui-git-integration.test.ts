@@ -102,7 +102,7 @@ describe('Git UI integration surfaces', () => {
     });
   });
 
-  describe('activity-rail Preferences release notice (web)', () => {
+  describe('activity-rail Preferences release notice', () => {
     const info: UpdateInfo = {
       currentVersion: '0.3.1',
       latestVersion: '0.9.0',
@@ -113,7 +113,7 @@ describe('Git UI integration surfaces', () => {
       publishedAt: '2026-12-28T00:00:00Z'
     };
 
-    it('shows the Updates section on web with no version text inside the gear popup', async () => {
+    it('hides the Updates section entirely on the web app', async () => {
       const el = document.createElement('activity-rail') as ActivityRail;
       document.body.appendChild(el);
       await el.updateComplete;
@@ -122,28 +122,49 @@ describe('Git UI integration surfaces', () => {
       await el.updateComplete;
       const pop = el.renderRoot.querySelector<HTMLElement>('.prefs-pop')!;
       expect(pop).not.toBeNull();
-      expect(pop.textContent).toContain('Updates');
-      expect(pop.textContent).toContain('Check for Updates');
+      expect(pop.textContent).not.toContain('Updates');
+      expect(pop.textContent).not.toContain('Check for Updates');
       expect(pop.querySelector('.prefs-version')).toBeNull();
-      expect(pop.textContent).not.toMatch(/v0\.3\.1/);
 
       updateService.updateInfo$.next(info);
       await el.updateComplete;
-      expect(gear().querySelector('.rail-update-dot')).not.toBeNull();
-      expect(gear().getAttribute('aria-label')).toBe('Preferences, update available');
-      expect(pop.textContent).toContain('Update available');
-      expect(pop.textContent).not.toContain('0.9.0');
-      expect(pop.querySelector('.prefs-version')).toBeNull();
-
-      updateService.dismissedVersion$.next('0.9.0');
-      await el.updateComplete;
       expect(gear().querySelector('.rail-update-dot')).toBeNull();
-      expect(pop.querySelector('.prefs-update-card')).toBeNull();
+      expect(gear().getAttribute('aria-label')).toBe('Preferences');
+      expect(pop.textContent).not.toContain('Update available');
+      expect(pop.textContent).not.toContain('Up to date');
+    });
 
-      updateService.updateInfo$.next({ ...info, hasUpdate: false, latestVersion: '0.3.1' });
-      await el.updateComplete;
-      expect(pop.textContent).toContain('Up to date');
-      expect(pop.textContent).not.toMatch(/v0\.3\.1/);
+    it('keeps the Updates section in Preferences on Tauri desktop', async () => {
+      (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+      try {
+        const el = document.createElement('activity-rail') as ActivityRail;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const gear = () => el.renderRoot.querySelector<HTMLButtonElement>('.rail-gear')!;
+        gear().click();
+        await el.updateComplete;
+        const pop = el.renderRoot.querySelector<HTMLElement>('.prefs-pop')!;
+        expect(pop.textContent).toContain('Updates');
+        expect(pop.textContent).toContain('Check for Updates');
+
+        updateService.updateInfo$.next(info);
+        await el.updateComplete;
+        expect(gear().querySelector('.rail-update-dot')).not.toBeNull();
+        expect(gear().getAttribute('aria-label')).toBe('Preferences, update available');
+        expect(pop.textContent).toContain('Update available');
+        expect(pop.querySelector('.prefs-version')).toBeNull();
+
+        updateService.dismissedVersion$.next('0.9.0');
+        await el.updateComplete;
+        expect(gear().querySelector('.rail-update-dot')).toBeNull();
+        expect(pop.querySelector('.prefs-update-card')).toBeNull();
+
+        updateService.updateInfo$.next({ ...info, hasUpdate: false, latestVersion: '0.3.1' });
+        await el.updateComplete;
+        expect(pop.textContent).toContain('Up to date');
+      } finally {
+        (projectManager as unknown as { isTauri: boolean }).isTauri = false;
+      }
     });
   });
 });

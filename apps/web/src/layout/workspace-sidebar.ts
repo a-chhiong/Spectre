@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import '../explorer/folder-header';
 
 export class WorkspaceSidebar extends LitElement {
@@ -9,6 +10,7 @@ export class WorkspaceSidebar extends LitElement {
   declare activeView: 'files' | 'search' | 'projects';
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;

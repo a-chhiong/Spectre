@@ -435,7 +435,7 @@ describe('app-root', () => {
     expect(el.treeVisible).toBe(false);
   });
 
-  it('runs the web release-notice auto-check after 2.5s and shows the update toast', async () => {
+  it('does not check for updates or register the update command in the web app', async () => {
     const info: UpdateInfo = {
       currentVersion: '0.3.1',
       latestVersion: '0.9.0',
@@ -451,15 +451,27 @@ describe('app-root', () => {
       return info;
     });
     await mountRoot();
-    expect(checkSpy).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(2500);
+    expect(commandService.getAll().map((c) => c.id)).not.toContain('app.checkForUpdates');
+    await vi.advanceTimersByTimeAsync(30_000);
     await Promise.resolve();
-    expect(checkSpy).toHaveBeenCalledWith({ manual: false });
+    expect(checkSpy).not.toHaveBeenCalled();
     expect(
       Array.from(document.querySelectorAll('.spectre-toast')).some((t) =>
         t.textContent?.includes('Spectre v0.9.0 is available')
       )
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it('auto-checks for release notices and registers the update command on Tauri desktop', async () => {
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    getCurrentWindowMock.mockReturnValue(fakeTauriWindow(vi.fn()) as never);
+    const checkSpy = vi.mocked(updateService.checkForUpdates);
+    await mountRoot();
+    expect(commandService.getAll().map((c) => c.id)).toContain('app.checkForUpdates');
+    expect(checkSpy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2500);
+    await Promise.resolve();
+    expect(checkSpy).toHaveBeenCalledWith({ manual: false });
   });
 
   it('opens search view and focuses/query the search panel after render', async () => {

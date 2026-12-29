@@ -1,4 +1,5 @@
 import { LitElement, html, css, type PropertyValues, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 
 export type WorkspacePanel = 'tree' | 'editor' | 'preview';
 
@@ -39,6 +40,7 @@ export class WorkspaceLayout extends LitElement {
   };
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: grid;
       flex: 1 1 auto;

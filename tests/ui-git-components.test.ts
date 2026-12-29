@@ -92,6 +92,17 @@ describe('spectre-git-diff interactions', () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('RAWDIFF'));
   });
 
+  it('uses the shared quiet scrollbar and flat accent hunk styling', async () => {
+    const styles = (customElements.get('spectre-git-diff') as unknown as { styles?: unknown }).styles;
+    const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+    expect(css).toContain('*::-webkit-scrollbar');
+    expect(css).toContain('@supports (-moz-appearance: none)');
+    expect(css).not.toContain('@supports not selector(::-webkit-scrollbar)');
+    expect(css).toMatch(/\.hunk-head\s*\{[^}]*color:\s*var\(--accent-fg/);
+    expect(css).toMatch(/\.diff-gap-row\s*\{[^}]*background:\s*transparent/);
+    expect(css).not.toMatch(/\.diff-gap-row\s*\{[^}]*border-top:\s*1px dashed/);
+  });
+
   it('clarifies split/wrap conflict, navigates changed files, and opens overflowing diff menu', async () => {
     const el = await mountDiff({
       diff: makeDiff('src/app.ts'),

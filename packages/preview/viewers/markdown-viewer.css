@@ -801,7 +801,7 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 }
 
 /* Firefox: native thin scrollbar with the same auto-collapsed behavior */
-@supports not selector(::-webkit-scrollbar) {
+@supports (-moz-appearance: none) {
   .markdown-preview .md-table-scroll {
     scrollbar-width: none;
     scrollbar-color: transparent transparent;

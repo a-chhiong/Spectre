@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { renderEntryIcon } from '../../../../packages/ui/file-icons';
@@ -70,6 +71,7 @@ export class FolderTree extends LitElement {
   };
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;
@@ -114,7 +116,7 @@ export class FolderTree extends LitElement {
       background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
       background-clip: padding-box;
     }
-    @supports not selector(::-webkit-scrollbar) {
+    @supports (-moz-appearance: none) {
       .tree-content {
         scrollbar-width: thin;
         scrollbar-color: transparent transparent;

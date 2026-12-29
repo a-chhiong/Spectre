@@ -252,8 +252,11 @@ describe('Git UI Lit components', () => {
     document.body.appendChild(el);
     await el.updateComplete;
 
-    // Gap row rendered between separated hunks
-    expect(el.renderRoot.querySelectorAll('.diff-gap-row').length).toBeGreaterThanOrEqual(2);
+    // Gap row rendered between separated hunks in the flat prototype style
+    const gapRows = el.renderRoot.querySelectorAll<HTMLButtonElement>('.diff-gap-row');
+    expect(gapRows.length).toBeGreaterThanOrEqual(2);
+    expect(gapRows[0].textContent).toContain('unchanged line');
+    expect(gapRows[0].getAttribute('title')).toBe('Show entire file');
 
     // Next hunk button highlights hovered hunk in unwrapped side-by-side mode
     const nextBtn = el.renderRoot.querySelector('button[aria-label="Next hunk"]') as HTMLButtonElement;

@@ -1,4 +1,5 @@
 import { LitElement, html, css } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { EditorView } from '@codemirror/view';
 import type { Subscription } from 'rxjs';
 import { EditorController } from './editor-controller.js';
@@ -29,6 +30,7 @@ export class CodeEditor extends LitElement {
   private _lastEditorSyncAt = 0;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;
@@ -181,7 +183,7 @@ export class CodeEditor extends LitElement {
       background-clip: padding-box;
     }
 
-    @supports not selector(::-webkit-scrollbar) {
+    @supports (-moz-appearance: none) {
       .editor-container .cm-scroller {
         scrollbar-width: thin;
         scrollbar-color: transparent transparent;

@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { formatColorForPath, formatIconForPath, shellIcon } from '../../../../packages/ui/shell-icons';
@@ -25,6 +26,7 @@ export class TabBar extends LitElement {
   };
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;

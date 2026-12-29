@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { showToast } from '../../../../packages/ui/toast';
@@ -29,6 +30,7 @@ export class FolderHeader extends LitElement {
   private _keydown?: (e: KeyboardEvent) => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: block;
       width: 100%;

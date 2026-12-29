@@ -1,10 +1,13 @@
 import { css } from 'lit';
+import { quietScrollbarStyles } from '../styles/scrollbars';
 
 /**
  * Shared Quiet Rails CSS for Spectre's integrated Git workspace,
  * aligned with `packages/ui/styles/variables.css` in both Light and Dark themes.
  */
 export const gitSharedStyles = css`
+  ${quietScrollbarStyles}
+
   :host {
     --git-success: var(--green, #10b981);
     --git-success-soft: rgba(16, 185, 129, 0.12);
@@ -358,51 +361,4 @@ export const gitSharedStyles = css`
     color: var(--text-2, #5b6471);
   }
 
-  /* Thin auto-hiding scrollbars (matches the markdown table scroller) */
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-button {
-    display: none;
-    width: 0;
-    height: 0;
-  }
-
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: transparent;
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background-clip: padding-box;
-  }
-
-  :hover::-webkit-scrollbar-thumb,
-  :focus-within::-webkit-scrollbar-thumb,
-  .is-scrolling::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
-    background-clip: padding-box;
-  }
-
-  @supports not selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
-    }
-
-    *:hover,
-    *:focus-within,
-    *.is-scrolling {
-      scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
-    }
-  }
 `;

@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { settingsService } from '../../../../packages/state/settings';
@@ -25,6 +26,7 @@ export class FormatToolbar extends LitElement {
   private _insertImageHandler?: () => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: block;
       flex-shrink: 0;

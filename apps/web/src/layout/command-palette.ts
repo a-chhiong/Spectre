@@ -1,4 +1,5 @@
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import { projectManager } from '../../../../packages/state/project-manager';
 import { commandService, type CommandDefinition } from '../../../../packages/state/commands';
 import type { WorkspaceFile } from '../../../../packages/core/types/workspace';
@@ -52,6 +53,7 @@ export class CommandPalette extends LitElement {
   private _keydownHandler?: (e: KeyboardEvent) => void;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: none;
     }

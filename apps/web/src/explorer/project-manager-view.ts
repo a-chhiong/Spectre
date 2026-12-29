@@ -1,4 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
+import { quietScrollbarStyles } from '../../../../packages/ui/styles/scrollbars';
 import type { Subscription } from 'rxjs';
 import { projectManager, IMPORT_IGNORED_DIRS } from '../../../../packages/state/project-manager';
 import { requestDialog } from '../../../../packages/ui/dialog';
@@ -161,6 +162,7 @@ export class ProjectManagerView extends LitElement {
   private dragDepth = 0;
 
   static styles = css`
+    ${quietScrollbarStyles}
     :host {
       display: flex;
       flex-direction: column;
@@ -364,7 +366,7 @@ export class ProjectManagerView extends LitElement {
       background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
       background-clip: padding-box;
     }
-    @supports not selector(::-webkit-scrollbar) {
+    @supports (-moz-appearance: none) {
       .project-list {
         scrollbar-width: thin;
         scrollbar-color: transparent transparent;
