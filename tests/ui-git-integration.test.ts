@@ -50,6 +50,7 @@ describe('Git UI integration surfaces', () => {
   describe('activity-rail source control entry', () => {
     it('emits explorer-toggle for git and reflects active state from props', async () => {
       const el = document.createElement('activity-rail') as ActivityRail;
+      el.gitAvailable = true;
       el.explorerOpen = true;
       el.explorerView = 'git';
       document.body.appendChild(el);
@@ -67,8 +68,16 @@ describe('Git UI integration surfaces', () => {
       expect(events).toEqual([{ view: 'git' }]);
     });
 
+    it('hides the Source Control entry on the web app', async () => {
+      const el = document.createElement('activity-rail') as ActivityRail;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect(el.renderRoot.querySelector('.rail-btn[data-explorer="git"]')).toBeNull();
+    });
+
     it('shows dirty badge and conflict styling only for initialized repos', async () => {
       const el = document.createElement('activity-rail') as ActivityRail;
+      el.gitAvailable = true;
       document.body.appendChild(el);
       await el.updateComplete;
       const gitButton = () =>

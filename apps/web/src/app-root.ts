@@ -8,7 +8,6 @@ import { settingsService, MERMAID_THEME_CHOICES, MERMAID_FIT_MODES } from '../..
 import { gitService } from '../../../packages/state/git/git-service';
 import { updateService } from '../../../packages/state/update-service';
 import { showToast } from '../../../packages/ui/toast';
-import { BrowserSandboxGitProvider } from '../../../packages/state/git/browser-git-provider';
 import { createTauriGitProvider } from '../../../packages/state/git/tauri-git-provider';
 import { findPointerLine } from '../../../packages/core/workspace/symbol-refs';
 import { resolvePath } from '../../../packages/core/workspace/path-utils';
@@ -118,7 +117,9 @@ export class AppRoot extends LitElement {
       if (isAppLayout(layoutRaw)) savedLayout = layoutRaw;
       savedOpen = localStorage.getItem('spectre_explorer_open');
       const viewRaw = localStorage.getItem('spectre_explorer_view');
-      if (isExplorerView(viewRaw)) savedView = viewRaw;
+      if (isExplorerView(viewRaw) && (viewRaw !== 'git' || projectManager.isTauri)) {
+        savedView = viewRaw;
+      }
     } catch {
       // ignore storage failures
     }
@@ -202,8 +203,10 @@ export class AppRoot extends LitElement {
           return;
         }
         if (key === 'g') {
-          e.preventDefault();
-          this.toggleExplorerView('git');
+          if (this.gitAvailable) {
+            e.preventDefault();
+            this.toggleExplorerView('git');
+          }
           return;
         }
         if (key === 'm') {
@@ -250,8 +253,12 @@ export class AppRoot extends LitElement {
       });
     }, 2500);
 
-    gitService.setProviderFactory((project) => {
-      if (projectManager.isTauri && project.rootPath) {
+    // Native Git is Desktop/VS Code only; the browser web app has no Git surface.
+    if (projectManager.isTauri) {
+      gitService.setProviderFactory((project) => {
+        if (!project.rootPath) {
+          throw new Error('This project has no local folder path for Git.');
+        }
         return createTauriGitProvider(project.rootPath, {
           readText: async (relPath) => {
             const f = projectManager.files$.value.find((x) => x.path === relPath);
@@ -266,26 +273,8 @@ export class AppRoot extends LitElement {
             await projectManager.deleteFile(relPath, 'file');
           }
         });
-      }
-      return new BrowserSandboxGitProvider({
-        projectKey: project.key,
-        getFiles: async () =>
-          projectManager.files$.value.map((f) => ({
-            path: f.path,
-            content: f.content,
-            type: f.type
-          })),
-        writeFile: async (relPath, content) => {
-          const existing = projectManager.files$.value.find((f) => f.path === relPath);
-          if (existing) await projectManager.applyWorkspaceEdits([{ path: relPath, content }]);
-          else await projectManager.createFile(relPath, 'file', content);
-        },
-        deleteFile: async (relPath) => {
-          const existing = projectManager.files$.value.find((f) => f.path === relPath);
-          if (existing) await projectManager.deleteFile(relPath, existing.type);
-        }
       });
-    });
+    }
 
     // Bootstrap database and load active projects
     if (this.explorerView === 'git') {
@@ -303,8 +292,12 @@ export class AppRoot extends LitElement {
     document.getElementById('boot-splash')?.remove();
   }
 
+  private get gitAvailable(): boolean {
+    return projectManager.isTauri;
+  }
+
   private ensureGitWorkspaceLoaded(): void {
-    if (this._gitWorkspaceLoaded) return;
+    if (!this.gitAvailable || this._gitWorkspaceLoaded) return;
     this._gitWorkspaceLoaded = true;
     void import('../../../packages/preview/git/git-workspace');
   }
@@ -434,7 +427,10 @@ export class AppRoot extends LitElement {
 
   showExplorerView(view: unknown): void {
     if (!isExplorerView(view)) return;
-    if (view === 'git') this.ensureGitWorkspaceLoaded();
+    if (view === 'git') {
+      if (!this.gitAvailable) return;
+      this.ensureGitWorkspaceLoaded();
+    }
     this.explorerView = view;
     this.treeVisible = true;
     this.persistExplorer();
@@ -443,6 +439,7 @@ export class AppRoot extends LitElement {
 
   toggleExplorerView(view: unknown): void {
     if (!isExplorerView(view)) return;
+    if (view === 'git' && !this.gitAvailable) return;
     if (this.treeVisible && this.explorerView === view) {
       this.treeVisible = false;
     } else {
@@ -683,14 +680,18 @@ export class AppRoot extends LitElement {
         keywords: 'search find replace',
         run: () => this.openSearchView()
       }),
-      commandService.register({
-        id: 'explorer.git',
-        title: 'Show Source Control (Git)',
-        category: 'View',
-        shortcut: 'Ctrl+Shift+G',
-        keywords: 'git source control commit diff branch',
-        run: () => this.toggleExplorerView('git')
-      }),
+      ...(this.gitAvailable
+        ? [
+            commandService.register({
+              id: 'explorer.git',
+              title: 'Show Source Control (Git)',
+              category: 'View',
+              shortcut: 'Ctrl+Shift+G',
+              keywords: 'git source control commit diff branch',
+              run: () => this.toggleExplorerView('git')
+            })
+          ]
+        : []),
       commandService.register({
         id: 'view.toggleTheme',
         title: 'Toggle Light / Dark Theme',
@@ -905,10 +906,11 @@ export class AppRoot extends LitElement {
           .explorerView=${this.explorerView}
           .layout=${this.layout}
           .phoneMode=${this.phoneMode}
+          .gitAvailable=${this.gitAvailable}
         ></activity-rail>
 
         <workspace-layout
-          ?hidden=${this.explorerView === 'git'}
+          ?hidden=${this.gitAvailable && this.explorerView === 'git'}
           .treeVisible=${this.treeVisible}
           .editorVisible=${editorVisible}
           .previewVisible=${previewVisible}
@@ -928,7 +930,7 @@ export class AppRoot extends LitElement {
           <code-viewer slot="preview"></code-viewer>
         </workspace-layout>
 
-        ${this.explorerView === 'git'
+        ${this.gitAvailable && this.explorerView === 'git'
           ? html`<spectre-git-workspace></spectre-git-workspace>`
           : ''}
       </div>

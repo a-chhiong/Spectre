@@ -21,6 +21,7 @@ export class ActivityRail extends LitElement {
     explorerView: { type: String },
     layout: { type: String },
     phoneMode: { type: Boolean },
+    gitAvailable: { type: Boolean },
     theme: { type: String },
     isFullscreen: { type: Boolean },
     prefsOpen: { type: Boolean },
@@ -42,6 +43,7 @@ export class ActivityRail extends LitElement {
   declare explorerView: ExplorerView;
   declare layout: LayoutMode;
   declare phoneMode: boolean;
+  declare gitAvailable: boolean;
   declare theme: string;
   declare isFullscreen: boolean;
   declare prefsOpen: boolean;
@@ -593,6 +595,7 @@ export class ActivityRail extends LitElement {
     this.explorerView = 'files';
     this.layout = 'split';
     this.phoneMode = false;
+    this.gitAvailable = false;
     this.theme = 'light';
     this.isFullscreen = false;
     this.prefsOpen = false;
@@ -750,14 +753,16 @@ export class ActivityRail extends LitElement {
             'Search · ⌘⇧F',
             icon('search')
           )}
-          ${this.renderExplorerButton(
-            'git',
-            'Source Control',
-            'Source Control · ⌘⇧G',
-            icon('git'),
-            this.gitInitialized ? this.gitDirtyCount : 0,
-            this.gitConflictCount > 0
-          )}
+          ${this.gitAvailable
+            ? this.renderExplorerButton(
+                'git',
+                'Source Control',
+                'Source Control · ⌘⇧G',
+                icon('git'),
+                this.gitInitialized ? this.gitDirtyCount : 0,
+                this.gitConflictCount > 0
+              )
+            : ''}
         </div>
 
         <div class="rail-spacer"></div>

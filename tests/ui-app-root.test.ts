@@ -309,7 +309,22 @@ describe('app-root', () => {
     expect(resize).toHaveBeenCalledTimes(3);
   });
 
+  it('hides the Git surface completely in the web browser app', async () => {
+    localStorage.setItem('spectre_explorer_view', 'git');
+    const el = await mountRoot();
+    expect(el.explorerView).toBe('files');
+    el.showExplorerView('git');
+    expect(el.explorerView).toBe('files');
+    el.toggleExplorerView('git');
+    expect(el.explorerView).toBe('files');
+    expect(el.querySelector('spectre-git-workspace')).toBeNull();
+    expect((el.querySelector('activity-rail') as unknown as { gitAvailable?: boolean })?.gitAvailable).toBe(false);
+    expect(commandService.getAll().some((c) => c.id === 'explorer.git')).toBe(false);
+  });
+
   it('switches to the Git workspace view, lazy-loads it, and routes git-open-file back to files', async () => {
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    getCurrentWindowMock.mockReturnValue(fakeTauriWindow(vi.fn()) as never);
     const el = await mountRoot();
     const openTab = vi.spyOn(projectManager, 'openTab').mockImplementation(() => {});
     el.showExplorerView('git');
@@ -333,6 +348,8 @@ describe('app-root', () => {
   });
 
   it('routes explorer-view-request and the explorer.git command to the Git view', async () => {
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    getCurrentWindowMock.mockReturnValue(fakeTauriWindow(vi.fn()) as never);
     const el = await mountRoot();
     el.dispatchEvent(
       new CustomEvent('explorer-view-request', {
@@ -373,6 +390,8 @@ describe('app-root', () => {
   });
 
   it('routes the footer branch switcher request to the Git workspace', async () => {
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    getCurrentWindowMock.mockReturnValue(fakeTauriWindow(vi.fn()) as never);
     const el = await mountRoot();
     el.showExplorerView('git');
     await el.updateComplete;
