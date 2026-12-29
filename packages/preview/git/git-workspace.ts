@@ -114,6 +114,8 @@ export class SpectreGitWorkspace extends LitElement {
     changesSplitRatio: { type: Number, state: true },
     isResizingChanges: { type: Boolean, state: true },
     detailFocused: { type: Boolean, state: true },
+    commitListLayout: { type: String, state: true },
+    hideSidebar: { type: Boolean },
     busy: { type: Boolean, state: true },
     gitError: { type: String, state: true },
     collapsedDirs: { type: Object, state: true }
@@ -185,6 +187,8 @@ export class SpectreGitWorkspace extends LitElement {
   declare changesSplitRatio: number | null;
   declare isResizingChanges: boolean;
   declare detailFocused: boolean;
+  declare commitListLayout: 'horizontal' | 'vertical';
+  declare hideSidebar: boolean;
   declare busy: boolean;
   declare gitError: string;
   declare collapsedDirs: Record<string, boolean>;
@@ -276,6 +280,55 @@ export class SpectreGitWorkspace extends LitElement {
         min-width: 0;
         min-height: 0;
       }
+      .shell.hide-sidebar {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .shell.hide-sidebar > .sidebar,
+      .shell.hide-sidebar > .git-splitter {
+        display: none;
+      }
+      .search-field-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 100%;
+        max-width: 82px;
+        padding: 0 3px 0 5px;
+        border: 0;
+        border-right: 1px solid var(--border, #e3e6ea);
+        background: transparent;
+        color: var(--text-2, #5b6471);
+        font-family: inherit;
+        font-size: 10px;
+        white-space: nowrap;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .search-field-btn:hover { color: var(--text, #1c2026); }
+      .search-field-btn .search-field-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .search-field-btn .ic { width: 11px; height: 11px; flex: 0 0 11px; }
+      .ref-section-btn {
+        color: var(--text, #1c2026);
+      }
+      .ref-section-btn .ic {
+        width: 12px;
+        height: 12px;
+        color: var(--text-3, #8a93a0);
+      }
+      .ref-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ref-list.tags-list {
+        max-height: 228px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
       .git-splitter {
         position: relative;
         cursor: col-resize;
@@ -284,6 +337,30 @@ export class SpectreGitWorkspace extends LitElement {
         border-left: 1px solid var(--border, #e3e6ea);
         box-sizing: border-box;
         z-index: 5;
+      }
+      .git-splitter::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 4px;
+        height: 34px;
+        transform: translate(-50%, -50%);
+        border-radius: 999px;
+        background: var(--git-border-strong, #cbd2d9);
+        opacity: 0.55;
+        transition: opacity 0.12s ease, background 0.12s ease;
+        pointer-events: none;
+      }
+      .git-splitter:hover::after,
+      .git-splitter:focus-visible::after,
+      .git-splitter.dragging::after {
+        opacity: 1;
+        background: var(--accent, #0ea5b4);
+      }
+      .git-splitter:focus-visible {
+        outline: 1px solid var(--accent, #0ea5b4);
+        outline-offset: -1px;
       }
       .git-splitter:hover,
       .git-splitter.dragging {
@@ -947,7 +1024,7 @@ export class SpectreGitWorkspace extends LitElement {
     this.searchMenuOpen = false;
     this.branchFilters = [];
     this.hiddenRefs = [];
-    this.sidebarExpanded = { branches: true, remotes: true, tags: true, stashes: true, hidden: true };
+    this.sidebarExpanded = SpectreGitWorkspace.readSidebarSections();
     this.selectedStashIdx = -1;
     this.commitSubject = '';
     this.commitBody = '';
@@ -982,9 +1059,41 @@ export class SpectreGitWorkspace extends LitElement {
     this.changesSplitRatio = SpectreGitWorkspace.readChangesSplit();
     this.isResizingChanges = false;
     this.detailFocused = false;
+    this.commitListLayout = SpectreGitWorkspace.readCommitListLayout();
+    this.hideSidebar = false;
     this.busy = false;
     this.gitError = '';
     this.collapsedDirs = {};
+  }
+
+  private static readSidebarSections(): Record<string, boolean> {
+    const defaults: Record<string, boolean> = {
+      branches: true,
+      remotes: true,
+      tags: false,
+      stashes: true,
+      hidden: true
+    };
+    try {
+      const raw = localStorage.getItem('spectre_git_sidebar_sections');
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') return defaults;
+      for (const key of ['branches', 'remotes', 'tags', 'stashes', 'hidden']) {
+        if (typeof parsed[key] === 'boolean') defaults[key] = parsed[key] as boolean;
+      }
+    } catch {
+      // ignore storage failures
+    }
+    return defaults;
+  }
+
+  private persistSidebarSections(): void {
+    try {
+      localStorage.setItem('spectre_git_sidebar_sections', JSON.stringify(this.sidebarExpanded));
+    } catch {
+      // ignore storage failures
+    }
   }
 
   private static readChangesSplit(): number | null {
@@ -1141,11 +1250,75 @@ export class SpectreGitWorkspace extends LitElement {
     );
   }
 
-  private setGitView(view: GitView): void {
+  private static readCommitListLayout(): 'horizontal' | 'vertical' {
+    try {
+      const raw = localStorage.getItem('spectre_git_commit_list_layout');
+      return raw === 'vertical' ? 'vertical' : 'horizontal';
+    } catch {
+      return 'horizontal';
+    }
+  }
+
+  setCommitListLayout(layout: 'horizontal' | 'vertical'): void {
+    this.commitListLayout = layout === 'vertical' ? 'vertical' : 'horizontal';
+    try {
+      localStorage.setItem('spectre_git_commit_list_layout', this.commitListLayout);
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  setGitView(view: GitView, options: { focus?: boolean } = {}): void {
     this.gitView = view;
     if (view !== 'graph' && this.detailFocused) {
       this.detailFocused = false;
     }
+    if (options.focus && view !== 'graph') {
+      this.detailFocused = false;
+    }
+  }
+
+  /** Public hooks used by the VS Code native sidebar / webview bridge. */
+  showGitView(view: string): void {
+    if (view === 'changes' || view === 'graph' || view === 'stashes' || view === 'history') {
+      if (view !== 'graph' && this.detailFocused) this.detailFocused = false;
+      this.gitView = view;
+      this.emitSelectionChange();
+    }
+  }
+
+  applyBranchFilter(key: string | null): void {
+    this.branchFilters = key ? [key] : [];
+    if (key) this.setGitView('graph');
+    this.emitSelectionChange();
+  }
+
+  private emitSelectionChange(): void {
+    this.dispatchEvent(
+      new CustomEvent('git-selection-change', {
+        detail: {
+          view: this.gitView,
+          file: this.selectedFile,
+          staged: this.selectedStaged,
+          sha: this.selectedCommitSha
+        },
+        bubbles: true,
+        composed: true
+      })
+    );
+  }
+
+  async revealChangedFile(path: string, staged?: boolean): Promise<void> {
+    if (!path) return;
+    const entry = this.status.files.find((f) => f.path === path);
+    const isStaged = staged ?? Boolean(entry?.staged && !entry?.unstaged);
+    await this.selectFile(path, isStaged);
+  }
+
+  async revealCommit(sha: string): Promise<void> {
+    if (!sha) return;
+    this.setGitView('graph');
+    await this.selectCommit(sha);
   }
 
   updated(): void {
@@ -1171,6 +1344,7 @@ export class SpectreGitWorkspace extends LitElement {
       await gitService.refreshAll();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      gitService.lastError$.next(msg);
       showToast(`${label}: ${msg}`, 'error');
     }
   }
@@ -1189,22 +1363,30 @@ export class SpectreGitWorkspace extends LitElement {
     this.selectedFile = path;
     this.selectedStaged = staged;
     this.setGitView('changes');
+    this.emitSelectionChange();
 
     const entry = this.status.files.find((f) => f.path === path);
-    if (entry?.conflicted) {
-      this.activeDiff = null;
-      this.activeConflict = await provider.getConflictData(path);
-      return;
-    }
+    try {
+      if (entry?.conflicted) {
+        this.activeDiff = null;
+        this.activeConflict = await provider.getConflictData(path);
+        return;
+      }
 
-    this.activeConflict = null;
-    this.activeDiff = await provider.getDiff(path, {
-      staged,
-      context: this.contextLines,
-      ignoreWhitespace: this.ignoreWhitespace,
-      entireFile: this.entireFile,
-      revealLarge
-    });
+      this.activeConflict = null;
+      this.activeDiff = await provider.getDiff(path, {
+        staged,
+        context: this.contextLines,
+        ignoreWhitespace: this.ignoreWhitespace,
+        entireFile: this.entireFile,
+        revealLarge
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.activeDiff = null;
+      gitService.lastError$.next(msg);
+      showToast(`Load diff: ${msg}`, 'error');
+    }
   }
 
   async selectCommit(sha: string): Promise<void> {
@@ -1213,7 +1395,15 @@ export class SpectreGitWorkspace extends LitElement {
     this.selectedCommitSha = sha;
     this.compareCommitSha = '';
     this.commitTreePaths = [];
-    this.commitDetail = await provider.getCommitDetail(sha);
+    this.emitSelectionChange();
+    try {
+      this.commitDetail = await provider.getCommitDetail(sha);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.commitDetail = null;
+      gitService.lastError$.next(msg);
+      showToast(`Load commit: ${msg}`, 'error');
+    }
   }
 
   async compareCommits(baseSha: string, targetSha: string): Promise<void> {
@@ -1221,7 +1411,14 @@ export class SpectreGitWorkspace extends LitElement {
     if (!provider) return;
     this.compareCommitSha = targetSha;
     this.commitTreePaths = [];
-    this.commitDetail = await provider.compareCommits(baseSha, targetSha);
+    try {
+      this.commitDetail = await provider.compareCommits(baseSha, targetSha);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.commitDetail = null;
+      gitService.lastError$.next(msg);
+      showToast(`Compare commits: ${msg}`, 'error');
+    }
   }
 
   private async handleRequestCommitFileDiff(
@@ -1258,12 +1455,20 @@ export class SpectreGitWorkspace extends LitElement {
     if (!provider) return;
     this.historyPath = path;
     this.setGitView('history');
-    const [history, blame] = await Promise.all([
-      provider.getFileHistory(path, 50),
-      provider.getFileBlame(path)
-    ]);
-    this.fileHistory = history;
-    this.fileBlame = blame;
+    try {
+      const [history, blame] = await Promise.all([
+        provider.getFileHistory(path, 50),
+        provider.getFileBlame(path)
+      ]);
+      this.fileHistory = history;
+      this.fileBlame = blame;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.fileHistory = [];
+      this.fileBlame = [];
+      gitService.lastError$.next(msg);
+      showToast(`Load history: ${msg}`, 'error');
+    }
   }
 
   private openDialog(kind: GitDialogKind, opts: { targetSha?: string; branchName?: string } = {}): void {
@@ -1713,6 +1918,7 @@ export class SpectreGitWorkspace extends LitElement {
     const secOpen = (k: string) => (q ? true : Boolean(this.sidebarExpanded[k]));
     const toggleSec = (k: string) => {
       this.sidebarExpanded = { ...this.sidebarExpanded, [k]: !secOpen(k) };
+      this.persistSidebarSections();
     };
 
     const funnelBtn = (key: string) => html`
@@ -1872,7 +2078,7 @@ export class SpectreGitWorkspace extends LitElement {
         </button>
         ${secOpen('tags')
           ? visibleTags.length > 0
-            ? visibleTags.map((t) => html`
+            ? html`<div class="ref-list tags-list">${visibleTags.map((t) => html`
                 <div class="ref-row">
                   <button type="button" class="ref-row-main" @click=${() => this.toggleRefFilter(`tag:${t.name}`, false)}>
                     ${shellIcon('tag', 'ic')}
@@ -1882,7 +2088,7 @@ export class SpectreGitWorkspace extends LitElement {
                   ${funnelBtn(`tag:${t.name}`)}
                   ${eyeBtn(`tag:${t.name}`)}
                 </div>
-              `)
+              `)}</div>`
             : html`<div class="file-section-empty">No tags</div>`
           : ''}
       </div>
@@ -2109,9 +2315,13 @@ export class SpectreGitWorkspace extends LitElement {
           .selectedSha=${this.selectedCommitSha}
           .compareSha=${this.compareCommitSha}
           .detail=${this.commitDetail}
+          .listLayout=${this.commitListLayout}
           .searchQuery=${this.graphSearch}
           .searchField=${this.graphSearchField}
-          .hideSearchInput=${true}
+          .hideSearchInput=${!this.hideSidebar}
+          @commit-list-layout-change=${(e: CustomEvent<{ layout?: string }>) => {
+            this.setCommitListLayout(e.detail?.layout === 'vertical' ? 'vertical' : 'horizontal');
+          }}
           .commitFileDiffs=${this.commitFileDiffs}
           .commitTreePaths=${this.commitTreePaths}
           .activeFilterChips=${chips}
@@ -2413,10 +2623,11 @@ export class SpectreGitWorkspace extends LitElement {
     const graphCommitList = this.filteredGraphCommits();
     const activeSearchVal = graphMode ? this.graphSearch : localMode ? this.fileFilter : this.refFilter;
     const activeSearchPlaceholder = graphMode
-      ? (SEARCH_FIELD_OPTIONS.find((o) => o.id === this.graphSearchField)?.label || 'Search commits')
+      ? 'Search commits…'
       : localMode
         ? 'Filter changed files'
         : 'Filter refs';
+    const graphFieldLabel = SEARCH_FIELD_OPTIONS.find((o) => o.id === this.graphSearchField)?.label || 'All fields';
     const dialogState: GitDialogState = {
       kind: this.dialogKind,
       targetSha: this.dialogTargetSha,
@@ -2460,7 +2671,7 @@ export class SpectreGitWorkspace extends LitElement {
             </div>
           `
         : ''}
-      <div class="shell ${this.detailFocused ? 'is-detail-focused' : ''}" style="--git-sidebar-w:${this.sidebarWidth}px" @click=${() => this.closeAllPopovers()}>
+      <div class="shell ${this.detailFocused ? 'is-detail-focused' : ''} ${this.hideSidebar ? 'hide-sidebar' : ''}" style="--git-sidebar-w:${this.sidebarWidth}px" @click=${() => this.closeAllPopovers()}>
         <aside class="sidebar">
           <div class="strip">
             <div class="repo-toolbar" role="toolbar" aria-label="Repository actions">
@@ -2634,6 +2845,23 @@ export class SpectreGitWorkspace extends LitElement {
           ${this.repoMenuOpen
             ? html`
                 <div class="popover" role="menu" @click=${(e: Event) => e.stopPropagation()}>
+                  <div class="section-head"><span>Appearance</span></div>
+                  <div style="padding:2px 8px 4px;font-size:10.5px;font-weight:600;color:var(--text-2);">Commit list layout</div>
+                  <button
+                    type="button"
+                    class="menu-item"
+                    role="menuitemradio"
+                    aria-checked=${this.commitListLayout === 'horizontal' ? 'true' : 'false'}
+                    @click=${() => { this.setCommitListLayout('horizontal'); this.repoMenuOpen = false; }}
+                  ><span style="width:14px;display:inline-flex;">${this.commitListLayout === 'horizontal' ? shellIcon('check', 'ic') : ''}</span>Horizontal · list above details</button>
+                  <button
+                    type="button"
+                    class="menu-item"
+                    role="menuitemradio"
+                    aria-checked=${this.commitListLayout === 'vertical' ? 'true' : 'false'}
+                    @click=${() => { this.setCommitListLayout('vertical'); this.repoMenuOpen = false; }}
+                  ><span style="width:14px;display:inline-flex;">${this.commitListLayout === 'vertical' ? shellIcon('check', 'ic') : ''}</span>Vertical · list beside details</button>
+                  <div class="ctx-sep"></div>
                   <button type="button" class="menu-item" @click=${() => { this.repoMenuOpen = false; void gitService.refreshAll(); }}>
                     ${shellIcon('git-fetch', 'ic')} Refresh status
                   </button>
@@ -2694,7 +2922,7 @@ export class SpectreGitWorkspace extends LitElement {
                               this.closeAllPopovers();
                               this.searchMenuOpen = next;
                             }}
-                          >${shellIcon('chev-down', 'ic')}</button>
+                          ><span class="search-field-label">${graphFieldLabel}</span>${shellIcon('chev-down', 'ic')}</button>
                         `
                       : ''}
                     <input
@@ -2876,6 +3104,7 @@ export class SpectreGitWorkspace extends LitElement {
         <div
           class="git-splitter ${this.isResizingSidebar ? 'dragging' : ''}"
           role="separator"
+          tabindex="0"
           aria-orientation="vertical"
           aria-label="Resize Git sidebar"
           title="Drag to resize · Double-click to reset"

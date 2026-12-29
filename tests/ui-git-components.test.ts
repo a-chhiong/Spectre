@@ -92,6 +92,51 @@ describe('spectre-git-diff interactions', () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('RAWDIFF'));
   });
 
+  it('clarifies split/wrap conflict, navigates changed files, and opens overflowing diff menu', async () => {
+    const el = await mountDiff({
+      diff: makeDiff('src/app.ts'),
+      wordWrap: true,
+      fileNavIndex: 1,
+      fileNavCount: 3
+    });
+    const nav = collectEvents<{ delta: number }>(el, 'file-nav');
+    expect(el.renderRoot.querySelector('.file-path-dir')?.textContent).toBe('src/');
+    expect(el.renderRoot.querySelector('.file-path-name')?.textContent).toBe('app.ts');
+    expect(el.renderRoot.querySelector('.file-nav-count')?.textContent).toBe('2 of 3');
+    (el.renderRoot.querySelector('button[aria-label="Next changed file"]') as HTMLButtonElement).click();
+    (el.renderRoot.querySelector('button[aria-label="Previous changed file"]') as HTMLButtonElement).click();
+    expect(nav).toEqual([{ delta: 1 }, { delta: -1 }]);
+
+    const splitBtn = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!;
+    expect(splitBtn.disabled).toBe(true);
+    expect(splitBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(splitBtn.title).toContain('word wrap');
+
+    el.wordWrap = false;
+    el.sideBySide = false;
+    await el.updateComplete;
+    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Unified diff"]')!).getAttribute('aria-pressed')).toBe('true');
+    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!).getAttribute('aria-pressed')).toBe('false');
+
+    el.sideBySide = true;
+    await el.updateComplete;
+    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!).getAttribute('aria-pressed')).toBe('true');
+    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Word wrap"]')!).disabled).toBe(true);
+
+    // Overflow menu opens from the "..." trigger and closes after choosing an action.
+    const trigger = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="More diff actions"]')!;
+    trigger.click();
+    await el.updateComplete;
+    expect(el.renderRoot.querySelector('.tools-menu')).not.toBeNull();
+    expect(el.renderRoot.querySelector('.tools-menu')?.textContent).toContain('Show entire file');
+    const menuCopy = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.tools-menu-item')).find((b) =>
+      b.textContent?.includes('Copy unified diff')
+    )!;
+    menuCopy.click();
+    await el.updateComplete;
+    expect(el.overflowOpen).toBe(false);
+  });
+
   it('emits diff-option events for toolbar toggles and clamps context controls', async () => {
     const el = await mountDiff({ diff: makeDiff(), contextLines: 3 });
     const emitted = collectEvents<Record<string, any>>(el, 'diff-option');
@@ -466,7 +511,8 @@ describe('spectre-git-graph interactions', () => {
     search.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
     expect(el.renderRoot.querySelectorAll('.row')).toHaveLength(1);
-    expect(el.renderRoot.textContent).toContain('All Commits (1)');
+    expect(el.renderRoot.textContent).toContain('1 commit');
+    expect(el.renderRoot.textContent).toContain('Filtered');
 
     const field = el.renderRoot.querySelector<HTMLSelectElement>('select[aria-label="Search field"]')!;
     field.value = 'message';
@@ -479,6 +525,107 @@ describe('spectre-git-graph interactions', () => {
     field.dispatchEvent(new Event('change', { bubbles: true }));
     await el.updateComplete;
     expect(el.renderRoot.querySelectorAll('.row')).toHaveLength(1);
+  });
+
+  it('supports vertical commit list layout, commit context header, and changed-file navigation', async () => {
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail,
+      listLayout: 'vertical',
+      detailTab: 'changes'
+    });
+    expect(el.classList.contains('list-vertical')).toBe(true);
+    const rows = el.renderRoot.querySelectorAll<HTMLElement>('.row');
+    expect(rows[0].classList.contains('vertical')).toBe(true);
+    expect(rows[0].querySelector('.graph-v-content')).not.toBeNull();
+    expect(rows[0].querySelector('.graph-v-bottom')?.textContent).toContain(DEFAULT_COMMITS[0].subject);
+    expect(rows[0].querySelector('.graph-v-top')?.textContent).toContain(DEFAULT_COMMITS[0].shortSha);
+
+    const splitter = el.renderRoot.querySelector('.graph-h-splitter')!;
+    expect(splitter.getAttribute('aria-orientation')).toBe('vertical');
+    expect(splitter.getAttribute('aria-label')).toContain('Resize');
+
+    const context = el.renderRoot.querySelector('.commit-context')!;
+    expect(context.querySelector('.commit-context-sha')?.textContent).toContain(DEFAULT_COMMITS[0].shortSha);
+    expect(context.querySelector('.commit-context-subject')?.textContent).toContain(DEFAULT_COMMITS[0].subject);
+    expect(context.querySelector('.commit-context-meta')?.textContent).toContain(DEFAULT_COMMITS[0].author);
+
+    // Layout toggle emits the layout change event.
+    const layoutEvents = collectEvents<{ layout: string }>(el, 'commit-list-layout-change');
+    (
+      el.renderRoot.querySelector('button[aria-label="Horizontal commit list layout"]') as HTMLButtonElement
+    ).click();
+    expect(layoutEvents).toEqual([{ layout: 'horizontal' }]);
+
+    // Changed-file tree has prev/next navigation wired to the diff strip.
+    expect(el.renderRoot.querySelectorAll<HTMLButtonElement>('.tree-file-row').length).toBe(2);
+    expect(
+      el.renderRoot.querySelector('.tree-file-row.selected')?.getAttribute('title')
+    ).toBe('src/app.ts');
+    (el.renderRoot.querySelector('button[aria-label="Next changed file"]') as HTMLButtonElement).click();
+    await el.updateComplete;
+    expect(el.changesSelectedFile).toBe('docs/guide.md');
+    expect(
+      el.renderRoot.querySelector('.tree-file-row.selected')?.getAttribute('title')
+    ).toBe('docs/guide.md');
+    (el.renderRoot.querySelector('button[aria-label="Previous changed file"]') as HTMLButtonElement).click();
+    await el.updateComplete;
+    expect(el.changesSelectedFile).toBe('src/app.ts');
+  });
+
+  it('drags and resets the vertical-layout splitter with per-layout persistence', async () => {
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail,
+      listLayout: 'vertical'
+    });
+    expect(el.splitRatio).toBeCloseTo(0.42, 2);
+    const splitter = el.renderRoot.querySelector<HTMLElement>('.graph-h-splitter')!;
+    const container = splitter.parentElement!;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 600,
+      width: 1000,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect);
+
+    const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 420, clientY: 100 });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(down);
+    expect(el.isResizingSplit).toBe(true);
+    const move = new MouseEvent('pointermove', { bubbles: true, clientX: 600, clientY: 100 });
+    Object.defineProperty(move, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(move);
+    await el.updateComplete;
+    expect(el.splitRatio).toBeCloseTo(0.6, 2);
+    const up = new MouseEvent('pointerup', { bubbles: true, clientX: 600, clientY: 100 });
+    Object.defineProperty(up, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(up);
+    expect(el.isResizingSplit).toBe(false);
+    expect(localStorage.getItem('spectre_git_graph_split_ratio_vertical')).toBe('0.600');
+
+    // Switching back to horizontal loads its own persisted ratio (default 0.52).
+    el.listLayout = 'horizontal';
+    await el.updateComplete;
+    expect(el.splitRatio).toBeCloseTo(0.52, 2);
+    el.listLayout = 'vertical';
+    await el.updateComplete;
+    expect(el.splitRatio).toBeCloseTo(0.6, 2);
+
+    // Double-click resets only the current layout.
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await el.updateComplete;
+    expect(el.splitRatio).toBeCloseTo(0.42, 2);
+    expect(localStorage.getItem('spectre_git_graph_split_ratio_vertical')).toBe('0.420');
   });
 });
 

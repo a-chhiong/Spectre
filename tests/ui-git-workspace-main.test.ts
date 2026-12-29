@@ -706,6 +706,10 @@ describe('spectre-git-workspace', () => {
       expect(el.renderRoot.textContent).toContain('Branches');
       expect(el.renderRoot.textContent).toContain('Remotes');
       expect(el.renderRoot.textContent).toContain('Tags');
+      // Tags are collapsed by default to avoid burying Stashes.
+      expect(el.renderRoot.textContent).not.toContain('v1.0');
+      buttonByText(el.renderRoot, 'Tags').click();
+      await el.updateComplete;
       expect(el.renderRoot.textContent).toContain('v1.0');
       expect(el.renderRoot.textContent).toContain('local');
       expect(el.renderRoot.textContent).toContain('feature');
@@ -1010,6 +1014,74 @@ describe('spectre-git-workspace', () => {
       await vi.waitFor(() => expect(consoleEl.transcript.length).toBe(1));
       await consoleEl.updateComplete;
       expect(consoleEl.renderRoot.textContent).toContain('Open or create a project in Projects before running Git commands.');
+    });
+
+    it('persists commit list layout, exposes host bridge hooks, and hides the internal sidebar in embedded mode', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      el.setCommitListLayout('vertical');
+      expect(localStorage.getItem('spectre_git_commit_list_layout')).toBe('vertical');
+      el.showGitView('graph');
+      await el.updateComplete;
+      const graph = query<SpectreGitGraph>(el, 'spectre-git-graph');
+      await graph.updateComplete;
+      expect(graph.listLayout).toBe('vertical');
+      expect(graph.hideSearchInput).toBe(true);
+
+      // Repository menu switches layout back to horizontal.
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      const repoMenu = query<HTMLElement>(el, '.popover');
+      buttonByText(repoMenu, 'Horizontal').click();
+      await el.updateComplete;
+      expect(el.commitListLayout).toBe('horizontal');
+      expect(localStorage.getItem('spectre_git_commit_list_layout')).toBe('horizontal');
+      expect(graph.listLayout).toBe('horizontal');
+
+      // Embedded host mode (VS Code webview) hides navigation sidebar and shows graph search.
+      el.hideSidebar = true;
+      await el.updateComplete;
+      await graph.updateComplete;
+      expect(query<HTMLElement>(el, '.shell').classList.contains('hide-sidebar')).toBe(true);
+      expect(graph.hideSearchInput).toBe(false);
+
+      await el.revealCommit(DEFAULT_COMMITS[1].sha);
+      await flushUi();
+      await el.updateComplete;
+      expect(el.gitView).toBe('graph');
+      expect(el.selectedCommitSha).toBe(DEFAULT_COMMITS[1].sha);
+
+      await el.revealChangedFile('README.md', true);
+      await flushUi();
+      await el.updateComplete;
+      expect(el.gitView).toBe('changes');
+      expect(el.selectedFile).toBe('README.md');
+      expect(el.selectedStaged).toBe(true);
+
+      el.applyBranchFilter('branch:main');
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual(['branch:main']);
+      expect(el.gitView).toBe('graph');
+    });
+
+    it('persists ref sidebar section collapse state across mounts', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      el.showGitView('graph');
+      await el.updateComplete;
+      const tagsBtn = () => buttonByText(el.renderRoot, 'Tags');
+      expect(tagsBtn().getAttribute('aria-expanded')).toBe('false');
+      tagsBtn().click();
+      await el.updateComplete;
+      expect(tagsBtn().getAttribute('aria-expanded')).toBe('true');
+      expect(localStorage.getItem('spectre_git_sidebar_sections')).toContain('"tags":true');
+
+      document.body.innerHTML = '';
+      const remounted = await mountWorkspace();
+      await flushUi();
+      remounted.showGitView('graph');
+      await remounted.updateComplete;
+      expect(buttonByText(remounted.renderRoot, 'Tags').getAttribute('aria-expanded')).toBe('true');
     });
 
     it('removes the Git sidebar footer and exposes openBranchSwitcher for the unified footer', async () => {

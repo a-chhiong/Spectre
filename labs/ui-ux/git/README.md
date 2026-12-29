@@ -1,6 +1,8 @@
 # Spectre × Git — Quiet Rails UI/UX prototype (v16)
 
 > Status: **static design exploration**. Nothing in `apps/` or `packages/` is wired to this folder yet.
+>
+> **Implementation notes (shared workspace):** Git is available only in **Tauri Desktop** and the **VS Code extension** (the browser app has no Git UI/provider). The shared `spectre-git-workspace` restores the **Appearance → Commit List Layout** setting — **Horizontal** (commit list above details) and **Vertical** (list beside details, two-line rows with graph lane) — persisted in `spectre_git_commit_list_layout` and also exposed as a toolbar toggle; below 820px it falls back to the stacked layout. In VS Code, the native left-column `spectre.gitSidebar` tree manages Local Changes (unstaged/staged/conflicts, stage/unstage/discard), commits, branches, remotes, tags, and stashes, while the Spectre Git webview hides its internal sidebar and acts as the main graph/diff/review surface.
 > Built from the original single-file artifact (`spectre-git-ux-prototype.html`) and refined against Fork's & GitKraken's interaction models — without copying their chrome, menu copy or shortcuts. Everything stays in Spectre's Quiet Rails design language.
 > **v16** closes out the prototype with the remaining real-world edge states (**Non-Git Zero-State (`Init` + `Clone`)**, **Detached `HEAD`**, and **Binary / Rename / Mode / EOL / Large-File Diff Guards**) plus two console polish fixes from v15.
 

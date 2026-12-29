@@ -45,6 +45,7 @@ const ALLOWED_SUBCOMMANDS = new Set([
   'init',
   'clone',
   'rm',
+  'clean',
   'apply',
   'config',
   'ls-files',

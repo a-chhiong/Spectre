@@ -63,6 +63,7 @@ export class SpectreGitGraph extends LitElement {
     entireFile: { type: Boolean },
     detailTab: { type: String, state: true },
     detailExpanded: { type: Boolean, state: true },
+    listLayout: { type: String },
     columnOrder: { type: Array, state: true },
     colWidths: { type: Object, state: true },
     dragColId: { type: String, state: true },
@@ -105,6 +106,7 @@ export class SpectreGitGraph extends LitElement {
   declare entireFile: boolean;
   declare detailTab: 'commit' | 'changes';
   declare detailExpanded: boolean;
+  declare listLayout: 'horizontal' | 'vertical';
   declare splitRatio: number;
   declare isResizingSplit: boolean;
   declare expandedFiles: Record<string, boolean>;
@@ -138,6 +140,21 @@ export class SpectreGitGraph extends LitElement {
         overflow-y: auto;
         overflow-x: hidden;
       }
+      :host(.list-vertical) .split {
+        flex-direction: row;
+      }
+      :host(.list-vertical) .list {
+        flex: var(--graph-top-flex, 0.52) 1 0;
+        min-width: 260px;
+        min-height: 0;
+        height: 100%;
+      }
+      :host(.list-vertical) .detail {
+        flex: var(--graph-bot-flex, 0.48) 1 0;
+        min-width: 320px;
+        height: 100%;
+        border-left: 1px solid var(--border, #e3e6ea);
+      }
       .graph-h-splitter {
         flex: 0 0 1px;
         height: 1px;
@@ -147,15 +164,176 @@ export class SpectreGitGraph extends LitElement {
         background: var(--border, #e3e6ea);
         z-index: 4;
       }
+      :host(.list-vertical) .graph-h-splitter {
+        width: 1px;
+        height: auto;
+        align-self: stretch;
+        cursor: col-resize;
+      }
       .graph-h-splitter::before {
         content: '';
         position: absolute;
         inset: -4px 0;
       }
+      :host(.list-vertical) .graph-h-splitter::before {
+        inset: 0 -4px;
+      }
+      .graph-h-splitter::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 34px;
+        height: 4px;
+        border-radius: 999px;
+        transform: translate(-50%, -50%);
+        background: var(--git-border-strong, #cbd2d9);
+        opacity: 0.65;
+        transition: opacity 0.12s ease, background 0.12s ease;
+        pointer-events: none;
+      }
+      :host(.list-vertical) .graph-h-splitter::after {
+        width: 4px;
+        height: 34px;
+      }
+      .graph-h-splitter:hover::after,
+      .graph-h-splitter:focus-visible::after,
+      .graph-h-splitter.dragging::after {
+        opacity: 1;
+        background: var(--accent, #0ea5b4);
+      }
       .graph-h-splitter:hover,
       .graph-h-splitter.dragging {
         background: var(--accent, #0ea5b4);
         box-shadow: 0 0 0 1px var(--accent, #0ea5b4);
+      }
+      .layout-toggle {
+        display: inline-flex;
+        height: 22px;
+        border: 1px solid var(--border, #e3e6ea);
+        border-radius: 5px;
+        overflow: hidden;
+        background: var(--bg-raised, #ffffff);
+      }
+      .layout-toggle button {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 100%;
+        padding: 0 7px;
+        border: 0;
+        background: transparent;
+        color: var(--text-2, #5b6471);
+        font-family: inherit;
+        font-size: 10.5px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .layout-toggle button + button {
+        border-left: 1px solid var(--border, #e3e6ea);
+      }
+      .layout-toggle button:hover {
+        color: var(--text, #1c2026);
+        background: var(--git-row-hover);
+      }
+      .layout-toggle button[aria-pressed="true"] {
+        background: var(--accent-soft, rgba(14, 165, 180, 0.14));
+        color: var(--accent-fg, #087f8c);
+        font-weight: 600;
+      }
+      .layout-toggle .ic { width: 12px; height: 12px; }
+      .commit-context {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        height: 28px;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--border, #e3e6ea);
+        background: var(--bg-canvas-muted, #f5f6f8);
+        font-size: 11px;
+        color: var(--text-2, #5b6471);
+      }
+      .commit-context-sha {
+        flex: 0 0 auto;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--accent-soft, rgba(14, 165, 180, 0.12));
+        color: var(--accent-fg, #087f8c);
+        font-size: 10.5px;
+        font-weight: 700;
+      }
+      .commit-context-subject {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text, #1c2026);
+        font-weight: 600;
+      }
+      .commit-context-meta {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 10.5px;
+        color: var(--text-3, #8a93a0);
+      }
+      .commit-context-refs {
+        display: inline-flex;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+      .file-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        margin-right: 5px;
+        padding-right: 5px;
+        border-right: 1px solid var(--border, #e3e6ea);
+        flex-shrink: 0;
+      }
+      .file-nav-count {
+        font-size: 10px;
+        color: var(--text-3, #8a93a0);
+        white-space: nowrap;
+        padding: 0 3px;
+      }
+      .file-nav-prev .ic {
+        transform: rotate(180deg);
+      }
+      @media (max-width: 820px) {
+        :host(.list-vertical) .split {
+          flex-direction: column;
+        }
+        :host(.list-vertical) .list {
+          flex: var(--graph-top-flex, 0.52) 1 0;
+          width: 100%;
+          min-width: 0;
+          min-height: 110px;
+          height: auto;
+        }
+        :host(.list-vertical) .detail {
+          width: 100%;
+          height: auto;
+          min-width: 0;
+          border-left: 0;
+        }
+        :host(.list-vertical) .graph-h-splitter {
+          width: auto;
+          height: 1px;
+          cursor: row-resize;
+        }
+        :host(.list-vertical) .graph-h-splitter::before {
+          inset: -4px 0;
+        }
+        .commit-context-meta,
+        .commit-context-refs {
+          display: none;
+        }
       }
       .filter-chips-bar {
         flex: 0 0 auto;
@@ -368,6 +546,60 @@ export class SpectreGitGraph extends LitElement {
       }
       .row > .cell-graph {
         padding: 0;
+      }
+      .row.vertical {
+        grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
+        height: 48px;
+        align-items: stretch;
+      }
+      .row.vertical > * {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+      }
+      .row.vertical > .cell-graph {
+        justify-content: flex-start;
+      }
+      .row.vertical .lane-svg {
+        height: 48px;
+      }
+      .graph-v-content {
+        flex-direction: column;
+        align-items: stretch !important;
+        justify-content: center;
+        gap: 2px;
+        overflow: hidden;
+      }
+      .graph-v-top {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 10px;
+        color: var(--text-3, #8a93a0);
+      }
+      .graph-v-top .author {
+        flex: 0 1 auto;
+        font-size: 10.5px;
+      }
+      .graph-v-top .avatar {
+        flex-basis: 16px;
+        width: 16px;
+        height: 16px;
+        font-size: 7.5px;
+      }
+      .graph-v-top .sha {
+        margin-left: auto;
+      }
+      .graph-v-bottom {
+        display: flex !important;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .graph-header.vertical {
+        grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
       }
       .graph-header {
         position: sticky;
@@ -626,12 +858,24 @@ export class SpectreGitGraph extends LitElement {
       .ctx-item:hover { background: var(--git-row-hover); }
       .ctx-item.danger { color: var(--git-danger); }
       .ctx-sep { height: 1px; margin: 3px 6px; background: var(--border, #e3e6ea); }
+      :host(.is-detail-focused) .split {
+        flex-direction: column;
+      }
       :host(.is-detail-focused) .list,
       :host(.is-detail-focused) .graph-h-splitter {
         display: none;
       }
       :host(.is-detail-focused) .detail {
         flex: 1 1 auto;
+        width: 100%;
+        height: auto;
+        min-width: 0;
+        border-left: 0;
+      }
+      @media (max-width: 820px) {
+        .commit-context {
+          height: 26px;
+        }
       }
     `
   ];
@@ -656,12 +900,13 @@ export class SpectreGitGraph extends LitElement {
     this.entireFile = false;
     this.detailTab = 'commit';
     this.detailExpanded = false;
+    this.listLayout = 'horizontal';
     this.columnOrder = [...DEFAULT_COL_ORDER];
+    this.splitRatio = SpectreGitGraph.readSplitRatio('horizontal');
     this.colWidths = defaultColWidths();
     this.dragColId = null;
     this.dragOverColId = null;
     this.contextMenu = null;
-    this.splitRatio = SpectreGitGraph.readSplitRatio();
     this.isResizingSplit = false;
     this.expandedFiles = {};
     this.changesSelectedFile = '';
@@ -672,14 +917,32 @@ export class SpectreGitGraph extends LitElement {
     this.loadColumnPrefs();
   }
 
-  private static readSplitRatio(): number {
+  private static splitKey(layout: 'horizontal' | 'vertical'): string {
+    return `${GRAPH_SPLIT_KEY}_${layout}`;
+  }
+
+  private static readSplitRatio(layout: 'horizontal' | 'vertical' = 'horizontal'): number {
     try {
-      const raw = Number(localStorage.getItem(GRAPH_SPLIT_KEY));
+      const raw = Number(
+        localStorage.getItem(SpectreGitGraph.splitKey(layout)) ??
+          (layout === 'horizontal' ? localStorage.getItem(GRAPH_SPLIT_KEY) : null)
+      );
       if (Number.isFinite(raw) && raw >= 0.2 && raw <= 0.8) return raw;
     } catch {
       // ignore storage errors
     }
-    return 0.52;
+    return layout === 'vertical' ? 0.42 : 0.52;
+  }
+
+  private persistSplitRatio(): void {
+    try {
+      localStorage.setItem(SpectreGitGraph.splitKey(this.listLayout), this.splitRatio.toFixed(3));
+      if (this.listLayout === 'horizontal') {
+        localStorage.setItem(GRAPH_SPLIT_KEY, this.splitRatio.toFixed(3));
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
 
   private onSplitDown = (e: PointerEvent): void => {
@@ -688,11 +951,14 @@ export class SpectreGitGraph extends LitElement {
     const container = handle.parentElement;
     if (!container) return;
     const rect = container.getBoundingClientRect();
-    if (rect.height <= 0) return;
+    const vertical = this.listLayout === 'vertical' && rect.width > 0;
+    if (vertical ? rect.width <= 0 : rect.height <= 0) return;
     this.isResizingSplit = true;
     handle.setPointerCapture(e.pointerId);
     const onMove = (ev: PointerEvent): void => {
-      const ratio = (ev.clientY - rect.top) / rect.height;
+      const ratio = vertical
+        ? (ev.clientX - rect.left) / rect.width
+        : (ev.clientY - rect.top) / rect.height;
       this.splitRatio = Math.max(0.2, Math.min(0.8, ratio));
     };
     const onUp = (ev: PointerEvent): void => {
@@ -705,11 +971,7 @@ export class SpectreGitGraph extends LitElement {
         // already released
       }
       this.isResizingSplit = false;
-      try {
-        localStorage.setItem(GRAPH_SPLIT_KEY, this.splitRatio.toFixed(3));
-      } catch {
-        // ignore storage errors
-      }
+      this.persistSplitRatio();
     };
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', onUp);
@@ -717,12 +979,8 @@ export class SpectreGitGraph extends LitElement {
   };
 
   private resetSplitRatio = (): void => {
-    this.splitRatio = 0.52;
-    try {
-      localStorage.setItem(GRAPH_SPLIT_KEY, '0.52');
-    } catch {
-      // ignore storage errors
-    }
+    this.splitRatio = this.listLayout === 'vertical' ? 0.42 : 0.52;
+    this.persistSplitRatio();
   };
 
   connectedCallback(): void {
@@ -862,6 +1120,30 @@ export class SpectreGitGraph extends LitElement {
   }
 
   private renderColumnHeader(): TemplateResult {
+    if (this.listLayout === 'vertical') {
+      return html`
+        <div class="graph-header vertical" role="row">
+          <div class="col-head" role="columnheader">
+            <span>Graph</span>
+            <span
+              class="col-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize Graph column"
+              title="Drag to resize · Double-click to reset"
+              @pointerdown=${(e: PointerEvent) => this.onResizeDown(e, 'graph')}
+              @dblclick=${(e: Event) => {
+                e.stopPropagation();
+                this.resetColumn('graph');
+              }}
+            ></span>
+          </div>
+          <div class="col-head" role="columnheader" style="cursor:default;">
+            <span>Commit · Author · Date · SHA</span>
+          </div>
+        </div>
+      `;
+    }
     return html`
       <div class="graph-header" role="row">
         ${this.columnOrder.map(
@@ -944,11 +1226,50 @@ export class SpectreGitGraph extends LitElement {
     }
   }
 
+  private changedFileList(detail: GitCommitDetail | null = this.detail): GitCommitFile[] {
+    if (!detail) return [];
+    if (this.changesTreeShowAll) return detail.files;
+    return detail.files;
+  }
+
+  private selectAdjacentFile(delta: number): void {
+    const files = this.changedFileList();
+    if (files.length === 0) return;
+    const currentIdx = Math.max(
+      0,
+      files.findIndex((f) => f.path === this.changesSelectedFile)
+    );
+    const next = (currentIdx + delta + files.length) % files.length;
+    const file = files[next];
+    if (!file) return;
+    this.changesSelectedFile = file.path;
+    this.ensureFileDiff(file.path);
+  }
+
+  private scrollSelectedFileIntoView(): void {
+    if (this.detailTab !== 'changes') return;
+    const root = this.renderRoot;
+    const selected = root.querySelector<HTMLElement>('.tree-file-row.selected');
+    if (selected && typeof selected.scrollIntoView === 'function') {
+      selected.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  willUpdate(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has('listLayout')) {
+      const nextLayout = this.listLayout === 'vertical' ? 'vertical' : 'horizontal';
+      this.splitRatio = SpectreGitGraph.readSplitRatio(nextLayout);
+      this.isResizingSplit = false;
+    }
+  }
+
   updated(changed: Map<PropertyKey, unknown>): void {
     this.style.setProperty('--graph-cols', this.gridTemplate());
+    this.style.setProperty('--graph-graph-w', `${this.colWidths.graph}px`);
     this.style.setProperty('--graph-top-flex', String(this.splitRatio));
     this.style.setProperty('--graph-bot-flex', String(1 - this.splitRatio));
     this.classList.toggle('is-detail-focused', this.detailExpanded);
+    this.classList.toggle('list-vertical', this.listLayout === 'vertical');
     if (changed.has('detail') && this.detail) {
       const firstFile = this.detail.files[0]?.path || '';
       if (!this.changesSelectedFile || (!this.changesTreeShowAll && !this.detail.files.some((f) => f.path === this.changesSelectedFile))) {
@@ -972,6 +1293,9 @@ export class SpectreGitGraph extends LitElement {
       if (this.detailTab === 'changes' && this.changesSelectedFile && this.detail.files.some((f) => f.path === this.changesSelectedFile)) {
         this.ensureFileDiff(this.changesSelectedFile);
       }
+    }
+    if (changed.has('changesSelectedFile') || changed.has('detailTab') || changed.has('changesTreeFilter') || changed.has('changesTreeFlat')) {
+      this.scrollSelectedFileIntoView();
     }
   }
 
@@ -1024,7 +1348,7 @@ export class SpectreGitGraph extends LitElement {
     });
   }
 
-  private renderLaneSvg(lane: GitGraphLaneRow | undefined): TemplateResult {
+  private renderLaneSvg(lane: GitGraphLaneRow | undefined, height = 30): TemplateResult {
     if (!lane) return html`<span></span>`;
     const spacing = 14;
     const width = this.colWidths.graph;
@@ -1034,27 +1358,28 @@ export class SpectreGitGraph extends LitElement {
     const bottomLanes = lane.bottomLanes ?? lane.activeLanes;
     const incoming = lane.incomingEdges ?? [];
     const outgoing = lane.outgoingEdges ?? lane.mergeEdges;
+    const mid = height / 2;
     return html`
-      <svg class="lane-svg" width=${width} height="30" viewBox="0 0 ${width} 30" shape-rendering="geometricPrecision" aria-hidden="true">
+      <svg class="lane-svg" width=${width} height=${height} viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" aria-hidden="true">
         ${topLanes.map((lIdx) => {
           const x = xOf(lIdx);
-          return svg`<line x1=${x} y1="0" x2=${x} y2="15" stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
+          return svg`<line x1=${x} y1="0" x2=${x} y2=${mid} stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
         })}
         ${bottomLanes.map((lIdx) => {
           const x = xOf(lIdx);
-          return svg`<line x1=${x} y1="15" x2=${x} y2="30" stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
+          return svg`<line x1=${x} y1=${mid} x2=${x} y2=${height} stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
         })}
         ${incoming.map((edge) => {
           const x1 = xOf(edge.fromLane);
           const x2 = xOf(edge.toLane);
-          return svg`<path d="M ${x1} 0 C ${x1} 9, ${x2} 6, ${x2} 15" fill="none" stroke=${LANE_COLORS[edge.colorIndex % LANE_COLORS.length]} stroke-width="2" opacity="0.88" />`;
+          return svg`<path d="M ${x1} 0 C ${x1} ${mid * 0.6}, ${x2} ${mid * 0.4}, ${x2} ${mid}" fill="none" stroke=${LANE_COLORS[edge.colorIndex % LANE_COLORS.length]} stroke-width="2" opacity="0.88" />`;
         })}
         ${outgoing.map((edge) => {
           const x1 = xOf(edge.fromLane);
           const x2 = xOf(edge.toLane);
-          return svg`<path d="M ${x1} 15 C ${x1} 24, ${x2} 21, ${x2} 30" fill="none" stroke=${LANE_COLORS[edge.colorIndex % LANE_COLORS.length]} stroke-width="2" opacity="0.88" />`;
+          return svg`<path d="M ${x1} ${mid} C ${x1} ${mid + (height - mid) * 0.6}, ${x2} ${mid + (height - mid) * 0.4}, ${x2} ${height}" fill="none" stroke=${LANE_COLORS[edge.colorIndex % LANE_COLORS.length]} stroke-width="2" opacity="0.88" />`;
         })}
-        ${svg`<circle cx=${xOf(lane.lane)} cy="15" r="4.5" fill=${nodeColor} stroke="var(--bg-editor, #ffffff)" stroke-width="1.5" />`}
+        ${svg`<circle cx=${xOf(lane.lane)} cy=${mid} r="4.5" fill=${nodeColor} stroke="var(--bg-editor, #ffffff)" stroke-width="1.5" />`}
       </svg>
     `;
   }
@@ -1297,6 +1622,37 @@ export class SpectreGitGraph extends LitElement {
     const cachedDiff = selected && !selected.unchanged
       ? (this.commitFileDiffs[this.diffCacheKey(selected.path)] ?? null)
       : null;
+    const changedVisible = visible.filter((e) => !e.unchanged);
+    const selectedChangedIdx = selected && !selected.unchanged
+      ? changedVisible.findIndex((e) => e.path === selected.path)
+      : -1;
+    const navButtons = (idx: number, total: number) => html`
+      <div class="file-nav" role="group" aria-label="Changed file navigation">
+        <button
+          type="button"
+          class="icon-btn file-nav-prev"
+          aria-label="Previous changed file"
+          title="Previous changed file"
+          ?disabled=${total <= 1}
+          @click=${(e: Event) => {
+            e.stopPropagation();
+            this.selectAdjacentFile(-1);
+          }}
+        >${shellIcon('arrow-up', 'ic')}</button>
+        <span class="file-nav-count">${idx >= 0 ? idx + 1 : 0} of ${total}</span>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Next changed file"
+          title="Next changed file"
+          ?disabled=${total <= 1}
+          @click=${(e: Event) => {
+            e.stopPropagation();
+            this.selectAdjacentFile(1);
+          }}
+        >${shellIcon('arrow-down', 'ic')}</button>
+      </div>
+    `;
 
     return html`
       <div class="commit-changes">
@@ -1359,7 +1715,8 @@ export class SpectreGitGraph extends LitElement {
             : selected.unchanged
               ? html`
                   <div class="strip">
-                    <span class="mono" style="font-size:11.5px;font-weight:600;">${selected.path}</span>
+                    ${navButtons(selectedChangedIdx, changedVisible.length)}
+                    <span class="mono" style="font-size:11.5px;font-weight:600;" title=${selected.path}>${selected.path}</span>
                     <span class="pill">Unchanged</span>
                   </div>
                   <div class="empty-card"><p class="empty-desc">This file is unchanged in this commit.</p></div>
@@ -1374,8 +1731,20 @@ export class SpectreGitGraph extends LitElement {
                     .showWhitespace=${this.showWhitespace}
                     .contextLines=${this.contextLines}
                     .entireFile=${this.entireFile}
+                    .fileNavIndex=${selectedChangedIdx}
+                    .fileNavCount=${changedVisible.length}
+                    @file-nav=${(e: CustomEvent<{ delta?: number }>) => {
+                      this.selectAdjacentFile(e.detail?.delta === -1 ? -1 : 1);
+                    }}
                   ></spectre-git-diff>`
-                : html`<div class="diff-loading">Loading diff for ${selected.path}…</div>`}
+                : html`
+                    <div class="strip">
+                      ${navButtons(selectedChangedIdx, changedVisible.length)}
+                      <span class="mono" style="font-size:11.5px;font-weight:600;" title=${selected.path}>${selected.path}</span>
+                      <span class="pill">Loading</span>
+                    </div>
+                    <div class="diff-loading">Loading diff for ${selected.path}…</div>
+                  `}
         </section>
       </div>
     `;
@@ -1441,11 +1810,33 @@ export class SpectreGitGraph extends LitElement {
   render(): TemplateResult {
     const visible = this.filteredCommits();
     const lanes = computeGraphLanes(visible);
+    const layout: 'horizontal' | 'vertical' = this.listLayout === 'vertical' ? 'vertical' : 'horizontal';
 
     return html`
       <div class="strip">
-        <span style="font-size:12px;font-weight:600;">All Commits (${visible.length})</span>
+        <span style="font-size:12px;font-weight:600;white-space:nowrap;">
+          ${visible.length} commit${visible.length === 1 ? '' : 's'}
+        </span>
+        ${this.searchQuery.trim()
+          ? html`<span class="pill accent" title=${`Filtered by "${this.searchQuery.trim()}"`}>Filtered</span>`
+          : ''}
         <span style="flex:1;"></span>
+        <div class="layout-toggle" role="group" aria-label="Commit list layout">
+          <button
+            type="button"
+            aria-label="Horizontal commit list layout"
+            aria-pressed=${layout === 'horizontal' ? 'true' : 'false'}
+            title="Horizontal: commit list above details"
+            @click=${() => this.emit('commit-list-layout-change', { layout: 'horizontal' })}
+          >${shellIcon('list-tree', 'ic')} Horizontal</button>
+          <button
+            type="button"
+            aria-label="Vertical commit list layout"
+            aria-pressed=${layout === 'vertical' ? 'true' : 'false'}
+            title="Vertical: commit list beside details"
+            @click=${() => this.emit('commit-list-layout-change', { layout: 'vertical' })}
+          >${shellIcon('list-tree', 'ic')} Vertical</button>
+        </div>
         ${!this.hideSearchInput
           ? html`
               <select
@@ -1509,11 +1900,13 @@ export class SpectreGitGraph extends LitElement {
             : visible.map((c, idx) => {
                 const isSelected = c.sha === this.selectedSha;
                 const isCompare = c.sha === this.compareSha;
+                const hueColor = LANE_COLORS[(c.author.charCodeAt(0) || 0) % LANE_COLORS.length];
                 return html`
                   <div
-                    class="row ${isSelected ? 'selected' : ''} ${isCompare ? 'compare' : ''}"
+                    class="row ${layout} ${isSelected ? 'selected' : ''} ${isCompare ? 'compare' : ''}"
                     role="option"
                     aria-selected=${isSelected ? 'true' : 'false'}
+                    data-sha=${c.sha}
                     @click=${(e: MouseEvent) => {
                       if ((e.ctrlKey || e.metaKey) && this.selectedSha && c.sha !== this.selectedSha) {
                         this.emit('commit-compare', { baseSha: this.selectedSha, targetSha: c.sha });
@@ -1532,7 +1925,27 @@ export class SpectreGitGraph extends LitElement {
                       this.setDetailExpanded(true);
                     }}
                   >
-                    ${this.columnOrder.map((id) => this.renderCell(id, c, lanes[idx]))}
+                    ${layout === 'vertical'
+                      ? html`
+                          <span class="cell-graph">${this.renderLaneSvg(lanes[idx], 48)}</span>
+                          <div class="graph-v-content">
+                            <div class="graph-v-top">
+                              <span class="author" title=${c.author}>
+                                <span class="avatar" style="background:${hueColor}">${c.initials || c.author.slice(0, 2).toUpperCase()}</span>
+                                <span style="overflow:hidden;text-overflow:ellipsis;">${c.author}</span>
+                              </span>
+                              <span class="time">${c.relativeTime}</span>
+                              <span class="sha mono">${c.shortSha}</span>
+                            </div>
+                            <div class="graph-v-bottom">
+                              ${c.refs.slice(0, 3).map(
+                                (r) => html`<span class="pill ${r.kind === 'main' ? 'accent' : r.kind === 'tag' ? 'warn' : ''}">${r.label}</span>`
+                              )}
+                              <span class="msg-text" title=${c.subject}>${c.subject}</span>
+                            </div>
+                          </div>
+                        `
+                      : this.columnOrder.map((id) => this.renderCell(id, c, lanes[idx]))}
                   </div>
                 `;
               })}
@@ -1541,15 +1954,44 @@ export class SpectreGitGraph extends LitElement {
         <div
           class="graph-h-splitter ${this.isResizingSplit ? 'dragging' : ''}"
           role="separator"
-          aria-orientation="horizontal"
+          tabindex="0"
+          aria-orientation=${layout === 'vertical' ? 'vertical' : 'horizontal'}
           aria-label="Resize commit list and details"
-          title="Drag to resize · Double-click to reset"
+          title=${`Drag to resize · Double-click to reset (${layout} layout)`}
           @pointerdown=${this.onSplitDown}
           @dblclick=${this.resetSplitRatio}
         ></div>
 
         <div class="detail">
           ${this.renderCompareHeader()}
+          ${this.detail
+            ? (() => {
+                const c = this.detail.commit;
+                return html`
+                  <div class="commit-context">
+                    <span class="commit-context-sha mono" title=${c.sha}>${c.shortSha}</span>
+                    <span class="commit-context-subject" title=${c.subject}>${c.subject}</span>
+                    <span class="commit-context-meta" title=${`${c.author} · ${c.dateLabel}`}>
+                      ${c.author}${c.relativeTime ? ` · ${c.relativeTime}` : c.dateLabel ? ` · ${c.dateLabel}` : ''}
+                    </span>
+                    ${c.refs.length > 0
+                      ? html`<span class="commit-context-refs">
+                          ${c.refs.slice(0, 3).map(
+                            (r) => html`<span class="pill ${r.kind === 'main' ? 'accent' : r.kind === 'tag' ? 'warn' : ''}">${r.label}</span>`
+                          )}
+                        </span>`
+                      : ''}
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      aria-label="Copy full SHA"
+                      title="Copy full SHA"
+                      @click=${() => void copyPlainText(c.sha).then((ok) => showToast(ok ? `Copied ${c.shortSha}` : 'Copy failed', ok ? 'success' : 'error'))}
+                    >${shellIcon('copy', 'ic')}</button>
+                  </div>
+                `;
+              })()
+            : ''}
           <div class="strip">
             <div class="git-tabs" role="tablist" aria-label="Commit details tabs">
               <button

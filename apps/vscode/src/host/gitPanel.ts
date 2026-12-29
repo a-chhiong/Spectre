@@ -14,6 +14,11 @@ interface WebviewMessage {
   optionalLocks?: boolean;
   path?: string;
   content?: string;
+  view?: string;
+  sha?: string;
+  key?: string;
+  staged?: boolean;
+  selection?: Record<string, unknown>;
 }
 
 export class GitPanel {
@@ -25,6 +30,9 @@ export class GitPanel {
   private readonly cwd: string;
   private readonly disposables: vscode.Disposable[] = [];
   private disposed = false;
+  private webviewReady = false;
+  private pendingMessages: Record<string, unknown>[] = [];
+  public lastSelection: Record<string, unknown> | null = null;
 
   public static setMutationListener(listener: (() => void) | undefined): void {
     GitPanel.mutationListener = listener;
@@ -32,23 +40,23 @@ export class GitPanel {
 
   public static notifyRefresh(): void {
     if (GitPanel.current && !GitPanel.current.disposed) {
-      void GitPanel.current.panel.webview.postMessage({ type: 'git-refresh' });
+      GitPanel.current.post({ type: 'git-refresh' });
     }
   }
 
-  public static createOrShow(extensionUri: vscode.Uri): void {
+  public static createOrShow(extensionUri: vscode.Uri): GitPanel | undefined {
     const activeUri = vscode.window.activeTextEditor?.document.uri;
     const folder =
       (activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined) ??
       vscode.workspace.workspaceFolders?.[0];
     if (!folder) {
       void vscode.window.showWarningMessage('Open a folder in VS Code before launching Spectre Git.');
-      return;
+      return undefined;
     }
     if (GitPanel.current) {
       GitPanel.current.panel.reveal(vscode.ViewColumn.Active);
       GitPanel.notifyRefresh();
-      return;
+      return GitPanel.current;
     }
 
     const panel = vscode.window.createWebviewPanel(
@@ -63,6 +71,24 @@ export class GitPanel {
     );
 
     GitPanel.current = new GitPanel(panel, extensionUri, folder.uri.fsPath);
+    return GitPanel.current;
+  }
+
+  public post(message: Record<string, unknown>): void {
+    if (this.disposed) return;
+    if (!this.webviewReady) {
+      this.pendingMessages.push(message);
+      return;
+    }
+    void this.panel.webview.postMessage(message);
+  }
+
+  private flushPending(): void {
+    this.webviewReady = true;
+    const queue = this.pendingMessages.splice(0);
+    for (const message of queue) {
+      void this.panel.webview.postMessage(message);
+    }
   }
 
   private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, cwd: string) {
@@ -82,7 +108,7 @@ export class GitPanel {
     this.panel.onDidChangeViewState(
       (e) => {
         if (e.webviewPanel.visible) {
-          void this.panel.webview.postMessage({ type: 'git-refresh' });
+          this.post({ type: 'git-refresh' });
         }
       },
       null,
@@ -110,6 +136,18 @@ export class GitPanel {
 
   private async handleMessage(msg: WebviewMessage): Promise<void> {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'git-ready') {
+      this.flushPending();
+      return;
+    }
+    if (msg.type === 'git-selection') {
+      this.lastSelection = msg.selection && typeof msg.selection === 'object' ? msg.selection : null;
+      return;
+    }
+    if (msg.type === 'git-refresh-request') {
+      GitPanel.mutationListener?.();
+      return;
+    }
     if (msg.type === 'git-exec' && msg.requestId && Array.isArray(msg.args)) {
       const check = validateHostGitArgs(msg.args);
       const res = await runHostGit({

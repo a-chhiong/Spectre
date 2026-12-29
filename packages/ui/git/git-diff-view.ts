@@ -307,6 +307,9 @@ export class SpectreGitDiff extends LitElement {
     isClean: { type: Boolean },
     readOnly: { type: Boolean },
     compact: { type: Boolean },
+    fileNavIndex: { type: Number },
+    fileNavCount: { type: Number },
+    overflowOpen: { type: Boolean, state: true },
     selectedLines: { type: Object, state: true },
     activeHunkIdx: { type: Number, state: true },
     activeConflictIdx: { type: Number, state: true },
@@ -326,6 +329,9 @@ export class SpectreGitDiff extends LitElement {
   declare isClean: boolean;
   declare readOnly: boolean;
   declare compact: boolean;
+  declare fileNavIndex: number;
+  declare fileNavCount: number;
+  declare overflowOpen: boolean;
   declare selectedLines: Record<string, number[]>;
   declare activeHunkIdx: number;
   declare activeConflictIdx: number;
@@ -347,6 +353,9 @@ export class SpectreGitDiff extends LitElement {
         min-width: 0;
         background: var(--bg-editor, #ffffff);
       }
+      :host {
+        container-type: inline-size;
+      }
       .file-info {
         display: flex;
         align-items: center;
@@ -355,20 +364,114 @@ export class SpectreGitDiff extends LitElement {
         min-width: 0;
       }
       .file-path {
+        display: inline-flex;
+        align-items: baseline;
+        min-width: 0;
         font-family: var(--font-mono);
         font-size: 11.5px;
         font-weight: 600;
         overflow: hidden;
+        white-space: nowrap;
+      }
+      .file-path-dir {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        color: var(--text-3, #8a93a0);
+        font-weight: 500;
+      }
+      .file-path-name {
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+      .file-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        flex-shrink: 0;
+        padding-right: 4px;
+        border-right: 1px solid var(--border, #e3e6ea);
+      }
+      .file-nav-count {
+        padding: 0 3px;
+        font-size: 10px;
+        color: var(--text-3, #8a93a0);
+        white-space: nowrap;
+      }
+      .file-nav-prev .ic {
+        transform: rotate(180deg);
       }
       .add-c { color: var(--git-add-fg); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
       .del-c { color: var(--git-del-fg); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+      .diff-strip {
+        position: relative;
+        gap: 4px;
+        flex-wrap: nowrap;
+      }
       .strip-tools {
         display: inline-flex;
         align-items: center;
         gap: 2px;
         flex-shrink: 0;
+        min-width: 0;
+      }
+      .overflow-trigger {
+        display: none;
+      }
+      .tools-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 6px;
+        z-index: 60;
+        min-width: 196px;
+        padding: 4px;
+        border: 1px solid var(--git-border-strong);
+        border-radius: 8px;
+        background: var(--bg-raised, #ffffff);
+        box-shadow: var(--shadow-pop, 0 12px 28px rgba(15, 23, 42, 0.16));
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .tools-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        height: 27px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text, #1c2026);
+        font-family: var(--font-sans);
+        font-size: 11.5px;
+        text-align: left;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tools-menu-item:hover:not(:disabled) {
+        background: var(--git-row-hover);
+      }
+      .tools-menu-item:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .tools-menu-item[aria-pressed="true"] {
+        color: var(--accent-fg, #087f8c);
+        font-weight: 600;
+      }
+      .tools-menu-sep {
+        height: 1px;
+        margin: 3px 6px;
+        background: var(--border, #e3e6ea);
+      }
+      @container (max-width: 640px) {
+        .overflow-trigger { display: inline-flex; }
+        .view-extra,
+        .actions-secondary { display: none; }
       }
       .diff-tools {
         display: flex;
@@ -1066,6 +1169,9 @@ export class SpectreGitDiff extends LitElement {
     this.isClean = false;
     this.readOnly = false;
     this.compact = false;
+    this.fileNavIndex = -1;
+    this.fileNavCount = 0;
+    this.overflowOpen = false;
     this.selectedLines = {};
     this.activeHunkIdx = 0;
     this.activeConflictIdx = 0;
@@ -1073,10 +1179,25 @@ export class SpectreGitDiff extends LitElement {
     this.confirmingDiscardKey = '';
   }
 
+  private readonly onWindowClick = (): void => {
+    if (this.overflowOpen) this.overflowOpen = false;
+  };
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener('click', this.onWindowClick);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener('click', this.onWindowClick);
+  }
+
   updated(changed: Map<PropertyKey, unknown>): void {
     if (changed.has('diff')) {
       this.confirmingDiscardKey = '';
       this.activeHunkIdx = 0;
+      this.overflowOpen = false;
     }
   }
 
@@ -1778,6 +1899,16 @@ export class SpectreGitDiff extends LitElement {
     const statusLabel = d.status === 'R' && d.similarity === 100 ? 'R100' : d.status;
     const hideCounts = Boolean(d.binary || d.largeFile || d.hunks.length === 0);
     const jumpCount = this.getJumpTargets().length;
+    const splitActive = this.sideBySide && !this.wordWrap;
+    const slash = d.path.lastIndexOf('/');
+    const pathDir = slash >= 0 ? d.path.slice(0, slash + 1) : '';
+    const pathName = slash >= 0 ? d.path.slice(slash + 1) : d.path;
+    const copyDiff = (): void => {
+      const txt = d.raw || formatUnifiedDiff(d.path, d.hunks);
+      void copyPlainText(txt).then((ok) =>
+        showToast(ok ? `Copied diff for ${d.path}` : 'Copy failed', ok ? 'success' : 'error')
+      );
+    };
     const metaNotes: string[] = [];
     if (d.renamedFrom) metaNotes.push(`Renamed from ${d.renamedFrom} (${d.similarity ?? 100}%)`);
     if (d.modeChange) metaNotes.push(`Mode ${d.modeChange}`);
@@ -1786,11 +1917,34 @@ export class SpectreGitDiff extends LitElement {
     return html`
       ${this.compact
         ? ''
-        : html`<div class="strip">
+        : html`<div class="strip diff-strip">
         <div class="file-info">
+          ${this.fileNavIndex >= 0 && this.fileNavCount > 0
+            ? html`
+                <div class="file-nav" role="group" aria-label="Changed file navigation">
+                  <button
+                    type="button"
+                    class="icon-btn file-nav-prev"
+                    aria-label="Previous changed file"
+                    title="Previous changed file"
+                    ?disabled=${this.fileNavCount <= 1}
+                    @click=${() => this.emit('file-nav', { delta: -1 })}
+                  >${shellIcon('arrow-up', 'ic')}</button>
+                  <span class="file-nav-count">${this.fileNavIndex + 1} of ${this.fileNavCount}</span>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label="Next changed file"
+                    title="Next changed file"
+                    ?disabled=${this.fileNavCount <= 1}
+                    @click=${() => this.emit('file-nav', { delta: 1 })}
+                  >${shellIcon('arrow-down', 'ic')}</button>
+                </div>
+              `
+            : ''}
           <span class="file-status st-${d.status}">${statusLabel}</span>
           <span style="color:${formatColorForPath(d.path)};display:inline-flex;">${formatIconForPath(d.path, 'ic')}</span>
-          <span class="file-path" title=${d.path}>${d.path}</span>
+          <span class="file-path" title=${d.path}>${pathDir ? html`<span class="file-path-dir">${pathDir}</span>` : ''}<span class="file-path-name">${pathName}</span></span>
           ${d.renamedFrom ? html`<span class="pill mono">← ${d.renamedFrom}</span>` : ''}
           ${d.modeChange ? html`<span class="pill mono">${d.modeChange}</span>` : ''}
           ${d.binary ? html`<span class="pill mono">Binary</span>` : ''}
@@ -1800,7 +1954,7 @@ export class SpectreGitDiff extends LitElement {
             : ''}
         </div>
         <div class="strip-tools" role="toolbar" aria-label="Diff tools">
-          <div class="diff-tools" role="group" aria-label="Diff view options">
+          <div class="diff-tools" role="group" aria-label="Hunk navigation">
             <button
               type="button"
               class="icon-btn"
@@ -1817,10 +1971,12 @@ export class SpectreGitDiff extends LitElement {
               ?disabled=${jumpCount <= 1}
               @click=${() => this.jumpHunk(1)}
             >${shellIcon('arrow-down', 'ic')}</button>
-            <span class="diff-tools-sep" aria-hidden="true"></span>
+          </div>
+          <span class="diff-tools-sep" aria-hidden="true"></span>
+          <div class="diff-tools" role="group" aria-label="Diff view options">
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn view-extra"
               aria-label="Ignore whitespace"
               aria-pressed=${this.ignoreWhitespace ? 'true' : 'false'}
               title=${`Ignore whitespace${this.ignoreWhitespace ? ' (on)' : ''}`}
@@ -1843,7 +1999,10 @@ export class SpectreGitDiff extends LitElement {
               class="icon-btn"
               aria-label="Word wrap"
               aria-pressed=${this.wordWrap ? 'true' : 'false'}
-              title=${`Word wrap${this.wordWrap ? ' (on)' : ''}`}
+              title=${this.sideBySide
+                ? 'Word wrap is unavailable in split diff — switch to Unified first'
+                : `Word wrap${this.wordWrap ? ' (on)' : ''}`}
+              ?disabled=${this.sideBySide}
               @click=${() => {
                 const next = !this.wordWrap;
                 this.wordWrap = next;
@@ -1852,7 +2011,7 @@ export class SpectreGitDiff extends LitElement {
             >${shellIcon('wrap', 'ic')}</button>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn view-extra"
               aria-label="Decrease context lines"
               title=${`Decrease context lines (currently ${this.contextLines})`}
               ?disabled=${this.contextLines <= 0}
@@ -1860,7 +2019,7 @@ export class SpectreGitDiff extends LitElement {
             >${shellIcon('ctx-minus', 'ic')}</button>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn view-extra"
               aria-label="Increase context lines"
               title=${`Increase context lines (currently ${this.contextLines})`}
               ?disabled=${this.contextLines >= 20}
@@ -1868,48 +2027,121 @@ export class SpectreGitDiff extends LitElement {
             >${shellIcon('ctx-plus', 'ic')}</button>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn view-extra"
               aria-label="Show entire file"
               aria-pressed=${this.entireFile ? 'true' : 'false'}
               title=${`Show entire file${this.entireFile ? ' (on)' : ''}`}
               @click=${() => this.emit('diff-option', { key: 'entireFile' })}
             >${shellIcon('whole-file', 'ic')}</button>
+          </div>
+          <span class="diff-tools-sep" aria-hidden="true"></span>
+          <div class="diff-tools" role="group" aria-label="Diff layout">
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="Unified diff"
+              aria-pressed=${!splitActive ? 'true' : 'false'}
+              title="Unified diff"
+              @click=${() => {
+                if (this.sideBySide) this.emit('diff-option', { key: 'sideBySide' });
+              }}
+            >${shellIcon('list-tree', 'ic')}</button>
             <button
               type="button"
               class="icon-btn"
               aria-label="Split diff"
-              aria-pressed=${this.sideBySide ? 'true' : 'false'}
-              title="Split diff"
+              aria-pressed=${splitActive ? 'true' : 'false'}
+              title=${this.wordWrap ? 'Split diff is unavailable while word wrap is on' : 'Split diff'}
+              ?disabled=${this.wordWrap}
               @click=${() => this.emit('diff-option', { key: 'sideBySide' })}
             >${shellIcon('side-by-side', 'ic')}</button>
           </div>
+          <span class="diff-tools-sep" aria-hidden="true"></span>
           <button
             type="button"
-            class="icon-btn"
+            class="icon-btn actions-secondary"
             aria-label="File history and blame"
             title="File History & Blame"
             @click=${() => this.emit('open-history', { path: d.path })}
           >${shellIcon('history', 'ic')}</button>
           <button
             type="button"
-            class="icon-btn"
+            class="icon-btn actions-secondary"
             aria-label="Copy unified diff"
             title="Copy unified diff"
-            @click=${() => {
-              const txt = d.raw || formatUnifiedDiff(d.path, d.hunks);
-              void copyPlainText(txt).then((ok) =>
-                showToast(ok ? `Copied diff for ${d.path}` : 'Copy failed', ok ? 'success' : 'error')
-              );
-            }}
+            @click=${copyDiff}
           >${shellIcon('copy', 'ic')}</button>
           <button
             type="button"
-            class="icon-btn"
+            class="icon-btn actions-secondary"
             aria-label="Open file in authoring workspace"
             title="Open in authoring workspace"
             @click=${() => this.emit('open-file', { path: d.path })}
           >${shellIcon('files', 'ic')}</button>
+          <button
+            type="button"
+            class="icon-btn overflow-trigger ${this.overflowOpen ? 'is-active' : ''}"
+            aria-label="More diff actions"
+            aria-haspopup="menu"
+            aria-expanded=${this.overflowOpen ? 'true' : 'false'}
+            title="More diff actions"
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.overflowOpen = !this.overflowOpen;
+            }}
+          >${shellIcon('more', 'ic')}</button>
         </div>
+        ${this.overflowOpen
+          ? html`
+              <div class="tools-menu" role="menu" aria-label="More diff actions">
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitemcheckbox"
+                  aria-checked=${this.ignoreWhitespace ? 'true' : 'false'}
+                  @click=${() => { this.overflowOpen = false; this.emit('diff-option', { key: 'ignoreWhitespace' }); }}
+                >${shellIcon('space', 'ic')} Ignore whitespace</button>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitem"
+                  @click=${() => { this.overflowOpen = false; this.emit('diff-option', { key: 'contextDelta', delta: -1 }); }}
+                >${shellIcon('ctx-minus', 'ic')} Decrease context (${this.contextLines})</button>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitem"
+                  @click=${() => { this.overflowOpen = false; this.emit('diff-option', { key: 'contextDelta', delta: 1 }); }}
+                >${shellIcon('ctx-plus', 'ic')} Increase context (${this.contextLines})</button>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitemcheckbox"
+                  aria-checked=${this.entireFile ? 'true' : 'false'}
+                  @click=${() => { this.overflowOpen = false; this.emit('diff-option', { key: 'entireFile' }); }}
+                >${shellIcon('whole-file', 'ic')} Show entire file</button>
+                <div class="tools-menu-sep"></div>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitem"
+                  @click=${() => { this.overflowOpen = false; this.emit('open-history', { path: d.path }); }}
+                >${shellIcon('history', 'ic')} File History & Blame</button>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitem"
+                  @click=${() => { this.overflowOpen = false; copyDiff(); }}
+                >${shellIcon('copy', 'ic')} Copy unified diff</button>
+                <button
+                  type="button"
+                  class="tools-menu-item"
+                  role="menuitem"
+                  @click=${() => { this.overflowOpen = false; this.emit('open-file', { path: d.path }); }}
+                >${shellIcon('files', 'ic')} Open in authoring workspace</button>
+              </div>
+            `
+          : ''}
       </div>`}
 
       <div class="scroll ${this.wordWrap ? 'wrap' : ''} ${this.readOnly ? 'read-only' : ''} ${this.sideBySide && !this.wordWrap && !this.compact && !d.binary && !d.largeFile && d.hunks.length > 0 ? 'is-sbs-unwrapped' : ''}">
