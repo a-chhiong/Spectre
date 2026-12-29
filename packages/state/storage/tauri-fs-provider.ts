@@ -131,19 +131,32 @@ export class TauriFSStorageProvider implements StorageProvider {
     const rootPath = project.rootPath;
     if (!rootPath) return [];
 
-    // Fast path: single native Rust recursive scan (1 IPC call instead of thousands).
+    // Fast path: metadata scan first, then hydrate file contents in small
+    // batches so a large workspace never blocks the WebView main thread with
+    // one massive IPC/JSON response.
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const entries = await invoke<
-        Array<{
-          path: string;
-          entryType: 'dir' | 'file';
-          content: string;
-          updatedAt: number;
-          diskMtimeMs?: number | null;
-        }>
-      >('scan_workspace_folder', { rootPath });
-      return entries.map((entry) => ({
+      type ScannedEntry = {
+        path: string;
+        entryType: 'dir' | 'file';
+        content: string;
+        updatedAt: number;
+        diskMtimeMs?: number | null;
+        sizeBytes?: number;
+      };
+      let entries: ScannedEntry[];
+      let metaOnly = false;
+      try {
+        entries = await invoke<ScannedEntry[]>('scan_workspace_folder_meta', { rootPath });
+        metaOnly = true;
+      } catch (metaErr) {
+        const msg = metaErr instanceof Error ? metaErr.message : String(metaErr);
+        if (msg.includes('FOLDER_NOT_FOUND')) {
+          throw new Error('FOLDER_NOT_FOUND');
+        }
+        entries = await invoke<ScannedEntry[]>('scan_workspace_folder', { rootPath });
+      }
+      const files: WorkspaceFile[] = entries.map((entry) => ({
         projectKey: project.key,
         path: entry.path,
         content: entry.content,
@@ -153,6 +166,54 @@ export class TauriFSStorageProvider implements StorageProvider {
           ? { diskMtimeMs: entry.diskMtimeMs }
           : {})
       }));
+      if (!metaOnly) return files;
+
+      const metaByPath = new Map(entries.map((entry) => [entry.path, entry]));
+      const pending = files.filter((file) => file.type === 'file');
+      const pendingByPath = new Map(pending.map((file) => [file.path, file]));
+      const MAX_BATCH_FILES = 24;
+      const MAX_BATCH_BYTES = 384 * 1024;
+      let batch: string[] = [];
+      let batchBytes = 0;
+
+      const flush = async (): Promise<void> => {
+        if (batch.length === 0) return;
+        const paths = batch;
+        batch = [];
+        batchBytes = 0;
+        const loaded = await invoke<
+          Array<{
+            path: string;
+            content: string;
+            updatedAt: number;
+            diskMtimeMs?: number | null;
+          }>
+        >('read_workspace_files', { rootPath, paths });
+        for (const content of loaded) {
+          const file = pendingByPath.get(content.path);
+          if (!file) continue;
+          file.content = content.content;
+          file.updatedAt = content.updatedAt || file.updatedAt;
+          if (content.diskMtimeMs != null) file.diskMtimeMs = content.diskMtimeMs;
+        }
+        // Yield to the WebView event loop between batches.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      };
+
+      for (const file of pending) {
+        const size = metaByPath.get(file.path)?.sizeBytes ?? 0;
+        if (
+          batch.length >= MAX_BATCH_FILES ||
+          (batch.length > 0 && batchBytes + size > MAX_BATCH_BYTES)
+        ) {
+          await flush();
+        }
+        batch.push(file.path);
+        batchBytes += size;
+        if (size >= MAX_BATCH_BYTES) await flush();
+      }
+      await flush();
+      return files;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('FOLDER_NOT_FOUND')) {

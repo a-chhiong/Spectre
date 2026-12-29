@@ -2,7 +2,7 @@
   "name": "spectre",
   "displayName": "Spectre",
   "description": "Local-first preview and Git workspace for Markdown, OpenAPI/Swagger, DBML, Mermaid, PlantUML, YAML/JSON, and HTML.",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "publisher": "a-chhiong",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -35,17 +35,8 @@
   ],
   "activationEvents": [
     "onStartupFinished",
-    "onView:spectre.gitSidebar",
     "onCommand:spectre.openPreview",
     "onCommand:spectre.openGit",
-    "onCommand:spectre.refreshGitSidebar",
-    "onCommand:spectre.git.showView",
-    "onCommand:spectre.git.stageFile",
-    "onCommand:spectre.git.unstageFile",
-    "onCommand:spectre.git.stageAll",
-    "onCommand:spectre.git.unstageAll",
-    "onCommand:spectre.git.checkoutBranch",
-    "onCommand:spectre.git.createBranch",
     "onCommand:spectre.checkForUpdates"
   ],
   "main": "./dist/extension.js",
@@ -160,23 +151,6 @@
         "priority": "option"
       }
     ],
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "spectre",
-          "title": "Spectre",
-          "icon": "media/spectre-activity.svg"
-        }
-      ]
-    },
-    "views": {
-      "spectre": [
-        {
-          "id": "spectre.gitSidebar",
-          "name": "Git Workspace"
-        }
-      ]
-    },
     "commands": [
       {
         "command": "spectre.openPreview",
@@ -189,118 +163,6 @@
         "title": "Open Git Workspace",
         "category": "Spectre",
         "icon": "$(git-branch)"
-      },
-      {
-        "command": "spectre.refreshGitSidebar",
-        "title": "Refresh Git Status",
-        "category": "Spectre",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "spectre.git.showView",
-        "title": "Show View in Git Workspace",
-        "category": "Spectre"
-      },
-      {
-        "command": "spectre.git.openChange",
-        "title": "Open Change in Spectre Git",
-        "category": "Spectre"
-      },
-      {
-        "command": "spectre.git.revealCommit",
-        "title": "Reveal Commit in Spectre Git",
-        "category": "Spectre",
-        "icon": "$(git-commit)"
-      },
-      {
-        "command": "spectre.git.filterRef",
-        "title": "Filter Commits by Ref",
-        "category": "Spectre",
-        "icon": "$(filter)"
-      },
-      {
-        "command": "spectre.git.stageFile",
-        "title": "Stage File",
-        "category": "Spectre",
-        "icon": "$(add)"
-      },
-      {
-        "command": "spectre.git.unstageFile",
-        "title": "Unstage File",
-        "category": "Spectre",
-        "icon": "$(remove)"
-      },
-      {
-        "command": "spectre.git.stageAll",
-        "title": "Stage All Changes",
-        "category": "Spectre",
-        "icon": "$(add)"
-      },
-      {
-        "command": "spectre.git.unstageAll",
-        "title": "Unstage All Changes",
-        "category": "Spectre",
-        "icon": "$(remove)"
-      },
-      {
-        "command": "spectre.git.discardFile",
-        "title": "Discard Changes",
-        "category": "Spectre",
-        "icon": "$(discard)"
-      },
-      {
-        "command": "spectre.git.checkoutBranch",
-        "title": "Checkout Branch",
-        "category": "Spectre",
-        "icon": "$(check)"
-      },
-      {
-        "command": "spectre.git.filterBranch",
-        "title": "Filter Commits by Branch",
-        "category": "Spectre",
-        "icon": "$(filter)"
-      },
-      {
-        "command": "spectre.git.createBranch",
-        "title": "Create Branch",
-        "category": "Spectre",
-        "icon": "$(git-branch)"
-      },
-      {
-        "command": "spectre.git.deleteBranch",
-        "title": "Delete Branch",
-        "category": "Spectre",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "spectre.git.deleteTag",
-        "title": "Delete Tag",
-        "category": "Spectre",
-        "icon": "$(trash)"
-      },
-      {
-        "command": "spectre.git.stashSave",
-        "title": "Stash Changes",
-        "category": "Spectre",
-        "icon": "$(archive)"
-      },
-      {
-        "command": "spectre.git.stashApply",
-        "title": "Apply Stash",
-        "category": "Spectre",
-        "icon": "$(check)"
-      },
-      {
-        "command": "spectre.git.stashPop",
-        "title": "Pop Stash",
-        "category": "Spectre",
-        "icon": "$(arrow-up)"
-      },
-      {
-        "command": "spectre.git.stashDrop",
-        "title": "Drop Stash",
-        "category": "Spectre",
-        "icon": "$(trash)"
       },
       {
         "command": "spectre.checkForUpdates",
@@ -328,95 +190,6 @@
         {
           "command": "spectre.openGit",
           "group": "navigation@1"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "spectre.openGit",
-          "when": "view == spectre.gitSidebar",
-          "group": "navigation@1"
-        },
-        {
-          "command": "spectre.git.createBranch",
-          "when": "view == spectre.gitSidebar",
-          "group": "navigation@2"
-        },
-        {
-          "command": "spectre.git.stashSave",
-          "when": "view == spectre.gitSidebar",
-          "group": "navigation@3"
-        },
-        {
-          "command": "spectre.refreshGitSidebar",
-          "when": "view == spectre.gitSidebar",
-          "group": "navigation@4"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "spectre.git.stageFile",
-          "when": "view == spectre.gitSidebar && viewItem =~ /^spectreChange:(unstaged|conflicted)/",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.unstageFile",
-          "when": "view == spectre.gitSidebar && viewItem =~ /^spectreChange:staged/",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.discardFile",
-          "when": "view == spectre.gitSidebar && viewItem =~ /^spectreChange:(unstaged|staged)/",
-          "group": "1_modification@1"
-        },
-        {
-          "command": "spectre.git.openChange",
-          "when": "view == spectre.gitSidebar && viewItem =~ /^spectreChange:/",
-          "group": "navigation@1"
-        },
-        {
-          "command": "spectre.git.stageAll",
-          "when": "view == spectre.gitSidebar && viewItem == spectreGroup:unstaged",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.unstageAll",
-          "when": "view == spectre.gitSidebar && viewItem == spectreGroup:staged",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.checkoutBranch",
-          "when": "view == spectre.gitSidebar && (viewItem =~ /^spectreBranch$/ || viewItem == spectreRemote)",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.filterBranch",
-          "when": "view == spectre.gitSidebar && viewItem =~ /^spectreBranch/",
-          "group": "navigation@1"
-        },
-        {
-          "command": "spectre.git.deleteBranch",
-          "when": "view == spectre.gitSidebar && viewItem == spectreBranch",
-          "group": "1_modification@1"
-        },
-        {
-          "command": "spectre.git.deleteTag",
-          "when": "view == spectre.gitSidebar && viewItem == spectreTag",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.stashApply",
-          "when": "view == spectre.gitSidebar && viewItem == spectreStash",
-          "group": "inline@1"
-        },
-        {
-          "command": "spectre.git.stashPop",
-          "when": "view == spectre.gitSidebar && viewItem == spectreStash",
-          "group": "inline@2"
-        },
-        {
-          "command": "spectre.git.stashDrop",
-          "when": "view == spectre.gitSidebar && viewItem == spectreStash",
-          "group": "1_modification@1"
         }
       ],
       "explorer/context": [

@@ -21,7 +21,6 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       'editor/title': { command: string; when?: string }[];
       'scm/title'?: { command: string; group?: string }[];
       'view/title'?: { command: string; when?: string; group?: string }[];
-      'view/item/context'?: { command: string; when?: string; group?: string }[];
       'explorer/context'?: { command: string; group?: string }[];
     };
     languages?: { id?: string; configuration?: string; extensions?: string[] }[];
@@ -173,64 +172,25 @@ describe('PlantUML/Mermaid syntax highlighting contributions', () => {
 });
 
 describe('Spectre Git discoverability contributions', () => {
-  it('registers Activity Bar container, sidebar view, SCM/Explorer menus, keybinding, and startup activation', () => {
+  it('registers SCM/Explorer menus, keybinding, and startup activation without a native sidebar view', () => {
     expect(manifest.activationEvents).toContain('onStartupFinished');
-    expect(manifest.activationEvents).toContain('onView:spectre.gitSidebar');
     expect(manifest.activationEvents).toContain('onCommand:spectre.openGit');
+    expect(manifest.activationEvents).not.toContain('onView:spectre.gitSidebar');
+    expect(manifest.activationEvents).not.toContain('onCommand:spectre.refreshGitSidebar');
 
-    const container = manifest.contributes.viewsContainers?.activitybar?.find((c) => c.id === 'spectre');
-    expect(container).toBeDefined();
-    expect(fs.existsSync(path.join(extensionRoot, container!.icon))).toBe(true);
+    // The native Activity Bar / Git Workspace tree sidebar was removed;
+    // Spectre Git lives in the shared Git workspace webview only.
+    expect(manifest.contributes.viewsContainers).toBeUndefined();
+    expect(manifest.contributes.views).toBeUndefined();
+    expect(manifest.contributes.commands.some((c) => c.command === 'spectre.refreshGitSidebar')).toBe(false);
+    expect(manifest.contributes.menus['view/title']).toBeUndefined();
 
-    const view = manifest.contributes.views?.spectre?.find((v) => v.id === 'spectre.gitSidebar');
-    expect(view).toBeDefined();
-
+    expect(manifest.contributes.commands.some((c) => c.command === 'spectre.openGit')).toBe(true);
     expect(manifest.contributes.menus['scm/title']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
-    expect(manifest.contributes.menus['view/title']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
-    expect(manifest.contributes.menus['view/title']?.some((m) => m.command === 'spectre.refreshGitSidebar')).toBe(true);
     expect(manifest.contributes.menus['explorer/context']?.some((m) => m.command === 'spectre.openGit')).toBe(true);
 
     const kb = manifest.contributes.keybindings?.find((k) => k.command === 'spectre.openGit');
     expect(kb?.key).toBe('ctrl+alt+g');
     expect(kb?.mac).toBe('cmd+alt+g');
-  });
-
-  it('contributes native Git manager tree commands and context menus', () => {
-    const commandIds = manifest.contributes.commands.map((entry) => entry.command);
-    for (const id of [
-      'spectre.git.showView',
-      'spectre.git.openChange',
-      'spectre.git.revealCommit',
-      'spectre.git.filterRef',
-      'spectre.git.stageFile',
-      'spectre.git.unstageFile',
-      'spectre.git.stageAll',
-      'spectre.git.unstageAll',
-      'spectre.git.discardFile',
-      'spectre.git.checkoutBranch',
-      'spectre.git.filterBranch',
-      'spectre.git.createBranch',
-      'spectre.git.deleteBranch',
-      'spectre.git.deleteTag',
-      'spectre.git.stashSave',
-      'spectre.git.stashApply',
-      'spectre.git.stashPop',
-      'spectre.git.stashDrop'
-    ]) {
-      expect(commandIds, id).toContain(id);
-    }
-    expect(manifest.activationEvents).toContain('onCommand:spectre.git.showView');
-    expect(manifest.activationEvents).toContain('onCommand:spectre.git.stageAll');
-
-    const itemMenus = manifest.contributes.menus['view/item/context'] ?? [];
-    expect(itemMenus.some((m) => m.command === 'spectre.git.stageFile' && m.when?.includes('spectreChange'))).toBe(true);
-    expect(itemMenus.some((m) => m.command === 'spectre.git.unstageFile' && m.when?.includes('spectreChange'))).toBe(true);
-    expect(itemMenus.some((m) => m.command === 'spectre.git.discardFile')).toBe(true);
-    expect(itemMenus.some((m) => m.command === 'spectre.git.checkoutBranch')).toBe(true);
-    expect(itemMenus.some((m) => m.command === 'spectre.git.stashPop')).toBe(true);
-    expect(itemMenus.some((m) => m.command === 'spectre.git.deleteTag')).toBe(true);
-    const titleMenus = manifest.contributes.menus['view/title'] ?? [];
-    expect(titleMenus.some((m) => m.command === 'spectre.git.createBranch')).toBe(true);
-    expect(titleMenus.some((m) => m.command === 'spectre.git.stashSave')).toBe(true);
   });
 });

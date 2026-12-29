@@ -355,7 +355,7 @@ export class ProjectManagerView extends LitElement {
       background: transparent;
     }
     .project-list::-webkit-scrollbar-thumb {
-      background: transparent;
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent);
       border: 2px solid transparent;
       border-radius: 999px;
       background-clip: padding-box;
@@ -363,18 +363,18 @@ export class ProjectManagerView extends LitElement {
     .project-list:hover::-webkit-scrollbar-thumb,
     .project-list:focus-within::-webkit-scrollbar-thumb,
     .project-list.is-scrolling::-webkit-scrollbar-thumb {
-      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent);
       background-clip: padding-box;
     }
     @supports (-moz-appearance: none) {
       .project-list {
         scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent) transparent;
       }
       .project-list:hover,
       .project-list:focus-within,
       .project-list.is-scrolling {
-        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent) transparent;
       }
     }
     .project-row {

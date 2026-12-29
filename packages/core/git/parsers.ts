@@ -398,13 +398,17 @@ export function parseTags(raw: string): GitTag[] {
   const lines = raw.replace(/\r\n/g, '\n').split('\n').filter(Boolean);
   const tags: GitTag[] = [];
   for (const line of lines) {
-    const [name, sha, objType, msg] = line.split('\x1f');
+    const [name, rawSha, objType, msg, peeled] = line.split('\x1f');
     if (!name) continue;
+    const annotated = objType === 'tag';
+    // Annotated tags point at a tag object; use the peeled commit SHA so the
+    // graph can select and highlight the tagged commit.
+    const sha = (annotated && peeled ? peeled : rawSha) || '';
     tags.push({
       name,
-      sha: sha || '',
-      shortSha: (sha || '').slice(0, 7),
-      annotated: objType === 'tag',
+      sha,
+      shortSha: sha.slice(0, 7),
+      annotated,
       message: msg ? msg.trim() : undefined,
       pushed: true
     });

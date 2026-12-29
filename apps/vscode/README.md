@@ -8,15 +8,13 @@ This extension is the VS Code shell around Spectre's shared viewer core (`packag
 
 - **Spectre: Open Preview** (`spectre.openPreview`) — opens the preview panel beside the active editor. Also available from the editor title bar for all supported files.
 - **Spectre: Open Git Workspace** (`spectre.openGit`) — opens Spectre's integrated Quiet Rails Git workspace (diffs, line-level staging, 3-pane merge conflict resolver, commit graph, history/blame, and detached Git Console & Activity window) backed by allow-listed system `git`.
-- **Spectre: Refresh Git Status** (`spectre.refreshGitSidebar`) — refreshes the Spectre Git sidebar and status bar indicator.
 
 Ways to launch **Spectre Git** in VS Code:
-1. **Activity Bar** — click the **Spectre** icon to open the **Git Workspace** sidebar (shows active branch, changed files, recent commits, and quick-launch actions).
-2. **Source Control panel** — click the branch button in the `SOURCE CONTROL` header (`scm/title`).
-3. **Status Bar** — click the live `$(git-branch) <branch>` pill on the bottom-left status bar.
-4. **Explorer context menu** — right-click any file or folder → **Spectre: Open Git Workspace**.
-5. **Keyboard shortcut** — `Ctrl+Alt+G` (Windows/Linux) or `Cmd+Alt+G` (macOS).
-6. **Command Palette** — `Ctrl+Shift+P` / `Cmd+Shift+P` → `Spectre: Open Git Workspace`.
+1. **Source Control panel** — click the branch button in the `SOURCE CONTROL` header (`scm/title`).
+2. **Status Bar** — click the live `$(git-branch) <branch>` pill on the bottom-left status bar.
+3. **Explorer context menu** — right-click any file or folder → **Spectre: Open Git Workspace**.
+4. **Keyboard shortcut** — `Ctrl+Alt+G` (Windows/Linux) or `Cmd+Alt+G` (macOS).
+5. **Command Palette** — `Ctrl+Shift+P` / `Cmd+Shift+P` → `Spectre: Open Git Workspace`.
 
 Supported files: `.md`, `.markdown`, `.puml`, `.plantuml`, `.wsd`, `.pu`, `.iuml`, `.mmd`, `.mermaid`, `.yaml`, `.yml`, `.json`, `.dbml`, `.html`, `.htm`.
 

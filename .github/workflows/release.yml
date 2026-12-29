@@ -2,8 +2,8 @@ name: Release
 
 # Deliberate releases: push a `v*.*.*` tag, or run this workflow manually.
 # Every release publishes the static web bundle, the VS Code extension (.vsix),
-# and native Tauri installers (Windows, Linux, macOS Universal) to
-# the same GitHub Release.
+# native Tauri installers (Windows, Linux, macOS Universal), and a Windows
+# portable ZIP containing Spectre.exe to the same GitHub Release.
 on:
   push:
     tags:
@@ -274,8 +274,53 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
+          # apps/desktop has no package.json, so without an explicit script the
+          # action installs a floating global CLI instead of the pinned root
+          # devDependency (which also drives the vendored NSIS template).
+          tauriScript: npx tauri
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
+
+      - name: Package Windows portable ZIP
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ needs.prepare.outputs.version }}"
+          $exe = "apps/desktop/target/release/app.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected Tauri binary not found: $exe"
+          }
+          $stage = Join-Path $env:RUNNER_TEMP "spectre-portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe (Join-Path $stage "Spectre.exe") -Force
+          $archive = "Spectre_${version}_windows-x64-portable.zip"
+          Compress-Archive -Path (Join-Path $stage "Spectre.exe") -DestinationPath $archive -CompressionLevel Optimal -Force
+          Get-Item $archive | Select-Object Name, Length
+
+      - name: Attach Windows portable ZIP to draft release
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = "Spectre_${env:VERSION}_windows-x64-portable.zip"
+          if (-not (Test-Path $archive)) {
+            throw "Portable archive not found: $archive"
+          }
+          gh release upload $env:TAG $archive --clobber
+
+      - name: Upload Windows portable ZIP as workflow artifact
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: spectre-windows-portable-${{ needs.prepare.outputs.version }}
+          path: Spectre_${{ needs.prepare.outputs.version }}_windows-x64-portable.zip
+          retention-days: 14
 
   publish:
     name: Publish release

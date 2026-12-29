@@ -8,7 +8,7 @@ import {
   type CodeFontChoice
 } from '../../../../packages/state/settings';
 import { gitService } from '../../../../packages/state/git/git-service';
-import { updateService, type UpdateInfo } from '../../../../packages/state/update-service';
+import { APP_VERSION, updateService, type UpdateInfo } from '../../../../packages/state/update-service';
 import { shellIcon } from '../../../../packages/ui/shell-icons';
 
 export type ExplorerView = 'files' | 'search' | 'projects' | 'git';
@@ -300,15 +300,24 @@ export class ActivityRail extends LitElement {
     }
     .prefs-head {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
       padding: 2px 8px 6px;
     }
     .prefs-title {
       font-size: 12.5px;
       font-weight: 700;
+      line-height: 1.15;
       letter-spacing: -0.01em;
       color: var(--text, #1c2026);
+    }
+    .prefs-version {
+      font-family: var(--font-mono, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--text-3, #8a93a0);
+      white-space: nowrap;
     }
     .prefs-section {
       padding: 5px 8px 3px;
@@ -862,6 +871,7 @@ export class ActivityRail extends LitElement {
                 >
                   <div class="prefs-head">
                     <span class="prefs-title">Preferences</span>
+                    <span class="prefs-version" title="Spectre version">v${APP_VERSION}</span>
                   </div>
                   <div class="prefs-section">Editor</div>
                   <div class="pref-row">

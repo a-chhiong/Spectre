@@ -34,7 +34,7 @@ export const quietScrollbarStyles = css`
   }
 
   *::-webkit-scrollbar-thumb {
-    background: transparent;
+    background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent);
     border: 2px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
@@ -43,20 +43,20 @@ export const quietScrollbarStyles = css`
   *:hover::-webkit-scrollbar-thumb,
   *:focus-within::-webkit-scrollbar-thumb,
   *.is-scrolling::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+    background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent);
     background-clip: padding-box;
   }
 
   @supports (-moz-appearance: none) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
+      scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent) transparent;
     }
 
     *:hover,
     *:focus-within,
     *.is-scrolling {
-      scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+      scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent) transparent;
     }
   }
 `;

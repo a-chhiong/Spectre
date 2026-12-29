@@ -1,0 +1,305 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="940" viewBox="0 0 920 940">
+  <defs>
+    <style>
+      .card { fill: #ffffff; stroke: #e3e6ea; stroke-width: 1; }
+      .bar { fill: #f7f8fa; }
+      .line { stroke: #e3e6ea; stroke-width: 1; }
+      .divider { stroke: #d7dce2; stroke-width: 1; }
+      .btn-active { fill: rgba(14, 165, 180, 0.13); }
+      .btn-hover { fill: #ebeef2; }
+      .menu-item { fill: transparent; }
+      .menu-checked { fill: rgba(14, 165, 180, 0.08); }
+      .section { font: 700 10px "Segoe UI", system-ui, sans-serif; fill: #8a93a0; letter-spacing: 0.08em; }
+      .caption { font: 600 11px "Segoe UI", system-ui, sans-serif; fill: #5b6471; }
+      .note { font: 500 10.5px "Segoe UI", system-ui, sans-serif; fill: #8a93a0; }
+      .path { font: 600 11.5px "Segoe UI", system-ui, sans-serif; fill: #1c2026; }
+      .meta { font: 600 11px "Segoe UI", system-ui, sans-serif; }
+      .add { fill: #0c7a52; }
+      .del { fill: #c53030; }
+      .menu-text { font: 500 11.5px "Segoe UI", system-ui, sans-serif; fill: #1c2026; }
+      .menu-text-checked { font: 600 11.5px "Segoe UI", system-ui, sans-serif; fill: #087f8c; }
+      .menu-text-danger { font: 600 11.5px "Segoe UI", system-ui, sans-serif; fill: #c53030; }
+      .menu-text-disabled { font: 500 11.5px "Segoe UI", system-ui, sans-serif; fill: #1c2026; }
+      .badge-u { fill: rgba(16, 185, 129, 0.13); }
+      .badge-m { fill: rgba(245, 158, 11, 0.13); }
+      .badge-a { fill: rgba(16, 185, 129, 0.13); }
+      .badge-text-u { font: 700 9.5px "Segoe UI", system-ui, sans-serif; fill: #0c7a52; }
+      .badge-text-m { font: 700 9.5px "Segoe UI", system-ui, sans-serif; fill: #d97706; }
+      .badge-text-a { font: 700 9.5px "Segoe UI", system-ui, sans-serif; fill: #0c7a52; }
+      .legend-label { font: 500 11px "Segoe UI", system-ui, sans-serif; fill: #1c2026; }
+      .legend-sub { font: 500 10px "Segoe UI", system-ui, sans-serif; fill: #8a93a0; }
+      .legend-head { font: 700 10px "Segoe UI", system-ui, sans-serif; fill: #8a93a0; letter-spacing: 0.06em; }
+    </style>
+
+    <symbol id="ic-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+    </symbol>
+    <symbol id="ic-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 19V5M5 12l7-7 7 7"/>
+    </symbol>
+    <symbol id="ic-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 5v14M19 12l-7 7-7-7"/>
+    </symbol>
+    <symbol id="ic-unified" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6h16M4 12h16M4 18h16"/>
+    </symbol>
+    <symbol id="ic-split" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2"/>
+      <path d="M12 4v16"/>
+    </symbol>
+    <symbol id="ic-space" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9v5h16V9"/>
+    </symbol>
+    <symbol id="ic-pilcrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 4v16M17 4v16M9 4h4a4 4 0 0 1 0 8h-2"/>
+    </symbol>
+    <symbol id="ic-wrap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6h16M4 12h12a3 3 0 0 1 0 6h-4M4 18h4"/>
+      <path d="M12 15l-3 3 3 3"/>
+    </symbol>
+    <symbol id="ic-whole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 6v12M5 9l3-3 3 3M5 15l3 3 3-3M15 6h5M15 12h5M15 18h5"/>
+    </symbol>
+    <symbol id="ic-ctx-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6h16M4 12h5M4 18h16M15 12h6"/>
+    </symbol>
+    <symbol id="ic-ctx-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6h16M4 12h3M4 18h16M15 12h6M18 9v6"/>
+    </symbol>
+    <symbol id="ic-more" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="5" cy="12" r="1.4"/>
+      <circle cx="12" cy="12" r="1.4"/>
+      <circle cx="19" cy="12" r="1.4"/>
+    </symbol>
+    <symbol id="ic-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+      <path d="M3 3v5h5M12 7v5l3 2"/>
+    </symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="11" height="11" rx="2"/>
+      <path d="M5 15V5a2 2 0 0 1 2-2h10"/>
+    </symbol>
+    <symbol id="ic-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+    </symbol>
+    <symbol id="ic-stage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 8v8M8 12h8"/>
+    </symbol>
+    <symbol id="ic-unstage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M8 12h8"/>
+    </symbol>
+    <symbol id="ic-discard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/>
+    </symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12l5 5L20 6"/>
+    </symbol>
+  </defs>
+
+  <!-- ===================== DIFF HEADER STATES ===================== -->
+  <text class="section" x="20" y="24">DIFF HEADER STATES</text>
+
+  <!-- 1. Unstaged · Unified active -->
+  <text class="caption" x="20" y="46">Unstaged · Unified active</text>
+  <rect class="bar" x="20" y="54" width="880" height="48"/>
+  <line class="line" x1="20" y1="101.5" x2="900" y2="101.5"/>
+  <rect class="badge-u" x="34" y="70" width="17" height="16" rx="4"/>
+  <text class="badge-text-u" x="42.5" y="81.5" text-anchor="middle">U</text>
+  <use href="#ic-file" x="60" y="73" width="14" height="14" style="color:#5b6471"/>
+  <text class="path" x="80" y="84">labs/local-changes.svg</text>
+  <text class="meta add" x="280" y="84">+63</text>
+  <text class="meta del" x="312" y="84">−0</text>
+  <!-- right cluster: all view controls on first level, no hunk arrows -->
+  <rect class="btn-active" x="611" y="66" width="24" height="24" rx="6"/>
+  <use href="#ic-unified" x="616" y="71" width="14" height="14" style="color:#087f8c"/>
+  <use href="#ic-split" x="642" y="71" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="669" y1="73" x2="669" y2="87"/>
+  <use href="#ic-space" x="683" y="71" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-pilcrow" x="709" y="71" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-wrap" x="735" y="71" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="762" y1="73" x2="762" y2="87"/>
+  <use href="#ic-whole" x="776" y="71" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-minus" x="802" y="71" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-plus" x="828" y="71" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="855" y1="73" x2="855" y2="87"/>
+  <use href="#ic-more" x="869" y="71" width="14" height="14" style="color:#5b6471"/>
+
+  <!-- 2. Split active · Ignore whitespace on · Word wrap disabled -->
+  <text class="caption" x="20" y="122">Split active · Ignore whitespace on · Word wrap disabled in Split</text>
+  <rect class="bar" x="20" y="130" width="880" height="48"/>
+  <line class="line" x1="20" y1="177.5" x2="900" y2="177.5"/>
+  <rect class="badge-m" x="34" y="146" width="17" height="16" rx="4"/>
+  <text class="badge-text-m" x="42.5" y="157.5" text-anchor="middle">M</text>
+  <use href="#ic-file" x="60" y="149" width="14" height="14" style="color:#5b6471"/>
+  <text class="path" x="80" y="160">labs/local-changes.svg</text>
+  <text class="meta add" x="280" y="160">+19</text>
+  <text class="meta del" x="312" y="160">−4</text>
+  <use href="#ic-unified" x="616" y="147" width="14" height="14" style="color:#5b6471"/>
+  <rect class="btn-active" x="637" y="142" width="24" height="24" rx="6"/>
+  <use href="#ic-split" x="642" y="147" width="14" height="14" style="color:#087f8c"/>
+  <line class="divider" x1="669" y1="149" x2="669" y2="163"/>
+  <rect class="btn-active" x="678" y="142" width="24" height="24" rx="6"/>
+  <use href="#ic-space" x="683" y="147" width="14" height="14" style="color:#087f8c"/>
+  <use href="#ic-pilcrow" x="709" y="147" width="14" height="14" style="color:#5b6471"/>
+  <g opacity="0.42">
+    <use href="#ic-wrap" x="735" y="147" width="14" height="14" style="color:#5b6471"/>
+  </g>
+  <line class="divider" x1="762" y1="149" x2="762" y2="163"/>
+  <use href="#ic-whole" x="776" y="147" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-minus" x="802" y="147" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-plus" x="828" y="147" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="855" y1="149" x2="855" y2="163"/>
+  <use href="#ic-more" x="869" y="147" width="14" height="14" style="color:#5b6471"/>
+
+  <!-- 3. Staged · Unified active -->
+  <text class="caption" x="20" y="198">Staged · same toolbar geometry · no file actions on the bar or in menu</text>
+  <rect class="bar" x="20" y="206" width="880" height="48"/>
+  <line class="line" x1="20" y1="253.5" x2="900" y2="253.5"/>
+  <rect class="badge-a" x="34" y="222" width="17" height="16" rx="4"/>
+  <text class="badge-text-a" x="42.5" y="233.5" text-anchor="middle">A</text>
+  <use href="#ic-file" x="60" y="225" width="14" height="14" style="color:#5b6471"/>
+  <text class="path" x="80" y="236">labs/local-changes.svg</text>
+  <text class="meta add" x="280" y="236">+63</text>
+  <text class="meta del" x="312" y="236">−0</text>
+  <rect class="btn-active" x="611" y="218" width="24" height="24" rx="6"/>
+  <use href="#ic-unified" x="616" y="223" width="14" height="14" style="color:#087f8c"/>
+  <use href="#ic-split" x="642" y="223" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="669" y1="225" x2="669" y2="239"/>
+  <use href="#ic-space" x="683" y="223" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-pilcrow" x="709" y="223" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-wrap" x="735" y="223" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="762" y1="225" x2="762" y2="239"/>
+  <use href="#ic-whole" x="776" y="223" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-minus" x="802" y="223" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-plus" x="828" y="223" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="855" y1="225" x2="855" y2="239"/>
+  <use href="#ic-more" x="869" y="223" width="14" height="14" style="color:#5b6471"/>
+
+  <!-- 4. Read-only commit diff · file navigation -->
+  <text class="caption" x="20" y="274">Read-only commit diff · file tree navigation (no arrows in header)</text>
+  <rect class="bar" x="20" y="282" width="880" height="48"/>
+  <line class="line" x1="20" y1="329.5" x2="900" y2="329.5"/>
+  <rect class="badge-m" x="34" y="298" width="17" height="16" rx="4"/>
+  <text class="badge-text-m" x="42.5" y="309.5" text-anchor="middle">M</text>
+  <use href="#ic-file" x="60" y="301" width="14" height="14" style="color:#5b6471"/>
+  <text class="path" x="80" y="312">packages/ui/git/git-graph-view.ts</text>
+  <text class="meta add" x="300" y="312">+12</text>
+  <text class="meta del" x="332" y="312">−3</text>
+  <rect class="btn-active" x="611" y="294" width="24" height="24" rx="6"/>
+  <use href="#ic-unified" x="616" y="299" width="14" height="14" style="color:#087f8c"/>
+  <use href="#ic-split" x="642" y="299" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="669" y1="301" x2="669" y2="315"/>
+  <use href="#ic-space" x="683" y="299" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-pilcrow" x="709" y="299" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-wrap" x="735" y="299" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="762" y1="301" x2="762" y2="315"/>
+  <use href="#ic-whole" x="776" y="299" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-minus" x="802" y="299" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-plus" x="828" y="299" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="855" y1="301" x2="855" y2="315"/>
+  <use href="#ic-more" x="869" y="299" width="14" height="14" style="color:#5b6471"/>
+
+  <!-- ===================== OVERFLOW MENU ===================== -->
+  <text class="section" x="20" y="368">OVERFLOW MENU · ACTIONS ONLY · NO VIEW-CONTROL DUPLICATES</text>
+
+  <text class="caption" x="20" y="388">Actions only · all view options live once on the bar</text>
+  <rect class="card" x="20" y="396" width="288" height="216" rx="8"/>
+
+  <use href="#ic-history" x="34" y="409" width="14" height="14" style="color:#5b6471"/>
+  <text class="menu-text" x="58" y="420.5">File History &amp; Blame</text>
+
+  <use href="#ic-copy" x="34" y="437" width="14" height="14" style="color:#5b6471"/>
+  <text class="menu-text" x="58" y="448.5">Copy unified diff</text>
+
+  <use href="#ic-open" x="34" y="465" width="14" height="14" style="color:#5b6471"/>
+  <text class="menu-text" x="58" y="476.5">Open in authoring workspace</text>
+
+  <line class="line" x1="32" y1="493" x2="296" y2="493"/>
+
+  <text class="legend-head" x="34" y="517">COMPACT ≤720px</text>
+  <text class="legend-sub" x="34" y="535">View controls remain on the bar at every width</text>
+  <text class="legend-sub" x="34" y="551">File info truncates first instead of duplicating</text>
+  <text class="legend-sub" x="34" y="567">Alt+↑/↓ jumps hunks; no hunk nav buttons</text>
+
+  <!-- Right panel: where file / hunk actions live -->
+  <text class="caption" x="324" y="388">Where file &amp; hunk actions live</text>
+  <rect class="card" x="324" y="396" width="288" height="344" rx="8"/>
+
+  <text class="legend-head" x="340" y="420">SIDEBAR FILE ROWS</text>
+  <text class="legend-label" x="340" y="442">Hover + / − on a file row</text>
+  <text class="legend-sub" x="340" y="458">Stage file / Unstage file</text>
+
+  <text class="legend-head" x="340" y="492">SIDEBAR SECTION HEADERS</text>
+  <text class="legend-label" x="340" y="514">Stage all / Unstage all</text>
+  <text class="legend-sub" x="340" y="530">Whole-section staging</text>
+
+  <text class="legend-head" x="340" y="564">DIFF HUNK ACTIONS</text>
+  <text class="legend-label" x="340" y="586">Stage / Unstage / Discard hunk</text>
+  <text class="legend-sub" x="340" y="602">Appears on hunk hover or line selection</text>
+
+  <line class="line" x1="340" y1="622" x2="596" y2="622"/>
+
+  <text class="legend-head" x="340" y="646">NOT ON THE BAR OR IN ⋯</text>
+  <text class="legend-sub" x="340" y="668">No Stage / Unstage / Discard file buttons</text>
+  <text class="legend-sub" x="340" y="684">Diff bar stays focused on reading &amp; view options</text>
+
+  <!-- Legend panel -->
+  <rect class="card" x="628" y="396" width="272" height="348" rx="8"/>
+  <text class="legend-head" x="644" y="420">BUTTON STATES</text>
+
+  <use href="#ic-split" x="649" y="438" width="14" height="14" style="color:#5b6471"/>
+  <text class="legend-label" x="680" y="449">Default — transparent, muted</text>
+
+  <rect class="btn-hover" x="644" y="469" width="24" height="24" rx="6"/>
+  <use href="#ic-split" x="649" y="474" width="14" height="14" style="color:#1c2026"/>
+  <text class="legend-label" x="680" y="485">Hover — subtle surface</text>
+
+  <rect class="btn-active" x="644" y="505" width="24" height="24" rx="6"/>
+  <use href="#ic-split" x="649" y="510" width="14" height="14" style="color:#087f8c"/>
+  <text class="legend-label" x="680" y="521">Active / pressed — soft accent</text>
+
+  <g opacity="0.42">
+    <use href="#ic-wrap" x="649" y="541" width="14" height="14" style="color:#5b6471"/>
+  </g>
+  <text class="legend-label" x="680" y="552">Disabled — 42% opacity</text>
+
+  <line class="divider" x1="659" y1="573" x2="659" y2="587"/>
+  <text class="legend-label" x="680" y="583">Group divider — 1 × 14px</text>
+
+  <text class="legend-head" x="644" y="618">GEOMETRY</text>
+  <text class="legend-sub" x="644" y="636">Controls 24px · radius 6px · icons 14px</text>
+  <text class="legend-sub" x="644" y="652">Toolbar height 32px · 1px group dividers</text>
+
+  <text class="legend-head" x="644" y="682">FIRST LEVEL</text>
+  <text class="legend-sub" x="644" y="700">Layout · whitespace · wrap</text>
+  <text class="legend-sub" x="644" y="716">Entire file · context ± on bar</text>
+  <text class="legend-sub" x="644" y="732">Alt+↑/↓ hunks · ⋯ history/copy/open</text>
+
+  <!-- ===================== COMPACT HEADER ===================== -->
+  <text class="section" x="20" y="844">COMPACT HEADER · ≤720px</text>
+  <text class="caption" x="20" y="862">Same first-level view controls stay visible · file info truncates · overflow keeps actions only</text>
+  <rect class="bar" x="20" y="870" width="880" height="48"/>
+  <line class="line" x1="20" y1="917.5" x2="900" y2="917.5"/>
+  <rect class="badge-m" x="34" y="886" width="17" height="16" rx="4"/>
+  <text class="badge-text-m" x="42.5" y="897.5" text-anchor="middle">M</text>
+  <use href="#ic-file" x="60" y="889" width="14" height="14" style="color:#5b6471"/>
+  <text class="path" x="80" y="900">labs/local-changes.svg</text>
+  <text class="meta add" x="280" y="900">+19</text>
+  <text class="meta del" x="312" y="900">−4</text>
+  <rect class="btn-active" x="611" y="882" width="24" height="24" rx="6"/>
+  <use href="#ic-unified" x="616" y="887" width="14" height="14" style="color:#087f8c"/>
+  <use href="#ic-split" x="642" y="887" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="669" y1="889" x2="669" y2="903"/>
+  <use href="#ic-space" x="683" y="887" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-pilcrow" x="709" y="887" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-wrap" x="735" y="887" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="762" y1="889" x2="762" y2="903"/>
+  <use href="#ic-whole" x="776" y="887" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-minus" x="802" y="887" width="14" height="14" style="color:#5b6471"/>
+  <use href="#ic-ctx-plus" x="828" y="887" width="14" height="14" style="color:#5b6471"/>
+  <line class="divider" x1="855" y1="889" x2="855" y2="903"/>
+  <use href="#ic-more" x="869" y="887" width="14" height="14" style="color:#5b6471"/>
+</svg>

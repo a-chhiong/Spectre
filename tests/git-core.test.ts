@@ -193,6 +193,18 @@ describe('packages/core/git parsers & security validators', () => {
 
     const tags = parseTags('v0.3.0\x1faaaa\x1ftag\x1fRelease 0.3\n');
     expect(tags[0].annotated).toBe(true);
+    expect(tags[0].sha).toBe('aaaa');
+    const peeledTags = parseTags(
+      'v0.3.5\x1ftag-object-sha\x1ftag\x1fRelease 0.3.5\x1f3e1b7198cfb411542d48044fd5f14f792f66d0fb\n'
+    );
+    expect(peeledTags[0].sha).toBe('3e1b7198cfb411542d48044fd5f14f792f66d0fb');
+    expect(peeledTags[0].shortSha).toBe('3e1b719');
+    expect(peeledTags[0].annotated).toBe(true);
+    const lightweightTags = parseTags(
+      'v0.3.8\x1fae0d91b8366a96980ade9c53f0646e93650166f2\x1fcommit\x1fRelease 0.3.8\x1f\n'
+    );
+    expect(lightweightTags[0].sha).toBe('ae0d91b8366a96980ade9c53f0646e93650166f2');
+    expect(lightweightTags[0].annotated).toBe(false);
 
     const stashes = parseStashes('stash@{0}\x1fOn main: wip\x1f2m ago\n');
     expect(stashes[0].branch).toBe('main');

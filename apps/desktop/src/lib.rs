@@ -136,6 +136,16 @@ pub struct ScannedWorkspaceEntry {
   pub content: String,
   pub updated_at: u64,
   pub disk_mtime_ms: Option<u64>,
+  pub size_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannedWorkspaceContent {
+  pub path: String,
+  pub content: String,
+  pub updated_at: u64,
+  pub disk_mtime_ms: Option<u64>,
 }
 
 fn system_time_to_ms(time: SystemTime) -> u64 {
@@ -201,6 +211,7 @@ fn walk_workspace_dir(
   dir: &Path,
   rel_prefix: &str,
   out: &mut Vec<ScannedWorkspaceEntry>,
+  include_content: bool,
 ) -> Result<(), String> {
   if out.len() >= MAX_SCAN_ENTRIES {
     return Ok(());
@@ -243,8 +254,9 @@ fn walk_workspace_dir(
         content: String::new(),
         updated_at: now_ms,
         disk_mtime_ms: None,
+        size_bytes: 0,
       });
-      walk_workspace_dir(&full_path, &rel_path, out)?;
+      walk_workspace_dir(&full_path, &rel_path, out, include_content)?;
     } else if ft.is_file() {
       let image_mime = raster_image_mime(&rel_path);
       if image_mime.is_none() && is_binary_scan_path(&rel_path) {
@@ -261,7 +273,9 @@ fn walk_workspace_dir(
         continue;
       }
       let mtime_ms = meta.modified().map(system_time_to_ms).unwrap_or(now_ms);
-      let content = if let Some(mime) = image_mime {
+      let content = if !include_content {
+        String::new()
+      } else if let Some(mime) = image_mime {
         let Ok(bytes) = fs::read(&full_path) else {
           continue;
         };
@@ -278,22 +292,138 @@ fn walk_workspace_dir(
         content,
         updated_at: mtime_ms,
         disk_mtime_ms: Some(mtime_ms),
+        size_bytes: len,
       });
     }
   }
   Ok(())
 }
 
-/// Scans a local workspace folder in a single native Rust pass, skipping heavy/ignored directories.
-#[tauri::command]
-fn scan_workspace_folder(root_path: String) -> Result<Vec<ScannedWorkspaceEntry>, String> {
+fn scan_workspace_folder_sync(
+  root_path: String,
+  include_content: bool,
+) -> Result<Vec<ScannedWorkspaceEntry>, String> {
   let root = Path::new(&root_path);
   if !root.is_dir() {
     return Err("FOLDER_NOT_FOUND".into());
   }
   let mut entries = Vec::new();
-  walk_workspace_dir(root, "", &mut entries)?;
+  walk_workspace_dir(root, "", &mut entries, include_content)?;
   Ok(entries)
+}
+
+fn normalize_scan_rel_path(raw: &str) -> Option<(String, PathBuf)> {
+  if raw.is_empty() || raw.contains('\0') || raw.starts_with('/') || raw.starts_with('\\') {
+    return None;
+  }
+  let normalized = raw.replace('\\', "/");
+  if normalized.len() >= 2 && normalized.as_bytes()[1] == b':' {
+    return None;
+  }
+  let mut rel = PathBuf::new();
+  let mut parts = Vec::new();
+  for part in normalized.split('/') {
+    if part.is_empty() || part == "." || part == ".." || part == ".git" {
+      return None;
+    }
+    parts.push(part);
+    rel.push(part);
+  }
+  if parts.is_empty() {
+    return None;
+  }
+  Some((parts.join("/"), rel))
+}
+
+fn read_workspace_files_sync(
+  root_path: String,
+  paths: Vec<String>,
+) -> Result<Vec<ScannedWorkspaceContent>, String> {
+  if paths.len() > 250 {
+    return Err("Too many files in one read batch.".into());
+  }
+  let root = Path::new(&root_path);
+  if !root.is_dir() {
+    return Err("FOLDER_NOT_FOUND".into());
+  }
+  let now_ms = system_time_to_ms(SystemTime::now());
+  let mut out = Vec::new();
+  for raw in paths {
+    let Some((rel_str, rel_path)) = normalize_scan_rel_path(&raw) else {
+      continue;
+    };
+    let full_path = root.join(&rel_path);
+    let Ok(meta) = fs::symlink_metadata(&full_path) else {
+      continue;
+    };
+    let ft = meta.file_type();
+    if !ft.is_file() || ft.is_symlink() {
+      continue;
+    }
+    let len = meta.len();
+    let image_mime = raster_image_mime(&rel_str);
+    if image_mime.is_none() && is_binary_scan_path(&rel_str) {
+      continue;
+    }
+    if image_mime.is_some() && len > MAX_SCAN_IMAGE_BYTES {
+      continue;
+    }
+    if len > MAX_SCAN_FILE_BYTES {
+      continue;
+    }
+    let mtime_ms = meta.modified().map(system_time_to_ms).unwrap_or(now_ms);
+    let content = if let Some(mime) = image_mime {
+      let Ok(bytes) = fs::read(&full_path) else {
+        continue;
+      };
+      format!("data:{mime};base64,{}", encode_base64(&bytes))
+    } else {
+      match fs::read_to_string(&full_path) {
+        Ok(text) => text,
+        Err(_) => continue,
+      }
+    };
+    out.push(ScannedWorkspaceContent {
+      path: rel_str,
+      content,
+      updated_at: mtime_ms,
+      disk_mtime_ms: Some(mtime_ms),
+    });
+  }
+  Ok(out)
+}
+
+/// Scans a local workspace folder in a single native Rust pass, skipping heavy/ignored directories.
+/// Runs off the main thread so large folders never freeze the window.
+#[tauri::command]
+async fn scan_workspace_folder(
+  root_path: String,
+) -> Result<Vec<ScannedWorkspaceEntry>, String> {
+  tauri::async_runtime::spawn_blocking(move || scan_workspace_folder_sync(root_path, true))
+    .await
+    .map_err(|e| format!("Workspace scan task failed: {e}"))?
+}
+
+/// Scans metadata only so large workspaces can hydrate file contents in small,
+/// event-loop-friendly IPC batches instead of one giant JSON payload.
+#[tauri::command]
+async fn scan_workspace_folder_meta(
+  root_path: String,
+) -> Result<Vec<ScannedWorkspaceEntry>, String> {
+  tauri::async_runtime::spawn_blocking(move || scan_workspace_folder_sync(root_path, false))
+    .await
+    .map_err(|e| format!("Workspace metadata scan task failed: {e}"))?
+}
+
+/// Reads a bounded batch of workspace file contents for progressive hydration.
+#[tauri::command]
+async fn read_workspace_files(
+  root_path: String,
+  paths: Vec<String>,
+) -> Result<Vec<ScannedWorkspaceContent>, String> {
+  tauri::async_runtime::spawn_blocking(move || read_workspace_files_sync(root_path, paths))
+    .await
+    .map_err(|e| format!("Workspace read task failed: {e}"))?
 }
 
 #[derive(Debug, Serialize)]
@@ -431,19 +561,26 @@ fn execute_git(
 
 /// Moves a file or folder to the system Trash / Recycle Bin instead of permanent deletion.
 #[tauri::command]
-fn move_to_trash(path: String) -> Result<(), String> {
-  trash::delete(&path).map_err(|e| e.to_string())
+async fn move_to_trash(path: String) -> Result<(), String> {
+  tauri::async_runtime::spawn_blocking(move || trash::delete(&path).map_err(|e| e.to_string()))
+    .await
+    .map_err(|e| format!("Trash task failed: {e}"))?
 }
 
 /// Executes an allow-listed non-interactive `git` command scoped to `cwd`.
+/// Runs on a blocking worker thread so git I/O never locks the Tauri event loop.
 #[tauri::command]
-fn git_exec(
+async fn git_exec(
   cwd: String,
   args: Vec<String>,
   stdin: Option<String>,
   optional_locks: bool,
 ) -> Result<GitExecResponse, String> {
-  execute_git(&cwd, &args, stdin.as_deref(), optional_locks)
+  tauri::async_runtime::spawn_blocking(move || {
+    execute_git(&cwd, &args, stdin.as_deref(), optional_locks)
+  })
+  .await
+  .map_err(|e| format!("Git task failed: {e}"))?
 }
 
 /// Opens a native OS terminal in the validated repository directory without shell interpolation.
@@ -613,9 +750,7 @@ fn parse_github_release_json(current: &str, body: &str) -> Result<UpdateCheckRes
   })
 }
 
-/// Checks GitHub Releases for a newer Spectre desktop version.
-#[tauri::command]
-fn check_for_update() -> Result<UpdateCheckResult, String> {
+fn check_for_update_sync() -> Result<UpdateCheckResult, String> {
   let current = env!("CARGO_PKG_VERSION");
   let user_agent = format!("Spectre-Desktop/{current}");
   let mut cmd = Command::new("curl");
@@ -648,6 +783,14 @@ fn check_for_update() -> Result<UpdateCheckResult, String> {
   }
   let stdout = String::from_utf8_lossy(&output.stdout);
   parse_github_release_json(current, &stdout)
+}
+
+/// Checks GitHub Releases for a newer Spectre desktop version without blocking the UI thread.
+#[tauri::command]
+async fn check_for_update() -> Result<UpdateCheckResult, String> {
+  tauri::async_runtime::spawn_blocking(check_for_update_sync)
+    .await
+    .map_err(|e| format!("Update check task failed: {e}"))?
 }
 
 /// Opens an allow-listed Spectre GitHub Releases URL in the default browser.
@@ -697,7 +840,9 @@ pub fn run() {
       open_native_terminal,
       check_for_update,
       open_external_url,
-      scan_workspace_folder
+      scan_workspace_folder,
+      scan_workspace_folder_meta,
+      read_workspace_files
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {
@@ -808,11 +953,45 @@ mod tests {
     fs::write(base.join("node_modules/pkg/a.js"), "skip").unwrap();
     fs::write(base.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
 
-    let entries = scan_workspace_folder(base.to_str().unwrap().to_string()).unwrap();
+    let entries =
+      scan_workspace_folder_sync(base.to_str().unwrap().to_string(), true).unwrap();
     let _ = fs::remove_dir_all(&base);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].path, "notes.md");
     assert_eq!(entries[0].entry_type, "file");
     assert_eq!(entries[0].content, "# hello\n");
+  }
+
+  #[test]
+  fn scans_metadata_then_reads_file_contents_in_batches() {
+    let base = std::env::temp_dir().join(format!(
+      "spectre-scan-batch-test-{}",
+      system_time_to_ms(SystemTime::now())
+    ));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join("src")).unwrap();
+    fs::write(base.join("src/a.txt"), "alpha\n").unwrap();
+    fs::write(base.join("b.txt"), "beta\n").unwrap();
+
+    let meta =
+      scan_workspace_folder_sync(base.to_str().unwrap().to_string(), false).unwrap();
+    let file_meta: Vec<_> = meta.iter().filter(|e| e.entry_type == "file").collect();
+    assert_eq!(file_meta.len(), 2);
+    assert!(file_meta.iter().all(|e| e.content.is_empty()));
+
+    let paths = vec!["src/a.txt".into(), "b.txt".into(), "../secret.txt".into()];
+    let contents = read_workspace_files_sync(
+      base.to_str().unwrap().to_string(),
+      paths,
+    )
+    .unwrap();
+    let _ = fs::remove_dir_all(&base);
+    assert_eq!(contents.len(), 2);
+    let map: HashMap<_, _> = contents
+      .into_iter()
+      .map(|entry| (entry.path, entry.content))
+      .collect();
+    assert_eq!(map.get("src/a.txt").map(String::as_str), Some("alpha\n"));
+    assert_eq!(map.get("b.txt").map(String::as_str), Some("beta\n"));
   }
 }

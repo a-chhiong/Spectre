@@ -1,7 +1,7 @@
 {
   "name": "spectre",
   "private": true,
-  "version": "0.3.8",
+  "version": "0.3.9",
   "type": "module",
   "scripts": {
     "dev": "npm --prefix apps/web run dev",
@@ -19,7 +19,9 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "sync:plantuml": "node tools/sync-plantuml.mjs",
     "tauri": "cd apps/desktop && tauri",
-    "tauri:check": "cargo check --manifest-path apps/desktop/Cargo.toml"
+    "tauri:check": "cargo check --manifest-path apps/desktop/Cargo.toml",
+    "tauri:app": "cd apps/desktop && tauri build --no-bundle",
+    "release:local": "node scripts/release-local.mjs"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.0",

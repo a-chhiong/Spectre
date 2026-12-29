@@ -30,3 +30,6 @@ dist-ssr
 # Tauri build artifacts
 apps/desktop/target
 apps/desktop/gen
+
+# Local release artifacts
+release

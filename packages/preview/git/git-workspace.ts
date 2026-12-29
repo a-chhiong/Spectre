@@ -80,6 +80,7 @@ export class SpectreGitWorkspace extends LitElement {
     branchFilters: { type: Array, state: true },
     hiddenRefs: { type: Array, state: true },
     sidebarExpanded: { type: Object, state: true },
+    showAllTags: { type: Boolean, state: true },
     selectedStashIdx: { type: Number, state: true },
     commitSubject: { type: String, state: true },
     commitBody: { type: String, state: true },
@@ -153,6 +154,7 @@ export class SpectreGitWorkspace extends LitElement {
   declare branchFilters: string[];
   declare hiddenRefs: string[];
   declare sidebarExpanded: Record<string, boolean>;
+  declare showAllTags: boolean;
   declare selectedStashIdx: number;
   declare commitSubject: string;
   declare commitBody: string;
@@ -273,6 +275,20 @@ export class SpectreGitWorkspace extends LitElement {
         flex-basis: 22px;
         border-width: 2px;
       }
+      .git-initial-loading {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg-chrome, #f7f8fa);
+      }
+      .git-initial-loading .git-loading-card {
+        width: min(360px, 100%);
+        border: 1px solid var(--border, #e3e6ea);
+        border-radius: 12px;
+        background: var(--bg-raised, #ffffff);
+      }
       .shell {
         display: grid;
         grid-template-columns: var(--git-sidebar-w, 260px) 5px minmax(0, 1fr);
@@ -292,8 +308,9 @@ export class SpectreGitWorkspace extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 2px;
+        width: 78px;
+        flex: 0 0 78px;
         height: 100%;
-        max-width: 82px;
         padding: 0 3px 0 5px;
         border: 0;
         border-right: 1px solid var(--border, #e3e6ea);
@@ -303,10 +320,12 @@ export class SpectreGitWorkspace extends LitElement {
         font-size: 10px;
         white-space: nowrap;
         cursor: pointer;
-        flex-shrink: 0;
+        overflow: hidden;
       }
       .search-field-btn:hover { color: var(--text, #1c2026); }
       .search-field-btn .search-field-label {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
       }
@@ -324,10 +343,17 @@ export class SpectreGitWorkspace extends LitElement {
         flex-direction: column;
         gap: 2px;
       }
-      .ref-list.tags-list {
-        max-height: 228px;
-        overflow-y: auto;
-        padding-right: 2px;
+      .tags-show-all {
+        display: block;
+        padding: 3px 8px 3px 28px;
+        color: var(--text-2, #5b6471);
+        font-size: 11px;
+        font-weight: 600;
+        text-align: left;
+      }
+      .tags-show-all:hover {
+        color: var(--text, #1c2026);
+        text-decoration: none;
       }
       .git-splitter {
         position: relative;
@@ -337,26 +363,6 @@ export class SpectreGitWorkspace extends LitElement {
         border-left: 1px solid var(--border, #e3e6ea);
         box-sizing: border-box;
         z-index: 5;
-      }
-      .git-splitter::after {
-        content: '';
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 4px;
-        height: 34px;
-        transform: translate(-50%, -50%);
-        border-radius: 999px;
-        background: var(--git-border-strong, #cbd2d9);
-        opacity: 0.55;
-        transition: opacity 0.12s ease, background 0.12s ease;
-        pointer-events: none;
-      }
-      .git-splitter:hover::after,
-      .git-splitter:focus-visible::after,
-      .git-splitter.dragging::after {
-        opacity: 1;
-        background: var(--accent, #0ea5b4);
       }
       .git-splitter:focus-visible {
         outline: 1px solid var(--accent, #0ea5b4);
@@ -514,7 +520,6 @@ export class SpectreGitWorkspace extends LitElement {
         font-size: 11px;
         outline: none;
       }
-      .search-field-btn,
       .filter-clear-btn {
         display: inline-grid;
         place-items: center;
@@ -527,7 +532,6 @@ export class SpectreGitWorkspace extends LitElement {
         color: var(--text-3, #8a93a0);
         cursor: pointer;
       }
-      .search-field-btn:hover,
       .filter-clear-btn:hover { background: var(--git-row-hover); color: var(--text, #1c2026); }
       .side-scroll {
         flex: 1;
@@ -619,26 +623,10 @@ export class SpectreGitWorkspace extends LitElement {
         background: var(--border, #e3e6ea);
         transition: background 0.12s ease;
       }
-      .changes-splitter-grip {
-        position: relative;
-        width: 34px;
-        height: 3px;
-        border-radius: 999px;
-        background: var(--border-strong, #cfd4db);
-        opacity: 0.7;
-        transition: opacity 0.12s ease, background 0.12s ease, width 0.12s ease;
-      }
       .changes-splitter:hover::before,
       .changes-splitter:focus-visible::before,
       .changes-splitter.dragging::before {
         background: var(--git-accent-border, rgba(14, 165, 180, 0.38));
-      }
-      .changes-splitter:hover .changes-splitter-grip,
-      .changes-splitter:focus-visible .changes-splitter-grip,
-      .changes-splitter.dragging .changes-splitter-grip {
-        opacity: 1;
-        background: var(--accent, #0ea5b4);
-        width: 44px;
       }
       .changes-splitter:focus-visible {
         box-shadow: inset 0 0 0 1px var(--git-accent-border, rgba(14, 165, 180, 0.38));
@@ -655,10 +643,8 @@ export class SpectreGitWorkspace extends LitElement {
         background: transparent;
         color: var(--text-2, #5b6471);
         font-family: inherit;
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: 11.5px;
+        font-weight: 600;
         cursor: pointer;
         text-align: left;
       }
@@ -1025,6 +1011,7 @@ export class SpectreGitWorkspace extends LitElement {
     this.branchFilters = [];
     this.hiddenRefs = [];
     this.sidebarExpanded = SpectreGitWorkspace.readSidebarSections();
+    this.showAllTags = false;
     this.selectedStashIdx = -1;
     this.commitSubject = '';
     this.commitBody = '';
@@ -1071,7 +1058,8 @@ export class SpectreGitWorkspace extends LitElement {
       branches: true,
       remotes: true,
       tags: false,
-      stashes: true,
+      stashes: false,
+      submodules: false,
       hidden: true
     };
     try {
@@ -1079,7 +1067,7 @@ export class SpectreGitWorkspace extends LitElement {
       if (!raw) return defaults;
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       if (!parsed || typeof parsed !== 'object') return defaults;
-      for (const key of ['branches', 'remotes', 'tags', 'stashes', 'hidden']) {
+      for (const key of ['branches', 'remotes', 'tags', 'stashes', 'submodules', 'hidden']) {
         if (typeof parsed[key] === 'boolean') defaults[key] = parsed[key] as boolean;
       }
     } catch {
@@ -1625,8 +1613,12 @@ export class SpectreGitWorkspace extends LitElement {
       files: GitFileEntry[];
     }
     const root: TreeNode = { dirs: new Map(), files: [] };
+    const seenPaths = new Set<string>();
     for (const entry of entries) {
-      const parts = entry.path.split('/').filter(Boolean);
+      const normalizedPath = entry.path.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (!normalizedPath || seenPaths.has(normalizedPath)) continue;
+      seenPaths.add(normalizedPath);
+      const parts = normalizedPath.split('/').filter(Boolean);
       let node = root;
       for (let i = 0; i < parts.length - 1; i++) {
         const seg = parts[i];
@@ -1673,7 +1665,6 @@ export class SpectreGitWorkspace extends LitElement {
             style="padding-left:${6 + depth * 12}px"
             @click=${() => void this.selectFile(entry.path, stagedSection)}
           >
-            <span class="file-status st-${entry.status}">${entry.status}</span>
             <span style="color:${formatColorForPath(entry.path)};display:inline-flex;">${formatIconForPath(entry.path, 'ic')}</span>
             <span class="file-name" title=${entry.path}>${baseName}</span>
             ${!conflictedSection
@@ -1720,7 +1711,6 @@ export class SpectreGitWorkspace extends LitElement {
                   <div class="section-head">
                     <span class="section-head-left">
                       <span>Conflicted</span>
-                      <span class="section-count">${conflicted.length}</span>
                     </span>
                     <span style="font-size:10.5px;font-weight:600;color:var(--git-warn);">Resolve</span>
                   </div>
@@ -1734,7 +1724,6 @@ export class SpectreGitWorkspace extends LitElement {
             <div class="section-head">
               <span class="section-head-left">
                 <span>Staged</span>
-                <span class="section-count">${stagedShown.length}</span>
               </span>
               <span style="font-size:10.5px;color:var(--text-3);">Merge index</span>
             </div>
@@ -1765,7 +1754,6 @@ export class SpectreGitWorkspace extends LitElement {
           <div class="section-head">
             <span class="section-head-left">
               <span>Unstaged</span>
-              <span class="section-count">${q ? `${unstagedShown.length}/${unstagedAll.length}` : unstagedShown.length}</span>
             </span>
             <button
               type="button"
@@ -1806,13 +1794,12 @@ export class SpectreGitWorkspace extends LitElement {
               // ignore
             }
           }}
-        ><span class="changes-splitter-grip" aria-hidden="true"></span></div>
+        ></div>
 
         <div class="file-section staged ${hasSplit ? 'has-split' : ''}">
           <div class="section-head">
             <span class="section-head-left">
               <span>Staged</span>
-              <span class="section-count">${q ? `${stagedShown.length}/${stagedAll.length}` : stagedShown.length}</span>
             </span>
             <button
               type="button"
@@ -1963,14 +1950,26 @@ export class SpectreGitWorkspace extends LitElement {
     }
 
     const remoteBranches = this.branches.filter((b) => b.isRemote && !this.isRefHidden(`remote:${b.name}`) && matches(b.name));
-    const visibleTags = this.tags.filter((t) => !this.isRefHidden(`tag:${t.name}`) && matches(t.name));
+    const remoteGroups = new Map<string, GitBranch[]>();
+    for (const b of remoteBranches) {
+      const remoteName = b.name.includes('/') ? b.name.split('/')[0] : b.name;
+      const list = remoteGroups.get(remoteName) || [];
+      list.push(b);
+      remoteGroups.set(remoteName, list);
+    }
+    const visibleTags = this.tags
+      .filter((t) => !this.isRefHidden(`tag:${t.name}`) && matches(t.name))
+      .slice()
+      .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: 'base' }));
+    const tagsExpanded = this.showAllTags || Boolean(q);
+    const shownTags = tagsExpanded ? visibleTags : visibleTags.slice(0, 10);
     const visibleStashes = this.stashes
       .map((s, idx) => ({ s, idx }))
       .filter(({ s }) => matches(s.message) || matches(s.branch) || matches(s.id));
 
     const branchRow = (b: GitBranch, shortLabel?: string, indent = false): TemplateResult => html`
       <div
-        class="ref-row ${b.isCurrent ? 'active' : ''}"
+        class="ref-row"
         @contextmenu=${(e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
@@ -1997,7 +1996,7 @@ export class SpectreGitWorkspace extends LitElement {
             }
           }}
         >
-          ${shellIcon('branch', 'ic')}
+          ${shellIcon(b.isCurrent ? 'check' : 'branch', 'ic')}
           <span class="file-name">${shortLabel || b.name}</span>
           ${b.ahead > 0 ? html`<span class="ref-meta">↑${b.ahead}</span>` : ''}
           ${b.behind > 0 ? html`<span class="ref-meta warn">↓${b.behind}</span>` : ''}
@@ -2014,7 +2013,6 @@ export class SpectreGitWorkspace extends LitElement {
         <button type="button" class="ref-section-btn" aria-expanded=${secOpen('branches') ? 'true' : 'false'} @click=${() => toggleSec('branches')}>
           ${shellIcon(secOpen('branches') ? 'chev-down' : 'chev-right', 'ic')}
           <span style="flex:1;">Branches</span>
-          <span class="section-count">${shownBranchCount}</span>
         </button>
         ${secOpen('branches')
           ? html`
@@ -2050,20 +2048,51 @@ export class SpectreGitWorkspace extends LitElement {
               <button type="button" class="ref-section-btn" aria-expanded=${secOpen('remotes') ? 'true' : 'false'} @click=${() => toggleSec('remotes')}>
                 ${shellIcon(secOpen('remotes') ? 'chev-down' : 'chev-right', 'ic')}
                 <span style="flex:1;">Remotes</span>
-                <span class="section-count">${remoteBranches.length}</span>
               </button>
               ${secOpen('remotes')
-                ? remoteBranches.length > 0
-                  ? remoteBranches.map((b) => html`
-                      <div class="ref-row">
-                        <button type="button" class="ref-row-main" @click=${() => this.toggleRefFilter(`remote:${b.name}`, false)}>
-                          ${shellIcon('cloud', 'ic')}
-                          <span class="file-name">${b.name}</span>
-                        </button>
-                        ${funnelBtn(`remote:${b.name}`)}
-                        ${eyeBtn(`remote:${b.name}`)}
-                      </div>
-                    `)
+                ? remoteGroups.size > 0
+                  ? Array.from(remoteGroups.entries()).map(([remoteName, list]) => {
+                      const groupOpen = q ? true : this.sidebarExpanded[`r:${remoteName}`] !== false;
+                      return html`
+                        <div class="ref-row">
+                          <button
+                            type="button"
+                            class="ref-row-main"
+                            aria-expanded=${groupOpen ? 'true' : 'false'}
+                            title="${remoteName} · Remote"
+                            @click=${() => {
+                              this.sidebarExpanded = { ...this.sidebarExpanded, [`r:${remoteName}`]: !groupOpen };
+                              this.persistSidebarSections();
+                            }}
+                          >
+                            ${shellIcon(groupOpen ? 'chev-down' : 'chev-right', 'ic')}
+                            ${shellIcon('cloud', 'ic')}
+                            <span class="file-name">${remoteName}</span>
+                          </button>
+                        </div>
+                        ${groupOpen
+                          ? list.map((b) => html`
+                              <div class="ref-row">
+                                <button
+                                  type="button"
+                                  class="ref-row-main"
+                                  style="padding-left:28px;"
+                                  title="${b.name} · Remote branch · Click to inspect"
+                                  @click=${() => {
+                                    this.setGitView('graph');
+                                    if (b.sha) void this.selectCommit(b.sha);
+                                  }}
+                                >
+                                  ${shellIcon('branch', 'ic')}
+                                  <span class="file-name">${b.name.slice(remoteName.length + 1) || b.name}</span>
+                                </button>
+                                ${funnelBtn(`remote:${b.name}`)}
+                                ${eyeBtn(`remote:${b.name}`)}
+                              </div>
+                            `)
+                          : ''}
+                      `;
+                    })
                   : html`<div class="file-section-empty">No remotes configured</div>`
                 : ''}
             </div>
@@ -2074,21 +2103,43 @@ export class SpectreGitWorkspace extends LitElement {
         <button type="button" class="ref-section-btn" aria-expanded=${secOpen('tags') ? 'true' : 'false'} @click=${() => toggleSec('tags')}>
           ${shellIcon(secOpen('tags') ? 'chev-down' : 'chev-right', 'ic')}
           <span style="flex:1;">Tags</span>
-          <span class="section-count">${visibleTags.length}</span>
         </button>
         ${secOpen('tags')
           ? visibleTags.length > 0
-            ? html`<div class="ref-list tags-list">${visibleTags.map((t) => html`
-                <div class="ref-row">
-                  <button type="button" class="ref-row-main" @click=${() => this.toggleRefFilter(`tag:${t.name}`, false)}>
-                    ${shellIcon('tag', 'ic')}
-                    <span class="file-name">${t.name}</span>
-                    ${this.capabilities.remotes && !t.pushed ? html`<span class="ref-meta warn">local</span>` : ''}
-                  </button>
-                  ${funnelBtn(`tag:${t.name}`)}
-                  ${eyeBtn(`tag:${t.name}`)}
-                </div>
-              `)}</div>`
+            ? html`
+                <div class="ref-list">${shownTags.map((t) => html`
+                  <div class="ref-row">
+                    <button
+                      type="button"
+                      class="ref-row-main"
+                      title="${t.name} · Tag · Click to inspect"
+                      @click=${() => {
+                        this.setGitView('graph');
+                        if (t.sha) void this.selectCommit(t.sha);
+                      }}
+                    >
+                      ${shellIcon('tag', 'ic')}
+                      <span class="file-name">${t.name}</span>
+                      ${this.capabilities.remotes && !t.pushed ? html`<span class="ref-meta warn">local</span>` : ''}
+                    </button>
+                    ${funnelBtn(`tag:${t.name}`)}
+                    ${eyeBtn(`tag:${t.name}`)}
+                  </div>
+                `)}</div>
+                ${visibleTags.length > 10 && !q
+                  ? shownTags.length < visibleTags.length
+                    ? html`<button
+                        type="button"
+                        class="link-btn tags-show-all"
+                        @click=${() => (this.showAllTags = true)}
+                      >Show all tags (${visibleTags.length})</button>`
+                    : html`<button
+                        type="button"
+                        class="link-btn tags-show-all"
+                        @click=${() => (this.showAllTags = false)}
+                      >Show less</button>`
+                  : ''}
+              `
             : html`<div class="file-section-empty">No tags</div>`
           : ''}
       </div>
@@ -2097,7 +2148,6 @@ export class SpectreGitWorkspace extends LitElement {
         <button type="button" class="ref-section-btn" aria-expanded=${secOpen('stashes') ? 'true' : 'false'} @click=${() => toggleSec('stashes')}>
           ${shellIcon(secOpen('stashes') ? 'chev-down' : 'chev-right', 'ic')}
           <span style="flex:1;">Stashes</span>
-          <span class="section-count">${visibleStashes.length}</span>
         </button>
         ${secOpen('stashes')
           ? visibleStashes.length > 0
@@ -2118,6 +2168,16 @@ export class SpectreGitWorkspace extends LitElement {
                 </div>
               `)
             : html`<div class="file-section-empty">No stashes</div>`
+          : ''}
+      </div>
+
+      <div>
+        <button type="button" class="ref-section-btn" aria-expanded=${secOpen('submodules') ? 'true' : 'false'} @click=${() => toggleSec('submodules')}>
+          ${shellIcon(secOpen('submodules') ? 'chev-down' : 'chev-right', 'ic')}
+          <span style="flex:1;">Submodules</span>
+        </button>
+        ${secOpen('submodules')
+          ? html`<div class="file-section-empty">No submodules in this repository</div>`
           : ''}
       </div>
 
@@ -2642,14 +2702,44 @@ export class SpectreGitWorkspace extends LitElement {
     const bpq = this.branchPopoverFilter.trim().toLowerCase();
     const switcherBranches = this.branches.filter((b) => !b.isRemote && (!bpq || b.name.toLowerCase().includes(bpq)));
 
+    // First repository scan: a single calm centered loader instead of an empty
+    // shell plus duplicate top-right notice.
+    if (!this.repoInitialized && this.busy) {
+      return html`
+        ${this.gitError
+          ? html`
+              <div class="git-notices" aria-live="polite">
+                <div class="git-notice is-error" role="alert">
+                  <span style="min-width:0;overflow-wrap:anywhere;">${this.gitError}</span>
+                  <button type="button" class="btn xs" @click=${() => void gitService.refreshAll()}>Retry</button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label="Dismiss Git error"
+                    @click=${() => gitService.lastError$.next(null)}
+                  >${shellIcon('close', 'ic')}</button>
+                </div>
+              </div>
+            `
+          : ''}
+        <div class="git-initial-loading" role="status" aria-live="polite">
+          <div class="empty-card git-loading-card">
+            <span class="git-spinner" aria-hidden="true"></span>
+            <strong>Reading repository…</strong>
+            <span>Scanning Git metadata and changed files. Large native .git folders may take a few seconds.</span>
+          </div>
+        </div>
+      `;
+    }
+
     return html`
-      ${this.busy || this.gitError
+      ${(this.busy && this.repoInitialized) || this.gitError
         ? html`
             <div class="git-notices" aria-live="polite">
-              ${this.busy
+              ${this.busy && this.repoInitialized
                 ? html`<div class="git-notice" role="status">
                     <span class="git-spinner" aria-hidden="true"></span>
-                    <span>${this.repoInitialized ? 'Refreshing repository…' : 'Reading repository…'}</span>
+                    <span>Refreshing repository…</span>
                   </div>`
                 : ''}
               ${this.gitError

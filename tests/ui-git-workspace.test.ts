@@ -173,6 +173,43 @@ describe('Git UI Lit components', () => {
       ? graphStyles.map(String).join('')
       : String(graphStyles ?? '');
     expect(graphCss).toMatch(/\.graph-h-splitter\s*\{[^}]*flex:\s*0 0 1px/);
+    expect(graphCss).not.toMatch(/\.graph-h-splitter::after/);
+    // Unified top bar replaces the old duplicate detail strip and hosts all three tabs.
+    expect(el.renderRoot.querySelector('.detail > .strip')).toBeNull();
+    expect(el.renderRoot.querySelectorAll('.graph-topbar .git-tab')).toHaveLength(3);
+    const tabTexts = Array.from(el.renderRoot.querySelectorAll('.graph-topbar .git-tab')).map((t) =>
+      t.textContent?.trim()
+    );
+    expect(tabTexts[0]).toContain('Graph');
+    expect(tabTexts[1]).toBe('Commit');
+    expect(tabTexts[2]).toContain('Changes');
+    const graphTab = el.renderRoot.querySelectorAll<HTMLButtonElement>('.graph-topbar .git-tab')[0];
+    graphTab.click();
+    await el.updateComplete;
+    expect(el.graphOnly).toBe(true);
+    expect(el.renderRoot.querySelector('.split.graph-only')).not.toBeNull();
+    const graphFocusBtn = el.renderRoot.querySelector<HTMLButtonElement>(
+      'button[aria-label="Focus commit graph"]'
+    );
+    expect(graphFocusBtn).not.toBeNull();
+    expect(graphFocusBtn!.disabled).toBe(false);
+    const changesTab = el.renderRoot.querySelectorAll<HTMLButtonElement>('.graph-topbar .git-tab')[2];
+    changesTab.click();
+    await el.updateComplete;
+    expect(el.graphOnly).toBe(false);
+    expect(el.detailTab).toBe('changes');
+    expect(el.renderRoot.querySelector('.split.graph-only')).toBeNull();
+    expect(el.renderRoot.querySelector('button[aria-label="Focus changes"]')).not.toBeNull();
+    const commitTab = el.renderRoot.querySelectorAll<HTMLButtonElement>('.graph-topbar .git-tab')[1];
+    commitTab.click();
+    await el.updateComplete;
+    expect(el.detailTab).toBe('commit');
+    expect(el.graphOnly).toBe(false);
+    expect(el.renderRoot.querySelector('button[aria-label="Focus commit details"]')).not.toBeNull();
+    // Horizontal scroll + column width minimum for reaching off-screen resizers.
+    expect(graphCss).toMatch(/\.list\s*\{[^}]*overflow-x:\s*auto/);
+    expect(graphCss).toMatch(/min-width:\s*var\(--graph-min-w/);
+    expect(el.style.getPropertyValue('--graph-min-w')).toContain('px');
 
     // Expand file diff inline in Commit tab
     const fileRow = el.renderRoot.querySelector('.commit-file-row') as HTMLElement;
@@ -217,24 +254,27 @@ describe('Git UI Lit components', () => {
     for (const label of [
       'Ignore whitespace',
       'Show whitespace characters',
+      'Split diff',
       'Word wrap',
       'Decrease context lines',
       'Increase context lines',
-      'Show entire file',
-      'Split diff'
+      'Show entire file'
     ]) {
-      const btn = changesDiff.renderRoot.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+      const btn = changesDiff.renderRoot.querySelector(
+        `.direct-tools button[aria-label="${label}"]`
+      ) as HTMLButtonElement;
       expect(btn).not.toBeNull();
       btn.click();
+      await changesDiff.updateComplete;
     }
     expect(seenKeys).toEqual([
       'ignoreWhitespace',
       'showWhitespace',
+      'sideBySide',
       'wordWrap',
       'contextDelta',
       'contextDelta',
-      'entireFile',
-      'sideBySide'
+      'entireFile'
     ]);
   });
 
@@ -258,9 +298,9 @@ describe('Git UI Lit components', () => {
     expect(gapRows[0].textContent).toContain('unchanged line');
     expect(gapRows[0].getAttribute('title')).toBe('Show entire file');
 
-    // Next hunk button highlights hovered hunk in unwrapped side-by-side mode
-    const nextBtn = el.renderRoot.querySelector('button[aria-label="Next hunk"]') as HTMLButtonElement;
-    nextBtn.click();
+    // Alt+ArrowDown highlights the next hunk in unwrapped side-by-side mode (no header buttons)
+    expect(el.renderRoot.querySelector('button[aria-label="Next hunk"]')).toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }));
     await el.updateComplete;
     expect(el.hoveredHunkId).toBe(hunks[1].id);
 
@@ -306,9 +346,10 @@ describe('Git UI Lit components', () => {
     expect(blocks[1].querySelectorAll('.diff-line').length).toBeGreaterThanOrEqual(5);
     expect(blocks[1].querySelectorAll('.diff-line').length).toBeLessThanOrEqual(7);
 
-    // Next hunk button is enabled despite hunks.length === 1
-    const nextBtn = el.renderRoot.querySelector('button[aria-label="Next hunk"]') as HTMLButtonElement;
-    expect(nextBtn.disabled).toBe(false);
+    // Keyboard hunk navigation works across clustered change blocks even with one hunk.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }));
+    await el.updateComplete;
+    expect(el.activeHunkIdx).toBe(1);
 
     // Clicking Stage inside cluster 1 emits stage-lines with ONLY cluster 1's changed indices
     let stagedIndices: number[] = [];

@@ -220,6 +220,18 @@ export class CliGitProvider implements GitProvider {
     this.assertOk(res, 'git clone failed.');
   }
 
+  private async readGitStateFile(relPath: string): Promise<string | null> {
+    if (!this.fileOps?.readText) return null;
+    try {
+      const content = await this.fileOps.readText(relPath);
+      if (typeof content !== 'string') return null;
+      const trimmed = content.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async detectPausedOperation(): Promise<{ paused: GitPausedOperation | null; mergeMsg?: string }> {
     const checks: Array<{ kind: GitPausedOperation['kind']; ref: string }> = [
       { kind: 'merge', ref: 'MERGE_HEAD' },
@@ -227,8 +239,44 @@ export class CliGitProvider implements GitProvider {
       { kind: 'cherry-pick', ref: 'CHERRY_PICK_HEAD' },
       { kind: 'revert', ref: 'REVERT_HEAD' }
     ];
-    for (const c of checks) {
-      const res = await this.runRead(['rev-parse', '--verify', '--quiet', c.ref], true, true);
+
+    // Fast path: read the state files directly instead of spawning up to four
+    // git processes on every status refresh. Falls back to parallel rev-parse
+    // checks for worktrees/submodules where .git is a gitdir pointer file.
+    if (this.fileOps?.readText) {
+      const head = await this.readGitStateFile('.git/HEAD');
+      if (head !== null) {
+        const states = await Promise.all(
+          checks.map((c) => this.readGitStateFile(`.git/${c.ref}`))
+        );
+        for (let i = 0; i < checks.length; i++) {
+          const raw = states[i];
+          if (!raw) continue;
+          const c = checks[i];
+          let mergeMsg: string | undefined;
+          if (c.kind === 'merge') {
+            const msg = await this.readGitStateFile('.git/MERGE_MSG');
+            if (msg) mergeMsg = msg;
+          }
+          return {
+            paused: {
+              kind: c.kind,
+              target: raw.split(/\r?\n/)[0].trim().slice(0, 7)
+            },
+            mergeMsg
+          };
+        }
+        return { paused: null };
+      }
+    }
+
+    const results = await Promise.all(
+      checks.map(async (c) => ({
+        c,
+        res: await this.runRead(['rev-parse', '--verify', '--quiet', c.ref], true, true)
+      }))
+    );
+    for (const { c, res } of results) {
       if (res.exitCode === 0 && res.stdout.trim()) {
         let mergeMsg: string | undefined;
         if (c.kind === 'merge' && this.fileOps?.readText) {
@@ -248,26 +296,36 @@ export class CliGitProvider implements GitProvider {
   }
 
   async getStatus(): Promise<GitStatus> {
-    const isRepository = await this.isRepo();
-    if (!isRepository) {
-      return {
-        isRepo: false,
-        branch: '',
-        ahead: 0,
-        behind: 0,
-        diverged: false,
-        detachedHead: null,
-        paused: null,
-        files: [],
-        dirtyCount: 0,
-        stagedCount: 0,
-        unstagedCount: 0,
-        conflictedCount: 0
-      };
+    // Single git spawn: status itself tells us whether cwd is a work tree.
+    const res = await this.runRead(
+      ['status', '--porcelain=v2', '--branch', '-z'],
+      true,
+      true
+    );
+    if (res.exitCode !== 0) {
+      const err = `${res.stderr}\n${res.stdout}`.toLowerCase();
+      if (
+        err.includes('not a git repository') ||
+        err.includes('must be run in a work tree') ||
+        err.includes('not a working tree')
+      ) {
+        return {
+          isRepo: false,
+          branch: '',
+          ahead: 0,
+          behind: 0,
+          diverged: false,
+          detachedHead: null,
+          paused: null,
+          files: [],
+          dirtyCount: 0,
+          stagedCount: 0,
+          unstagedCount: 0,
+          conflictedCount: 0
+        };
+      }
+      this.assertOk(res, 'Failed to read repository status.');
     }
-
-    const res = await this.runRead(['status', '--porcelain=v2', '--branch', '-z'], true);
-    this.assertOk(res, 'Failed to read repository status.');
     const status = parseStatusPorcelainV2(res.stdout);
     const { paused, mergeMsg } = await this.detectPausedOperation();
     status.paused = paused;
@@ -740,7 +798,12 @@ export class CliGitProvider implements GitProvider {
 
   async getTags(): Promise<GitTag[]> {
     const res = await this.runRead(
-      ['tag', '-l', '--format=%(refname:short)\x1f%(objectname)\x1f%(objecttype)\x1f%(contents:subject)'],
+      [
+        'tag',
+        '-l',
+        '--sort=-creatordate',
+        '--format=%(refname:short)\x1f%(objectname)\x1f%(objecttype)\x1f%(contents:subject)\x1f%(*objectname)'
+      ],
       true
     );
     if (res.exitCode !== 0) return [];

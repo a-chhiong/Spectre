@@ -28,6 +28,19 @@ async function mountDiff(props: Partial<SpectreGitDiff> = {}): Promise<SpectreGi
   return el;
 }
 
+async function openDiffMenu(el: SpectreGitDiff): Promise<void> {
+  if (!el.renderRoot.querySelector('.tools-menu')) {
+    (el.renderRoot.querySelector('button[aria-label="More diff actions"]') as HTMLButtonElement).click();
+    await el.updateComplete;
+  }
+}
+
+function diffMenuItem(el: SpectreGitDiff, label: string): HTMLButtonElement {
+  return el.renderRoot.querySelector(
+    `.tools-menu button[aria-label="${label}"]`
+  ) as HTMLButtonElement;
+}
+
 async function mountGraph(props: Partial<SpectreGitGraph> = {}): Promise<SpectreGitGraph> {
   const el = document.createElement('spectre-git-graph') as SpectreGitGraph;
   Object.assign(el, props);
@@ -78,8 +91,12 @@ describe('spectre-git-diff interactions', () => {
 
     const history = collectEvents<{ path: string }>(el, 'open-history');
     const openFile = collectEvents<{ path: string }>(el, 'open-file');
-    (el.renderRoot.querySelector('button[aria-label="File history and blame"]') as HTMLButtonElement).click();
-    (el.renderRoot.querySelector('button[aria-label="Open file in authoring workspace"]') as HTMLButtonElement).click();
+    await openDiffMenu(el);
+    diffMenuItem(el, 'File history and blame').click();
+    await el.updateComplete;
+    await openDiffMenu(el);
+    diffMenuItem(el, 'Open file in authoring workspace').click();
+    await el.updateComplete;
     expect(history).toEqual([{ path: 'src/app.ts' }]);
     expect(openFile).toEqual([{ path: 'src/app.ts' }]);
 
@@ -88,37 +105,85 @@ describe('spectre-git-diff interactions', () => {
       configurable: true,
       value: { writeText }
     });
-    (el.renderRoot.querySelector('button[aria-label="Copy unified diff"]') as HTMLButtonElement).click();
+    await openDiffMenu(el);
+    diffMenuItem(el, 'Copy unified diff').click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('RAWDIFF'));
   });
 
-  it('uses the shared quiet scrollbar and flat accent hunk styling', async () => {
+  it('uses the shared quiet scrollbar and grey non-selectable hunk headers', async () => {
     const styles = (customElements.get('spectre-git-diff') as unknown as { styles?: unknown }).styles;
     const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
     expect(css).toContain('*::-webkit-scrollbar');
     expect(css).toContain('@supports (-moz-appearance: none)');
     expect(css).not.toContain('@supports not selector(::-webkit-scrollbar)');
-    expect(css).toMatch(/\.hunk-head\s*\{[^}]*color:\s*var\(--accent-fg/);
+    expect(css).toMatch(/\.hunk-head\s*\{[^}]*color:\s*var\(--text-3/);
+    expect(css).toMatch(/\.hunk-head\s*\{[^}]*user-select:\s*none/);
+    expect(css).toMatch(/\.sbs-hunk-hdr\s*\{[^}]*color:\s*var\(--text-3/);
+    expect(css).toMatch(/\.sbs-hunk-hdr\s*\{[^}]*user-select:\s*none/);
+    expect(css).toMatch(/\.tok-str\s*\{\s*color:\s*#b45309/);
+    expect(css).toMatch(/\.tok-key\s*\{\s*color:\s*#0e7490/);
+    expect(css).toMatch(/\.hunk\.staged\s*\{\s*background:\s*transparent/);
     expect(css).toMatch(/\.diff-gap-row\s*\{[^}]*background:\s*transparent/);
     expect(css).not.toMatch(/\.diff-gap-row\s*\{[^}]*border-top:\s*1px dashed/);
+    expect(css).not.toMatch(/repeating-linear-gradient/);
+    expect(css).toMatch(/\.sbs-pane\s*\{[^}]*overscroll-behavior:\s*contain/);
+    expect(css).toMatch(/\.scroll\s*\{[^}]*overscroll-behavior:\s*contain/);
+    expect(css).toMatch(/\*::-webkit-scrollbar-thumb\s*\{[^}]*color-mix\(/);
+    // Hunk hover highlight is a full overlay border above sticky gutters (all four edges).
+    expect(css).not.toMatch(/\.hunk\s*\{[^}]*outline:/);
+    expect(css).toMatch(
+      /\.hunk::after,\s*\.change-block::after,\s*\.sbs-hunk-block::after,\s*\.sbs-change-block::after\s*\{[^}]*inset:\s*0;[^}]*border:\s*1px solid transparent;[^}]*pointer-events:\s*none;[^}]*z-index:\s*5;/
+    );
+    expect(css).toMatch(/\.hunk:hover::after[^{]*\{[^}]*border-color:\s*var\(--accent/);
+    expect(css).not.toMatch(/\.sbs-pane\.(left|right)[^{]*box-shadow:\s*inset/);
   });
 
-  it('clarifies split/wrap conflict, navigates changed files, and opens overflowing diff menu', async () => {
+  it('keeps file stage/discard actions out of the diff bar and overflow menu', async () => {
+    const el = await mountDiff({ diff: makeDiff('src/app.ts') });
+    expect(el.renderRoot.querySelector('.file-actions')).toBeNull();
+    expect(el.renderRoot.querySelector('button[aria-label="Previous hunk"]')).toBeNull();
+    expect(el.renderRoot.querySelector('button[aria-label="Next hunk"]')).toBeNull();
+    expect(el.renderRoot.querySelector('.file-nav')).toBeNull();
+    await openDiffMenu(el);
+    const menuText = el.renderRoot.querySelector('.tools-menu')?.textContent || '';
+    expect(menuText).not.toContain('Stage file');
+    expect(menuText).not.toContain('Unstage file');
+    expect(menuText).not.toContain('Discard');
+    // View controls live only on the bar, never duplicated inside the overflow menu.
+    expect(menuText).not.toContain('Unified diff');
+    expect(menuText).not.toContain('Split diff');
+    expect(menuText).not.toContain('Show entire file');
+    expect(menuText).not.toContain('context lines');
+    expect(menuText).toContain('File History & Blame');
+    expect(menuText).toContain('Copy unified diff');
+    expect(menuText).toContain('Open in authoring workspace');
+  });
+
+  it('clarifies split/wrap conflict, exposes view controls on the bar, and opens overflowing diff menu', async () => {
     const el = await mountDiff({
       diff: makeDiff('src/app.ts'),
-      wordWrap: true,
-      fileNavIndex: 1,
-      fileNavCount: 3
+      wordWrap: true
     });
-    const nav = collectEvents<{ delta: number }>(el, 'file-nav');
     expect(el.renderRoot.querySelector('.file-path-dir')?.textContent).toBe('src/');
     expect(el.renderRoot.querySelector('.file-path-name')?.textContent).toBe('app.ts');
-    expect(el.renderRoot.querySelector('.file-nav-count')?.textContent).toBe('2 of 3');
-    (el.renderRoot.querySelector('button[aria-label="Next changed file"]') as HTMLButtonElement).click();
-    (el.renderRoot.querySelector('button[aria-label="Previous changed file"]') as HTMLButtonElement).click();
-    expect(nav).toEqual([{ delta: 1 }, { delta: -1 }]);
 
-    const splitBtn = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!;
+    // All view controls stay directly on the diff bar; the overflow menu mirrors them for compact layouts.
+    for (const label of [
+      'Unified diff',
+      'Split diff',
+      'Ignore whitespace',
+      'Show whitespace characters',
+      'Word wrap',
+      'Show entire file',
+      'Decrease context lines',
+      'Increase context lines'
+    ]) {
+      expect(el.renderRoot.querySelector(`.direct-tools button[aria-label="${label}"]`)).not.toBeNull();
+    }
+
+    const directBtn = (label: string) =>
+      el.renderRoot.querySelector<HTMLButtonElement>(`.direct-tools button[aria-label="${label}"]`)!;
+    const splitBtn = directBtn('Split diff');
     expect(splitBtn.disabled).toBe(true);
     expect(splitBtn.getAttribute('aria-pressed')).toBe('false');
     expect(splitBtn.title).toContain('word wrap');
@@ -126,20 +191,18 @@ describe('spectre-git-diff interactions', () => {
     el.wordWrap = false;
     el.sideBySide = false;
     await el.updateComplete;
-    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Unified diff"]')!).getAttribute('aria-pressed')).toBe('true');
-    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!).getAttribute('aria-pressed')).toBe('false');
+    expect(directBtn('Unified diff').getAttribute('aria-pressed')).toBe('true');
+    expect(directBtn('Split diff').getAttribute('aria-pressed')).toBe('false');
 
     el.sideBySide = true;
     await el.updateComplete;
-    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Split diff"]')!).getAttribute('aria-pressed')).toBe('true');
-    expect((el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Word wrap"]')!).disabled).toBe(true);
+    expect(directBtn('Split diff').getAttribute('aria-pressed')).toBe('true');
+    expect(directBtn('Word wrap').disabled).toBe(true);
 
     // Overflow menu opens from the "..." trigger and closes after choosing an action.
-    const trigger = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="More diff actions"]')!;
-    trigger.click();
-    await el.updateComplete;
+    await openDiffMenu(el);
     expect(el.renderRoot.querySelector('.tools-menu')).not.toBeNull();
-    expect(el.renderRoot.querySelector('.tools-menu')?.textContent).toContain('Show entire file');
+    expect(el.renderRoot.querySelector('.tools-menu')?.textContent).not.toContain('Show entire file');
     const menuCopy = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.tools-menu-item')).find((b) =>
       b.textContent?.includes('Copy unified diff')
     )!;
@@ -148,39 +211,67 @@ describe('spectre-git-diff interactions', () => {
     expect(el.overflowOpen).toBe(false);
   });
 
+  it('syncs side-by-side panes without scroll echo or staircase empty stripes', async () => {
+    const hunks = makeDiff('src/app.ts').hunks;
+    const el = await mountDiff({
+      diff: { ...makeDiff('src/app.ts'), hunks },
+      sideBySide: true,
+      wordWrap: false
+    });
+    const panes = el.renderRoot.querySelectorAll<HTMLElement>('.sbs-pane');
+    expect(panes).toHaveLength(2);
+    const left = panes[0];
+    const right = panes[1];
+
+    left.scrollTop = 120;
+    left.dispatchEvent(new Event('scroll'));
+    expect(right.scrollTop).toBe(120);
+
+    // A delayed echo scroll event from the follower must not bounce back to the source.
+    right.scrollTop = 80;
+    right.dispatchEvent(new Event('scroll'));
+    expect(left.scrollTop).toBe(120);
+
+    // Moving the wheel to the other pane makes it the active scroll source.
+    right.dispatchEvent(new Event('wheel', { bubbles: true }));
+    right.scrollTop = 40;
+    right.dispatchEvent(new Event('scroll'));
+    expect(left.scrollTop).toBe(40);
+  });
+
   it('emits diff-option events for toolbar toggles and clamps context controls', async () => {
     const el = await mountDiff({ diff: makeDiff(), contextLines: 3 });
     const emitted = collectEvents<Record<string, any>>(el, 'diff-option');
-    const click = (label: string) =>
-      (el.renderRoot.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement).click();
+    const directBtn = (label: string) =>
+      el.renderRoot.querySelector<HTMLButtonElement>(`.direct-tools button[aria-label="${label}"]`)!;
+    const click = async (label: string) => {
+      directBtn(label).click();
+      await el.updateComplete;
+    };
 
-    click('Ignore whitespace');
-    click('Show whitespace characters');
-    click('Word wrap');
-    click('Decrease context lines');
-    click('Increase context lines');
-    click('Show entire file');
-    click('Split diff');
+    await click('Ignore whitespace');
+    await click('Show whitespace characters');
+    await click('Split diff');
+    await click('Word wrap');
+    await click('Decrease context lines');
+    await click('Increase context lines');
+    await click('Show entire file');
     expect(emitted).toEqual([
       { key: 'ignoreWhitespace' },
       { key: 'showWhitespace', value: true },
+      { key: 'sideBySide' },
       { key: 'wordWrap', value: true },
       { key: 'contextDelta', delta: -1 },
       { key: 'contextDelta', delta: 1 },
-      { key: 'entireFile' },
-      { key: 'sideBySide' }
+      { key: 'entireFile' }
     ]);
 
     el.contextLines = 0;
     await el.updateComplete;
-    expect(
-      (el.renderRoot.querySelector('button[aria-label="Decrease context lines"]') as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(directBtn('Decrease context lines').disabled).toBe(true);
     el.contextLines = 20;
     await el.updateComplete;
-    expect(
-      (el.renderRoot.querySelector('button[aria-label="Increase context lines"]') as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(directBtn('Increase context lines').disabled).toBe(true);
   });
 
   it('selects changed lines, stages selection, and requires 2-step discard confirmation', async () => {
@@ -367,12 +458,14 @@ describe('spectre-git-graph interactions', () => {
     // No fake modal dialog exists anymore.
     expect(el.renderRoot.querySelector('dialog.commit-dlg')).toBeNull();
 
-    // Double click expands the inline commit detail review.
+    // Double click expands the inline commit detail review in focus mode.
     rows[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await el.updateComplete;
     expect(el.detailExpanded).toBe(true);
     expect(el.classList.contains('is-detail-focused')).toBe(true);
     expect(focused).toEqual([{ expanded: true }]);
+    // Layout toggle stays present and operable while focused.
+    expect(el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Vertical commit list layout"]')?.disabled).toBe(false);
 
     // Focus button toggles back out.
     (el.renderRoot.querySelector('button[aria-label="Exit focused commit details"]') as HTMLButtonElement).click();
@@ -494,11 +587,13 @@ describe('spectre-git-graph interactions', () => {
     (el.renderRoot.querySelector('button[aria-label="File history"]') as HTMLButtonElement).click();
     expect(openedHistory).toEqual([{ path: 'src/app.ts' }]);
 
-    // Filter chip removal + clear all
+    // Filter chips live inline in the graph strip (no extra notice row);
+    // removal + clear all still work.
+    expect(el.renderRoot.querySelector('.filter-chips-bar')).toBeNull();
     (el.renderRoot.querySelector('button[aria-label="Remove filter main"]') as HTMLButtonElement).click();
     expect(removedChips).toEqual([{ key: 'branch:main' }]);
     const clearAll = collectEvents(el, 'clear-all-filters');
-    (Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.filter-chips-bar button')).find((b) =>
+    (Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.strip-filters button')).find((b) =>
       b.textContent?.includes('Clear all')
     ) as HTMLButtonElement).click();
     expect(clearAll).toHaveLength(1);
@@ -522,7 +617,7 @@ describe('spectre-git-graph interactions', () => {
     search.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
     expect(el.renderRoot.querySelectorAll('.row')).toHaveLength(1);
-    expect(el.renderRoot.textContent).toContain('1 commit');
+    expect(el.renderRoot.querySelector('.git-tab')?.textContent).toContain('1');
     expect(el.renderRoot.textContent).toContain('Filtered');
 
     const field = el.renderRoot.querySelector<HTMLSelectElement>('select[aria-label="Search field"]')!;
@@ -538,7 +633,7 @@ describe('spectre-git-graph interactions', () => {
     expect(el.renderRoot.querySelectorAll('.row')).toHaveLength(1);
   });
 
-  it('supports vertical commit list layout, commit context header, and changed-file navigation', async () => {
+  it('supports vertical commit list layout and changed-file navigation without a redundant context row', async () => {
     const el = await mountGraph({
       commits: DEFAULT_COMMITS,
       selectedSha: DEFAULT_COMMITS[0].sha,
@@ -557,10 +652,8 @@ describe('spectre-git-graph interactions', () => {
     expect(splitter.getAttribute('aria-orientation')).toBe('vertical');
     expect(splitter.getAttribute('aria-label')).toContain('Resize');
 
-    const context = el.renderRoot.querySelector('.commit-context')!;
-    expect(context.querySelector('.commit-context-sha')?.textContent).toContain(DEFAULT_COMMITS[0].shortSha);
-    expect(context.querySelector('.commit-context-subject')?.textContent).toContain(DEFAULT_COMMITS[0].subject);
-    expect(context.querySelector('.commit-context-meta')?.textContent).toContain(DEFAULT_COMMITS[0].author);
+    // No separate commit-context row duplicating the selected row.
+    expect(el.renderRoot.querySelector('.commit-context')).toBeNull();
 
     // Layout toggle emits the layout change event.
     const layoutEvents = collectEvents<{ layout: string }>(el, 'commit-list-layout-change');
@@ -569,20 +662,195 @@ describe('spectre-git-graph interactions', () => {
     ).click();
     expect(layoutEvents).toEqual([{ layout: 'horizontal' }]);
 
-    // Changed-file tree has prev/next navigation wired to the diff strip.
+    // Changed-file navigation happens through the file tree, with no extra header arrows.
     expect(el.renderRoot.querySelectorAll<HTMLButtonElement>('.tree-file-row').length).toBe(2);
     expect(
       el.renderRoot.querySelector('.tree-file-row.selected')?.getAttribute('title')
     ).toBe('src/app.ts');
-    (el.renderRoot.querySelector('button[aria-label="Next changed file"]') as HTMLButtonElement).click();
+    expect(el.renderRoot.querySelector('button[aria-label="Next changed file"]')).toBeNull();
+    expect(el.renderRoot.querySelector('button[aria-label="Previous changed file"]')).toBeNull();
+    (el.renderRoot.querySelector('.tree-file-row[title="docs/guide.md"]') as HTMLButtonElement).click();
     await el.updateComplete;
     expect(el.changesSelectedFile).toBe('docs/guide.md');
     expect(
       el.renderRoot.querySelector('.tree-file-row.selected')?.getAttribute('title')
     ).toBe('docs/guide.md');
-    (el.renderRoot.querySelector('button[aria-label="Previous changed file"]') as HTMLButtonElement).click();
+    (el.renderRoot.querySelector('.tree-file-row[title="src/app.ts"]') as HTMLButtonElement).click();
     await el.updateComplete;
     expect(el.changesSelectedFile).toBe('src/app.ts');
+  });
+
+  it('resizes and persists the Changes tree pane by grabbing its splitter', async () => {
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail,
+      detailTab: 'changes'
+    });
+    expect(el.changesTreeWidth).toBe(248);
+    expect(el.style.getPropertyValue('--git-changes-tree-w')).toBe('248px');
+    const splitter = el.renderRoot.querySelector<HTMLElement>('.changes-tree-splitter')!;
+    expect(splitter).not.toBeNull();
+    expect(splitter.getAttribute('aria-orientation')).toBe('vertical');
+    expect(splitter.getAttribute('aria-label')).toContain('Resize');
+    const container = splitter.parentElement!;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 0,
+      right: 900,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 100,
+      y: 0,
+      toJSON: () => ({})
+    } as DOMRect);
+
+    const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 348, clientY: 100 });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(down);
+    expect(el.isResizingChangesTree).toBe(true);
+    const move = new MouseEvent('pointermove', { bubbles: true, clientX: 448, clientY: 100 });
+    Object.defineProperty(move, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(move);
+    await el.updateComplete;
+    expect(el.changesTreeWidth).toBe(348);
+    expect(el.style.getPropertyValue('--git-changes-tree-w')).toBe('348px');
+    const up = new MouseEvent('pointerup', { bubbles: true, clientX: 448, clientY: 100 });
+    Object.defineProperty(up, 'pointerId', { value: 1 });
+    splitter.dispatchEvent(up);
+    expect(el.isResizingChangesTree).toBe(false);
+    expect(localStorage.getItem('spectre_git_changes_tree_width')).toBe('348');
+
+    // Clamps width so the diff pane always keeps room.
+    const down2 = new MouseEvent('pointerdown', { bubbles: true, clientX: 448, clientY: 100 });
+    Object.defineProperty(down2, 'pointerId', { value: 2 });
+    splitter.dispatchEvent(down2);
+    const move2 = new MouseEvent('pointermove', { bubbles: true, clientX: 950, clientY: 100 });
+    Object.defineProperty(move2, 'pointerId', { value: 2 });
+    splitter.dispatchEvent(move2);
+    await el.updateComplete;
+    expect(el.changesTreeWidth).toBe(560);
+    const up2 = new MouseEvent('pointerup', { bubbles: true, clientX: 950, clientY: 100 });
+    Object.defineProperty(up2, 'pointerId', { value: 2 });
+    splitter.dispatchEvent(up2);
+    expect(localStorage.getItem('spectre_git_changes_tree_width')).toBe('560');
+
+    // Keyboard arrows nudge and double-click resets.
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await el.updateComplete;
+    expect(el.changesTreeWidth).toBe(544);
+    splitter.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await el.updateComplete;
+    expect(el.changesTreeWidth).toBe(248);
+    expect(localStorage.getItem('spectre_git_changes_tree_width')).toBe('248');
+  });
+
+  it('uses Chromium-safe :host selectors so focused Commit/Changes hide the graph list', async () => {
+    const styles = (customElements.get('spectre-git-graph') as unknown as { styles?: unknown }).styles;
+    const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+    expect(css).toMatch(/\.split\s*\{[^}]*display:\s*flex/);
+    expect(css).toContain(':host(.is-detail-focused) .list');
+    expect(css).toContain(':host(.is-detail-focused) .graph-h-splitter');
+    expect(css).toContain(':host(.is-detail-focused) .detail');
+    expect(css).toContain(':host(.is-graph-focused) .list');
+    // :host(...):not(...) fails to match in Chromium/WebView2, leaving the list visible.
+    expect(css).not.toMatch(/:host\([^)]*\):not\(/);
+  });
+
+  it('supports equal focus mode on all three tabs and keeps layout operable while focused', async () => {
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail
+    });
+    const tabs = () => el.renderRoot.querySelectorAll<HTMLButtonElement>('.graph-topbar .git-tab');
+    const focusBtn = () =>
+      el.renderRoot.querySelector<HTMLButtonElement>(
+        '.graph-topbar button[aria-pressed][aria-label^="Focus"], .graph-topbar button[aria-label^="Exit focused"]'
+      )!;
+    const layoutBtn = (label: string) =>
+      el.renderRoot.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    const layoutEvents = collectEvents<{ layout: string }>(el, 'commit-list-layout-change');
+
+    // Commit tab focus.
+    expect(focusBtn().getAttribute('aria-label')).toBe('Focus commit details');
+    focusBtn().click();
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-detail-focused')).toBe(true);
+    expect(el.classList.contains('is-graph-focused')).toBe(false);
+    expect(focusBtn().getAttribute('aria-label')).toBe('Exit focused commit details');
+    // Layout toggle stays visible and operable while focused.
+    expect(layoutBtn('Horizontal commit list layout').disabled).toBe(false);
+    expect(layoutBtn('Vertical commit list layout').disabled).toBe(false);
+    layoutBtn('Vertical commit list layout').click();
+    await el.updateComplete;
+    expect(layoutEvents).toEqual([{ layout: 'vertical' }]);
+    expect(el.detailExpanded).toBe(true);
+
+    // Switching to Graph while focused keeps focus and retargets it to the graph.
+    tabs()[0].click();
+    await el.updateComplete;
+    expect(el.graphOnly).toBe(true);
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-detail-focused')).toBe(true);
+    expect(el.classList.contains('is-graph-focused')).toBe(true);
+    expect(focusBtn().getAttribute('aria-label')).toBe('Exit focused commit graph');
+    expect(layoutBtn('Horizontal commit list layout').disabled).toBe(false);
+
+    // Exit then focus Graph directly; layout toggle remains available throughout.
+    focusBtn().click();
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(false);
+    expect(layoutBtn('Horizontal commit list layout')).not.toBeNull();
+    expect(focusBtn().getAttribute('aria-label')).toBe('Focus commit graph');
+    focusBtn().click();
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-graph-focused')).toBe(true);
+    expect(layoutBtn('Horizontal commit list layout').disabled).toBe(false);
+    layoutBtn('Horizontal commit list layout').click();
+    await el.updateComplete;
+    expect(layoutEvents).toEqual([{ layout: 'vertical' }, { layout: 'horizontal' }]);
+    expect(el.detailExpanded).toBe(true);
+
+    // Switching to Changes keeps focus and targets the changes pane.
+    tabs()[2].click();
+    await el.updateComplete;
+    expect(el.graphOnly).toBe(false);
+    expect(el.detailTab).toBe('changes');
+    expect(el.detailExpanded).toBe(true);
+    expect(el.classList.contains('is-detail-focused')).toBe(true);
+    expect(el.classList.contains('is-graph-focused')).toBe(false);
+    expect(focusBtn().getAttribute('aria-label')).toBe('Exit focused changes');
+    expect(layoutBtn('Horizontal commit list layout').disabled).toBe(false);
+    focusBtn().click();
+    await el.updateComplete;
+    expect(el.detailExpanded).toBe(false);
+  });
+
+  it('keeps context actions in fixed slots and disables them without a selected commit', async () => {
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail: null
+    });
+    const actions = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Commit actions"]')!;
+    const focus = el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Focus commit details"]')!;
+    expect(actions).not.toBeNull();
+    expect(focus).not.toBeNull();
+    expect(actions.disabled).toBe(true);
+    expect(focus.disabled).toBe(true);
+    // Graph focus is always available because the commit graph itself is present.
+    (el.renderRoot.querySelectorAll<HTMLButtonElement>('.graph-topbar .git-tab')[0] as HTMLButtonElement).click();
+    await el.updateComplete;
+    const graphFocus = el.renderRoot.querySelector<HTMLButtonElement>(
+      'button[aria-label="Focus commit graph"]'
+    )!;
+    expect(graphFocus.disabled).toBe(false);
   });
 
   it('drags and resets the vertical-layout splitter with per-layout persistence', async () => {

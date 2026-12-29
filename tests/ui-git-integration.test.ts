@@ -4,7 +4,7 @@ import '../apps/web/src/layout/activity-rail';
 import type { ActivityRail } from '../apps/web/src/layout/activity-rail';
 import { gitService } from '../packages/state/git/git-service';
 import { projectManager } from '../packages/state/project-manager';
-import { updateService, type UpdateInfo } from '../packages/state/update-service';
+import { APP_VERSION, updateService, type UpdateInfo } from '../packages/state/update-service';
 import { makeStatus, resetGitService } from './helpers/fake-git-provider';
 import type { ProjectRecord } from '../packages/core/types/workspace';
 
@@ -124,7 +124,7 @@ describe('Git UI integration surfaces', () => {
       expect(pop).not.toBeNull();
       expect(pop.textContent).not.toContain('Updates');
       expect(pop.textContent).not.toContain('Check for Updates');
-      expect(pop.querySelector('.prefs-version')).toBeNull();
+      expect(pop.querySelector('.prefs-version')?.textContent).toBe(`v${APP_VERSION}`);
 
       updateService.updateInfo$.next(info);
       await el.updateComplete;
@@ -146,13 +146,14 @@ describe('Git UI integration surfaces', () => {
         const pop = el.renderRoot.querySelector<HTMLElement>('.prefs-pop')!;
         expect(pop.textContent).toContain('Updates');
         expect(pop.textContent).toContain('Check for Updates');
+        expect(pop.querySelector('.prefs-version')?.textContent).toBe(`v${APP_VERSION}`);
 
         updateService.updateInfo$.next(info);
         await el.updateComplete;
         expect(gear().querySelector('.rail-update-dot')).not.toBeNull();
         expect(gear().getAttribute('aria-label')).toBe('Preferences, update available');
         expect(pop.textContent).toContain('Update available');
-        expect(pop.querySelector('.prefs-version')).toBeNull();
+        expect(pop.querySelector('.prefs-version')?.textContent).toBe(`v${APP_VERSION}`);
 
         updateService.dismissedVersion$.next('0.9.0');
         await el.updateComplete;

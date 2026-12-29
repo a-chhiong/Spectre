@@ -263,10 +263,26 @@ export class AppRoot extends LitElement {
         if (!project.rootPath) {
           throw new Error('This project has no local folder path for Git.');
         }
-        return createTauriGitProvider(project.rootPath, {
+        const rootPath = project.rootPath;
+        return createTauriGitProvider(rootPath, {
           readText: async (relPath) => {
             const f = projectManager.files$.value.find((x) => x.path === relPath);
-            return f ? f.content : null;
+            if (f) return f.content;
+            // Git state files (.git/HEAD, MERGE_HEAD, MERGE_MSG, ...) are not
+            // part of the workspace file list, so read them from disk.
+            if (relPath === '.git' || relPath.startsWith('.git/')) {
+              try {
+                const { readTextFile } = await import('@tauri-apps/plugin-fs');
+                const cleanRoot = rootPath.replace(/[\\/]+$/, '');
+                const sep = cleanRoot.includes('\\') && !cleanRoot.includes('/') ? '\\' : '/';
+                return await readTextFile(
+                  `${cleanRoot}${sep}${relPath.split('/').join(sep)}`
+                );
+              } catch {
+                return null;
+              }
+            }
+            return null;
           },
           writeText: async (relPath, content) => {
             const existing = projectManager.files$.value.find((f) => f.path === relPath);

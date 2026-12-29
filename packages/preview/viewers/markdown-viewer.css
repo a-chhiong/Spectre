@@ -780,7 +780,7 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 }
 
 .markdown-preview .md-table-overflowing .md-table-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
+  background-color: color-mix(in srgb, var(--text-secondary) 30%, transparent);
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
@@ -789,7 +789,7 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
 .markdown-preview .md-table-overflowing:hover .md-table-scroll::-webkit-scrollbar-thumb,
 .markdown-preview .md-table-overflowing:focus-within .md-table-scroll::-webkit-scrollbar-thumb,
 .markdown-preview .md-table-scroll.is-scrolling::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--text-secondary) 60%, transparent);
+  background-color: color-mix(in srgb, var(--text-secondary) 62%, transparent);
   background-clip: padding-box;
 }
 
@@ -808,12 +808,12 @@ html[data-theme="dark"] .markdown-preview input.task-list-item-checkbox:checked 
   }
   .markdown-preview .md-table-overflowing .md-table-scroll {
     scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+    scrollbar-color: color-mix(in srgb, var(--text-secondary) 30%, transparent) transparent;
   }
   .markdown-preview .md-table-overflowing:hover .md-table-scroll,
   .markdown-preview .md-table-overflowing:focus-within .md-table-scroll,
   .markdown-preview .md-table-scroll.is-scrolling {
-    scrollbar-color: color-mix(in srgb, var(--text-secondary) 60%, transparent) transparent;
+    scrollbar-color: color-mix(in srgb, var(--text-secondary) 62%, transparent) transparent;
   }
 }
 

@@ -10,7 +10,9 @@ import type { SpectreGitHistory } from '../packages/ui/git/git-history-view';
 import { gitService } from '../packages/state/git/git-service';
 import { projectManager } from '../packages/state/project-manager';
 import {
+  DEFAULT_BRANCHES,
   DEFAULT_COMMITS,
+  DEFAULT_TAGS,
   attachFakeGit,
   createFakeGitProvider,
   flushUi,
@@ -99,8 +101,8 @@ describe('spectre-git-workspace', () => {
       gitService.busy$.next(true);
       gitService.lastError$.next('Failed to read .git folder');
       await el.updateComplete;
-      expect(query(el, '.git-loading-card')?.textContent).toContain('Reading repository');
-      expect(query(el, '.git-notice')?.textContent).toContain('Reading repository');
+      expect(query(el, '.git-initial-loading .git-loading-card')?.textContent).toContain('Reading repository');
+      expect(query(el, '.git-notices .git-notice:not(.is-error)')).toBeNull();
       const errorNotice = query(el, '.git-notice.is-error');
       expect(errorNotice.textContent).toContain('Failed to read .git folder');
       expect(buttonByText(errorNotice, 'Retry')).toBeDefined();
@@ -392,7 +394,12 @@ describe('spectre-git-workspace', () => {
       filter.dispatchEvent(new Event('input', { bubbles: true }));
       await el.updateComplete;
       expect(el.fileFilter).toBe('app');
-      expect(el.renderRoot.textContent).toContain('1/2');
+      expect(
+        Array.from(el.renderRoot.querySelectorAll<HTMLElement>('.file-row')).filter((r) =>
+          r.textContent?.includes('app.ts')
+        )
+      ).toHaveLength(1);
+      expect(el.renderRoot.textContent).not.toContain('new.md');
       filter.value = 'zzz';
       filter.dispatchEvent(new Event('input', { bubbles: true }));
       await el.updateComplete;
@@ -713,7 +720,30 @@ describe('spectre-git-workspace', () => {
       expect(el.renderRoot.textContent).toContain('v1.0');
       expect(el.renderRoot.textContent).toContain('local');
       expect(el.renderRoot.textContent).toContain('feature');
+      // Stashes are collapsed by default like Fork.
+      expect(el.renderRoot.textContent).not.toContain('WIP config tweaks');
+      buttonByText(el.renderRoot, 'Stashes').click();
+      await el.updateComplete;
       expect(el.renderRoot.textContent).toContain('WIP config tweaks');
+
+      // Clicking a remote/tag row inspects its tip commit without activating a filter;
+      // only the funnel button filters.
+      const refRow = (name: string): HTMLButtonElement => {
+        const btn = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.ref-row-main')).find((b) =>
+          b.getAttribute('title')?.startsWith(`${name} ·`)
+        );
+        if (!btn) throw new Error(`Ref row ${name} not found`);
+        return btn;
+      };
+      const originMainSha = DEFAULT_BRANCHES.find((b) => b.name === 'origin/main')!.sha;
+      refRow('origin/main').click();
+      await vi.waitFor(() => expect(el.selectedCommitSha).toBe(originMainSha));
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual([]);
+      refRow('v1.0').click();
+      await vi.waitFor(() => expect(el.selectedCommitSha).toBe(DEFAULT_TAGS.find((t) => t.name === 'v1.0')!.sha));
+      await el.updateComplete;
+      expect(el.branchFilters).toEqual([]);
 
       // Filter by main funnel and verify reachability filtering + chip label
       buttonByAria(el.renderRoot, 'Filter commits by main').click();
@@ -800,6 +830,8 @@ describe('spectre-git-workspace', () => {
 
       // Stash section opens stashes view and Pop/Apply/Drop invoke provider
       el.gitView = 'graph';
+      await el.updateComplete;
+      buttonByText(el.renderRoot, 'Stashes').click();
       await el.updateComplete;
       const stashRow = Array.from(el.renderRoot.querySelectorAll<HTMLButtonElement>('.ref-row-main')).find((b) =>
         b.textContent?.includes('WIP config tweaks')
@@ -908,6 +940,28 @@ describe('spectre-git-workspace', () => {
     });
   });
 
+  describe('local changes tree', () => {
+    it('merges shared parent folders into one tree like Fork and omits status badges', async () => {
+      const files = [
+        { path: 'packages/preview/git/git-workspace.ts', status: 'M' as const, staged: false, unstaged: true, conflicted: false },
+        { path: 'packages/ui/git/git-graph-view.ts', status: 'M' as const, staged: false, unstaged: true, conflicted: false },
+        { path: 'tests/ui-git-workspace-main.test.ts', status: 'M' as const, staged: false, unstaged: true, conflicted: false }
+      ];
+      const provider = createFakeGitProvider({
+        status: { files, dirtyCount: 3, unstagedCount: 3, stagedCount: 0 }
+      });
+      const el = await attachAndMount(provider);
+      const unstaged = query<HTMLElement>(el, '.file-section.unstaged');
+      expect(unstaged.querySelectorAll('.file-row')).toHaveLength(3);
+      const folderNames = Array.from(unstaged.querySelectorAll('.tree-folder .tree-name')).map(
+        (n) => n.textContent?.trim() || ''
+      );
+      expect(folderNames.filter((name) => name === 'packages')).toHaveLength(1);
+      expect(folderNames).toEqual(expect.arrayContaining(['packages', 'preview', 'ui', 'git', 'tests']));
+      expect(unstaged.querySelectorAll('.file-status')).toHaveLength(0);
+    });
+  });
+
   describe('splitters and console without provider', () => {
     it('drags the sidebar splitter with clamping/persistence and resets on double-click', async () => {
       const provider = createFakeGitProvider();
@@ -959,13 +1013,18 @@ describe('spectre-git-workspace', () => {
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)/);
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s*\{[^}]*gap:\s*1px/);
       expect(css).toMatch(/@container\s*\(max-width:\s*235px\)[\s\S]*?\.repo-toolbar\s+\.sep\s*\{[^}]*display:\s*none/);
-      // Unstaged/Staged divider follows the prototype hairline + pill grip style.
+      // Unstaged/Staged divider is a quiet hairline with no draggable pill hint.
       expect(css).toMatch(/\.changes-splitter\s*\{[^}]*flex:\s*0 0 7px/);
       expect(css).toMatch(/\.changes-splitter::before\s*\{[^}]*height:\s*1px/);
       expect(css).not.toMatch(/\.changes-splitter\s*\{[^}]*border-top:\s*1px solid/);
+      expect(css).not.toMatch(/\.changes-splitter-grip/);
+      expect(css).not.toMatch(/\.git-splitter::after/);
+      // Commit search field selector keeps a fixed width across field labels.
+      expect(css).toMatch(/\.search-field-btn\s*\{[^}]*width:\s*78px/);
+      expect(css).toMatch(/\.search-field-btn\s*\{[^}]*flex:\s*0 0 78px/);
     });
 
-    it('focuses commit details across the full Git workspace and resets when leaving graph view', async () => {
+    it('focuses the active Git tab across the full workspace and resets when leaving graph view', async () => {
       const provider = createFakeGitProvider();
       const el = await attachAndMount(provider);
       (el as unknown as { gitView: string }).gitView = 'graph';

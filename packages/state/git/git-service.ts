@@ -66,6 +66,7 @@ export class GitService {
   private externalProvider = false;
   private providerFactory: GitProviderFactory | null = null;
   private lastBoundKey = '';
+  private refreshSeq = 0;
 
   setProviderFactory(factory: GitProviderFactory): void {
     this.providerFactory = factory;
@@ -170,10 +171,13 @@ export class GitService {
   async refreshAll(): Promise<void> {
     const provider = this.provider$.value;
     if (!provider) return;
+    const seq = ++this.refreshSeq;
+    const current = (): boolean => seq === this.refreshSeq;
     this.busy$.next(true);
     this.lastError$.next(null);
     try {
       const status = await provider.getStatus();
+      if (!current()) return;
       this.status$.next(status);
       this.repoInitialized$.next(status.isRepo);
       if (!status.isRepo) {
@@ -185,24 +189,57 @@ export class GitService {
         this.remotes$.next([]);
         return;
       }
-      const [commits, branches, tags, stashes, reflog, remotes] = await Promise.all([
-        provider.getCommits({ limit: 150 }),
-        provider.getBranches(),
-        provider.getTags(),
-        provider.getStashes(),
-        provider.getReflog(20),
-        provider.getRemotes()
-      ]);
-      this.commits$.next(commits);
-      this.branches$.next(branches);
-      this.tags$.next(tags);
-      this.stashes$.next(stashes);
-      this.reflog$.next(reflog);
-      this.remotes$.next(remotes);
+
+      // Progressive, bounded-concurrency refresh: update each section as soon
+      // as it arrives and keep at most two cold git processes running at once
+      // so startup stays responsive on Windows.
+      const tasks: Array<() => Promise<void>> = [
+        async () => {
+          const commits = await provider.getCommits({ limit: 150 });
+          if (current()) this.commits$.next(commits);
+        },
+        async () => {
+          const branches = await provider.getBranches();
+          if (current()) this.branches$.next(branches);
+        },
+        async () => {
+          const tags = await provider.getTags();
+          if (current()) this.tags$.next(tags);
+        },
+        async () => {
+          const stashes = await provider.getStashes();
+          if (current()) this.stashes$.next(stashes);
+        },
+        async () => {
+          const reflog = await provider.getReflog(20);
+          if (current()) this.reflog$.next(reflog);
+        },
+        async () => {
+          const remotes = await provider.getRemotes();
+          if (current()) this.remotes$.next(remotes);
+        }
+      ];
+      let cursor = 0;
+      let firstError: unknown = null;
+      const worker = async (): Promise<void> => {
+        while (cursor < tasks.length) {
+          const task = tasks[cursor++];
+          try {
+            await task();
+          } catch (err) {
+            if (!firstError) firstError = err;
+          }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      if (!current()) return;
+      if (firstError) throw firstError;
     } catch (err) {
-      this.lastError$.next(err instanceof Error ? err.message : String(err));
+      if (current()) {
+        this.lastError$.next(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.busy$.next(false);
+      if (current()) this.busy$.next(false);
     }
   }
 }

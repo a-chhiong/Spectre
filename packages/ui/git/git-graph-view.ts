@@ -32,6 +32,11 @@ const COL_META: Record<GraphColId, { label: string; min: number; max: number; de
 };
 const DEFAULT_COL_ORDER: GraphColId[] = ['graph', 'description', 'author', 'date', 'sha'];
 const COLS_STORAGE_KEY = 'spectre_git_graph_cols_v1';
+const CHANGES_TREE_WIDTH_KEY = 'spectre_git_changes_tree_width';
+const CHANGES_TREE_DEFAULT_WIDTH = 248;
+const CHANGES_TREE_MIN_WIDTH = 140;
+const CHANGES_TREE_MAX_WIDTH = 560;
+const CHANGES_DIFF_MIN_WIDTH = 220;
 
 function defaultColWidths(): Record<GraphColId, number> {
   return {
@@ -63,6 +68,7 @@ export class SpectreGitGraph extends LitElement {
     entireFile: { type: Boolean },
     detailTab: { type: String, state: true },
     detailExpanded: { type: Boolean, state: true },
+    graphOnly: { type: Boolean, state: true },
     listLayout: { type: String },
     columnOrder: { type: Array, state: true },
     colWidths: { type: Object, state: true },
@@ -76,6 +82,8 @@ export class SpectreGitGraph extends LitElement {
     changesTreeFilter: { type: String, state: true },
     changesTreeShowAll: { type: Boolean, state: true },
     changesTreeFlat: { type: Boolean, state: true },
+    changesTreeWidth: { type: Number, state: true },
+    isResizingChangesTree: { type: Boolean, state: true },
     changesCollapsedDirs: { type: Object, state: true }
   };
 
@@ -106,6 +114,7 @@ export class SpectreGitGraph extends LitElement {
   declare entireFile: boolean;
   declare detailTab: 'commit' | 'changes';
   declare detailExpanded: boolean;
+  declare graphOnly: boolean;
   declare listLayout: 'horizontal' | 'vertical';
   declare splitRatio: number;
   declare isResizingSplit: boolean;
@@ -114,6 +123,8 @@ export class SpectreGitGraph extends LitElement {
   declare changesTreeFilter: string;
   declare changesTreeShowAll: boolean;
   declare changesTreeFlat: boolean;
+  declare changesTreeWidth: number;
+  declare isResizingChangesTree: boolean;
   declare changesCollapsedDirs: Record<string, boolean>;
 
   static styles = [
@@ -138,7 +149,7 @@ export class SpectreGitGraph extends LitElement {
         flex: var(--graph-top-flex, 0.52) 1 0;
         min-height: 110px;
         overflow-y: auto;
-        overflow-x: hidden;
+        overflow-x: auto;
       }
       :host(.list-vertical) .split {
         flex-direction: row;
@@ -154,6 +165,13 @@ export class SpectreGitGraph extends LitElement {
         min-width: 320px;
         height: 100%;
         border-left: 1px solid var(--border, #e3e6ea);
+      }
+      .split.graph-only .detail,
+      .split.graph-only .graph-h-splitter {
+        display: none;
+      }
+      .split.graph-only .list {
+        flex: 1 1 auto;
       }
       .graph-h-splitter {
         flex: 0 0 1px;
@@ -178,30 +196,6 @@ export class SpectreGitGraph extends LitElement {
       :host(.list-vertical) .graph-h-splitter::before {
         inset: 0 -4px;
       }
-      .graph-h-splitter::after {
-        content: '';
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 34px;
-        height: 4px;
-        border-radius: 999px;
-        transform: translate(-50%, -50%);
-        background: var(--git-border-strong, #cbd2d9);
-        opacity: 0.65;
-        transition: opacity 0.12s ease, background 0.12s ease;
-        pointer-events: none;
-      }
-      :host(.list-vertical) .graph-h-splitter::after {
-        width: 4px;
-        height: 34px;
-      }
-      .graph-h-splitter:hover::after,
-      .graph-h-splitter:focus-visible::after,
-      .graph-h-splitter.dragging::after {
-        opacity: 1;
-        background: var(--accent, #0ea5b4);
-      }
       .graph-h-splitter:hover,
       .graph-h-splitter.dragging {
         background: var(--accent, #0ea5b4);
@@ -209,102 +203,16 @@ export class SpectreGitGraph extends LitElement {
       }
       .layout-toggle {
         display: inline-flex;
-        height: 22px;
-        border: 1px solid var(--border, #e3e6ea);
-        border-radius: 5px;
-        overflow: hidden;
-        background: var(--bg-raised, #ffffff);
-      }
-      .layout-toggle button {
-        display: inline-flex;
         align-items: center;
-        gap: 4px;
-        height: 100%;
-        padding: 0 7px;
-        border: 0;
-        background: transparent;
-        color: var(--text-2, #5b6471);
-        font-family: inherit;
-        font-size: 10.5px;
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      .layout-toggle button + button {
-        border-left: 1px solid var(--border, #e3e6ea);
-      }
-      .layout-toggle button:hover {
-        color: var(--text, #1c2026);
-        background: var(--git-row-hover);
-      }
-      .layout-toggle button[aria-pressed="true"] {
-        background: var(--accent-soft, rgba(14, 165, 180, 0.14));
-        color: var(--accent-fg, #087f8c);
-        font-weight: 600;
-      }
-      .layout-toggle .ic { width: 12px; height: 12px; }
-      .commit-context {
-        flex: 0 0 auto;
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        min-width: 0;
-        height: 28px;
-        padding: 0 8px;
-        border-bottom: 1px solid var(--border, #e3e6ea);
-        background: var(--bg-canvas-muted, #f5f6f8);
-        font-size: 11px;
-        color: var(--text-2, #5b6471);
-      }
-      .commit-context-sha {
-        flex: 0 0 auto;
-        padding: 1px 5px;
-        border-radius: 4px;
-        background: var(--accent-soft, rgba(14, 165, 180, 0.12));
-        color: var(--accent-fg, #087f8c);
-        font-size: 10.5px;
-        font-weight: 700;
-      }
-      .commit-context-subject {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--text, #1c2026);
-        font-weight: 600;
-      }
-      .commit-context-meta {
-        flex: 0 1 auto;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 10.5px;
-        color: var(--text-3, #8a93a0);
-      }
-      .commit-context-refs {
-        display: inline-flex;
-        gap: 4px;
-        flex: 0 0 auto;
-      }
-      .file-nav {
-        display: inline-flex;
-        align-items: center;
-        gap: 1px;
-        margin-right: 5px;
-        padding-right: 5px;
-        border-right: 1px solid var(--border, #e3e6ea);
+        gap: 2px;
         flex-shrink: 0;
       }
-      .file-nav-count {
-        font-size: 10px;
-        color: var(--text-3, #8a93a0);
-        white-space: nowrap;
-        padding: 0 3px;
+      .graph-topbar .layout-toggle {
+        padding-right: 8px;
+        margin-right: 2px;
+        border-right: 1px solid var(--border, #e3e6ea);
       }
-      .file-nav-prev .ic {
-        transform: rotate(180deg);
-      }
+      .layout-toggle .ic { width: 14px; height: 14px; }
       @media (max-width: 820px) {
         :host(.list-vertical) .split {
           flex-direction: column;
@@ -335,29 +243,35 @@ export class SpectreGitGraph extends LitElement {
           display: none;
         }
       }
-      .filter-chips-bar {
-        flex: 0 0 auto;
-        display: flex;
+      .strip-filters {
+        display: inline-flex;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 5px;
-        padding: 4px 8px;
-        border-bottom: 1px solid var(--border, #e3e6ea);
-        background: var(--bg-canvas-muted, #f5f6f8);
-        font-size: 11px;
+        gap: 4px;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 48%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+      }
+      .strip-filters::-webkit-scrollbar {
+        display: none;
       }
       .filter-chip {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 3px;
+        flex: 0 0 auto;
         height: 20px;
-        padding: 0 6px;
+        padding: 0 4px 0 6px;
         border: 1px solid var(--git-accent-border);
-        border-radius: 999px;
+        border-radius: 5px;
         background: var(--accent-soft, rgba(14, 165, 180, 0.12));
         color: var(--accent-fg, #087f8c);
+        font-family: var(--font-mono, monospace);
         font-size: 10.5px;
         font-weight: 600;
+        white-space: nowrap;
       }
       .filter-chip button {
         display: inline-grid;
@@ -366,13 +280,18 @@ export class SpectreGitGraph extends LitElement {
         height: 14px;
         padding: 0;
         border: 0;
-        border-radius: 50%;
+        border-radius: 3px;
         background: transparent;
         color: inherit;
         cursor: pointer;
       }
       .filter-chip button:hover {
         background: rgba(0, 0, 0, 0.08);
+      }
+      .strip-filters .link-btn {
+        flex: 0 0 auto;
+        font-size: 10.5px;
+        white-space: nowrap;
       }
       .compare-panel {
         flex: 0 0 auto;
@@ -455,7 +374,7 @@ export class SpectreGitGraph extends LitElement {
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 248px minmax(0, 1fr);
+        grid-template-columns: var(--git-changes-tree-w, 248px) 1px minmax(0, 1fr);
         overflow: hidden;
       }
       .changes-tree-pane {
@@ -463,15 +382,34 @@ export class SpectreGitGraph extends LitElement {
         flex-direction: column;
         min-width: 0;
         min-height: 0;
-        border-right: 1px solid var(--border, #e3e6ea);
         background: var(--bg-chrome, #f7f8fa);
       }
+      .changes-tree-splitter {
+        position: relative;
+        width: 1px;
+        min-height: 0;
+        cursor: col-resize;
+        touch-action: none;
+        background: var(--border, #e3e6ea);
+        z-index: 4;
+      }
+      .changes-tree-splitter::before {
+        content: '';
+        position: absolute;
+        inset: 0 -4px;
+      }
+      .changes-tree-splitter:hover,
+      .changes-tree-splitter.dragging {
+        background: var(--accent, #0ea5b4);
+        box-shadow: 0 0 0 1px var(--accent, #0ea5b4);
+      }
       .tree-search-row {
-        flex: 0 0 auto;
+        flex: 0 0 var(--strip-h, 32px);
+        height: var(--strip-h, 32px);
         display: flex;
         align-items: center;
         gap: 3px;
-        padding: 5px 6px;
+        padding: 0 6px;
         border-bottom: 1px solid var(--border, #e3e6ea);
       }
       .tree-scroll {
@@ -534,6 +472,7 @@ export class SpectreGitGraph extends LitElement {
       .row {
         display: grid;
         grid-template-columns: var(--graph-cols, 78px minmax(260px, 1fr) 124px 84px 72px);
+        min-width: var(--graph-min-w, 0px);
         align-items: center;
         height: 30px;
         padding: 0;
@@ -549,6 +488,7 @@ export class SpectreGitGraph extends LitElement {
       }
       .row.vertical {
         grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
+        min-width: 0;
         height: 48px;
         align-items: stretch;
       }
@@ -600,6 +540,7 @@ export class SpectreGitGraph extends LitElement {
       }
       .graph-header.vertical {
         grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
+        min-width: 0;
       }
       .graph-header {
         position: sticky;
@@ -607,6 +548,7 @@ export class SpectreGitGraph extends LitElement {
         z-index: 3;
         display: grid;
         grid-template-columns: var(--graph-cols, 78px minmax(260px, 1fr) 124px 84px 72px);
+        min-width: var(--graph-min-w, 0px);
         height: 24px;
         background: var(--bg-chrome, #f7f8fa);
         border-bottom: 1px solid var(--border, #e3e6ea);
@@ -683,12 +625,18 @@ export class SpectreGitGraph extends LitElement {
         white-space: nowrap;
       }
       .author {
-        display: inline-flex;
+        display: flex;
         align-items: center;
         gap: 6px;
         min-width: 0;
+        overflow: hidden;
         font-size: 11px;
         color: var(--text-2, #5b6471);
+        white-space: nowrap;
+      }
+      .author-text {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -872,10 +820,14 @@ export class SpectreGitGraph extends LitElement {
         min-width: 0;
         border-left: 0;
       }
-      @media (max-width: 820px) {
-        .commit-context {
-          height: 26px;
-        }
+      /* Chromium supports single-class :host() selectors reliably; avoid
+         combining :host(...) with :not(...), which silently fails to match. */
+      :host(.is-graph-focused) .list {
+        display: block;
+        flex: 1 1 auto;
+        width: 100%;
+        height: auto;
+        min-height: 0;
       }
     `
   ];
@@ -900,6 +852,7 @@ export class SpectreGitGraph extends LitElement {
     this.entireFile = false;
     this.detailTab = 'commit';
     this.detailExpanded = false;
+    this.graphOnly = false;
     this.listLayout = 'horizontal';
     this.columnOrder = [...DEFAULT_COL_ORDER];
     this.splitRatio = SpectreGitGraph.readSplitRatio('horizontal');
@@ -913,9 +866,97 @@ export class SpectreGitGraph extends LitElement {
     this.changesTreeFilter = '';
     this.changesTreeShowAll = false;
     this.changesTreeFlat = false;
+    this.changesTreeWidth = SpectreGitGraph.readChangesTreeWidth();
+    this.isResizingChangesTree = false;
     this.changesCollapsedDirs = {};
     this.loadColumnPrefs();
   }
+
+  private static readChangesTreeWidth(): number {
+    try {
+      const raw = Number(localStorage.getItem(CHANGES_TREE_WIDTH_KEY));
+      if (
+        Number.isFinite(raw) &&
+        raw >= CHANGES_TREE_MIN_WIDTH &&
+        raw <= CHANGES_TREE_MAX_WIDTH
+      ) {
+        return Math.round(raw);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return CHANGES_TREE_DEFAULT_WIDTH;
+  }
+
+  private persistChangesTreeWidth(): void {
+    try {
+      localStorage.setItem(CHANGES_TREE_WIDTH_KEY, String(this.changesTreeWidth));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private clampChangesTreeWidth(containerWidth: number, desired: number): number {
+    const upper = Math.max(
+      CHANGES_TREE_MIN_WIDTH,
+      Math.min(
+        CHANGES_TREE_MAX_WIDTH,
+        Math.floor(containerWidth - CHANGES_DIFF_MIN_WIDTH)
+      )
+    );
+    return Math.max(CHANGES_TREE_MIN_WIDTH, Math.min(upper, Math.round(desired)));
+  }
+
+  private onChangesTreeSplitDown = (e: PointerEvent): void => {
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const container = handle.parentElement;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    this.isResizingChangesTree = true;
+    handle.setPointerCapture(e.pointerId);
+    const onMove = (ev: PointerEvent): void => {
+      this.changesTreeWidth = this.clampChangesTreeWidth(
+        rect.width,
+        ev.clientX - rect.left
+      );
+    };
+    const onUp = (ev: PointerEvent): void => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      try {
+        handle.releasePointerCapture(ev.pointerId);
+      } catch {
+        // already released
+      }
+      this.isResizingChangesTree = false;
+      this.persistChangesTreeWidth();
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  };
+
+  private onChangesTreeSplitKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const rect = handle.parentElement?.getBoundingClientRect();
+    const step = e.shiftKey ? 40 : 16;
+    const delta = e.key === 'ArrowLeft' ? -step : step;
+    this.changesTreeWidth = this.clampChangesTreeWidth(
+      rect?.width || 10000,
+      this.changesTreeWidth + delta
+    );
+    this.persistChangesTreeWidth();
+  };
+
+  private resetChangesTreeWidth = (): void => {
+    this.changesTreeWidth = CHANGES_TREE_DEFAULT_WIDTH;
+    this.persistChangesTreeWidth();
+  };
 
   private static splitKey(layout: 'horizontal' | 'vertical'): string {
     return `${GRAPH_SPLIT_KEY}_${layout}`;
@@ -1064,6 +1105,10 @@ export class SpectreGitGraph extends LitElement {
           : `${this.colWidths[id]}px`
       )
       .join(' ');
+  }
+
+  private gridMinWidth(): number {
+    return this.columnOrder.reduce((sum, id) => sum + this.colWidths[id], 0);
   }
 
   private onResizeDown(e: PointerEvent, id: GraphColId): void {
@@ -1215,7 +1260,7 @@ export class SpectreGitGraph extends LitElement {
         return html`
           <span class="author" title=${c.author}>
             <span class="avatar" style="background:${hueColor}">${c.initials || c.author.slice(0, 2).toUpperCase()}</span>
-            <span style="overflow:hidden;text-overflow:ellipsis;">${c.author}</span>
+            <span class="author-text">${c.author}</span>
           </span>
         `;
       }
@@ -1224,26 +1269,6 @@ export class SpectreGitGraph extends LitElement {
       default:
         return html`<span class="sha mono">${c.shortSha}</span>`;
     }
-  }
-
-  private changedFileList(detail: GitCommitDetail | null = this.detail): GitCommitFile[] {
-    if (!detail) return [];
-    if (this.changesTreeShowAll) return detail.files;
-    return detail.files;
-  }
-
-  private selectAdjacentFile(delta: number): void {
-    const files = this.changedFileList();
-    if (files.length === 0) return;
-    const currentIdx = Math.max(
-      0,
-      files.findIndex((f) => f.path === this.changesSelectedFile)
-    );
-    const next = (currentIdx + delta + files.length) % files.length;
-    const file = files[next];
-    if (!file) return;
-    this.changesSelectedFile = file.path;
-    this.ensureFileDiff(file.path);
   }
 
   private scrollSelectedFileIntoView(): void {
@@ -1265,10 +1290,13 @@ export class SpectreGitGraph extends LitElement {
 
   updated(changed: Map<PropertyKey, unknown>): void {
     this.style.setProperty('--graph-cols', this.gridTemplate());
+    this.style.setProperty('--graph-min-w', `${this.gridMinWidth()}px`);
     this.style.setProperty('--graph-graph-w', `${this.colWidths.graph}px`);
     this.style.setProperty('--graph-top-flex', String(this.splitRatio));
     this.style.setProperty('--graph-bot-flex', String(1 - this.splitRatio));
+    this.style.setProperty('--git-changes-tree-w', `${this.changesTreeWidth}px`);
     this.classList.toggle('is-detail-focused', this.detailExpanded);
+    this.classList.toggle('is-graph-focused', this.detailExpanded && this.graphOnly);
     this.classList.toggle('list-vertical', this.listLayout === 'vertical');
     if (changed.has('detail') && this.detail) {
       const firstFile = this.detail.files[0]?.path || '';
@@ -1296,6 +1324,12 @@ export class SpectreGitGraph extends LitElement {
     }
     if (changed.has('changesSelectedFile') || changed.has('detailTab') || changed.has('changesTreeFilter') || changed.has('changesTreeFlat')) {
       this.scrollSelectedFileIntoView();
+    }
+    if (changed.has('selectedSha') && this.selectedSha) {
+      const row = this.renderRoot.querySelector<HTMLElement>(`.row[data-sha="${this.selectedSha}"]`);
+      if (row && typeof row.scrollIntoView === 'function') {
+        row.scrollIntoView({ block: 'nearest' });
+      }
     }
   }
 
@@ -1622,37 +1656,6 @@ export class SpectreGitGraph extends LitElement {
     const cachedDiff = selected && !selected.unchanged
       ? (this.commitFileDiffs[this.diffCacheKey(selected.path)] ?? null)
       : null;
-    const changedVisible = visible.filter((e) => !e.unchanged);
-    const selectedChangedIdx = selected && !selected.unchanged
-      ? changedVisible.findIndex((e) => e.path === selected.path)
-      : -1;
-    const navButtons = (idx: number, total: number) => html`
-      <div class="file-nav" role="group" aria-label="Changed file navigation">
-        <button
-          type="button"
-          class="icon-btn file-nav-prev"
-          aria-label="Previous changed file"
-          title="Previous changed file"
-          ?disabled=${total <= 1}
-          @click=${(e: Event) => {
-            e.stopPropagation();
-            this.selectAdjacentFile(-1);
-          }}
-        >${shellIcon('arrow-up', 'ic')}</button>
-        <span class="file-nav-count">${idx >= 0 ? idx + 1 : 0} of ${total}</span>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Next changed file"
-          title="Next changed file"
-          ?disabled=${total <= 1}
-          @click=${(e: Event) => {
-            e.stopPropagation();
-            this.selectAdjacentFile(1);
-          }}
-        >${shellIcon('arrow-down', 'ic')}</button>
-      </div>
-    `;
 
     return html`
       <div class="commit-changes">
@@ -1709,13 +1712,23 @@ export class SpectreGitGraph extends LitElement {
           </div>
           <div class="tree-scroll">${renderTreeContent()}</div>
         </aside>
+        <div
+          class="changes-tree-splitter ${this.isResizingChangesTree ? 'dragging' : ''}"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize changed files and diff"
+          title="Drag to resize · Double-click to reset"
+          tabindex="0"
+          @pointerdown=${this.onChangesTreeSplitDown}
+          @keydown=${this.onChangesTreeSplitKey}
+          @dblclick=${this.resetChangesTreeWidth}
+        ></div>
         <section class="commit-diff-pane">
           ${!selected
             ? html`<div class="empty-card"><p class="empty-desc">Select a file to view changes.</p></div>`
             : selected.unchanged
               ? html`
                   <div class="strip">
-                    ${navButtons(selectedChangedIdx, changedVisible.length)}
                     <span class="mono" style="font-size:11.5px;font-weight:600;" title=${selected.path}>${selected.path}</span>
                     <span class="pill">Unchanged</span>
                   </div>
@@ -1731,15 +1744,9 @@ export class SpectreGitGraph extends LitElement {
                     .showWhitespace=${this.showWhitespace}
                     .contextLines=${this.contextLines}
                     .entireFile=${this.entireFile}
-                    .fileNavIndex=${selectedChangedIdx}
-                    .fileNavCount=${changedVisible.length}
-                    @file-nav=${(e: CustomEvent<{ delta?: number }>) => {
-                      this.selectAdjacentFile(e.detail?.delta === -1 ? -1 : 1);
-                    }}
                   ></spectre-git-diff>`
                 : html`
                     <div class="strip">
-                      ${navButtons(selectedChangedIdx, changedVisible.length)}
                       <span class="mono" style="font-size:11.5px;font-weight:600;" title=${selected.path}>${selected.path}</span>
                       <span class="pill">Loading</span>
                     </div>
@@ -1811,32 +1818,77 @@ export class SpectreGitGraph extends LitElement {
     const visible = this.filteredCommits();
     const lanes = computeGraphLanes(visible);
     const layout: 'horizontal' | 'vertical' = this.listLayout === 'vertical' ? 'vertical' : 'horizontal';
+    const focusTarget = this.graphOnly
+      ? 'commit graph'
+      : this.detailTab === 'changes'
+        ? 'changes'
+        : 'commit details';
+    const focusEnterLabel = `Focus ${focusTarget}`;
+    const focusExitLabel = `Exit focused ${focusTarget}`;
+    const focusDisabled = !this.detailExpanded && !this.graphOnly && !this.detail;
 
     return html`
-      <div class="strip">
-        <span style="font-size:12px;font-weight:600;white-space:nowrap;">
-          ${visible.length} commit${visible.length === 1 ? '' : 's'}
-        </span>
+      <div class="strip graph-topbar">
+        <div class="git-tabs" role="tablist" aria-label="Git workspace views">
+          <button
+            type="button"
+            role="tab"
+            class="git-tab"
+            aria-selected=${this.graphOnly ? 'true' : 'false'}
+            @click=${() => {
+              this.graphOnly = true;
+            }}
+          >
+            Graph <span class="pill mono" title=${`${visible.length} commit${visible.length === 1 ? '' : 's'}`}>${visible.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="git-tab"
+            aria-selected=${!this.graphOnly && this.detailTab === 'commit' ? 'true' : 'false'}
+            @click=${() => {
+              this.graphOnly = false;
+              this.detailTab = 'commit';
+            }}
+          >Commit</button>
+          <button
+            type="button"
+            role="tab"
+            class="git-tab"
+            aria-selected=${!this.graphOnly && this.detailTab === 'changes' ? 'true' : 'false'}
+            @click=${() => {
+              this.graphOnly = false;
+              this.detailTab = 'changes';
+            }}
+          >
+            Changes ${this.detail ? html`<span class="pill mono">${this.detail.files.length}</span>` : ''}
+          </button>
+        </div>
+        ${this.activeFilterChips.length > 0
+          ? html`
+              <div class="strip-filters" role="status" aria-label="Active commit filters">
+                ${this.activeFilterChips.map(
+                  (chip) => html`
+                    <span class="filter-chip" title=${`Filtered by ${chip.label}`}>
+                      <span>${chip.label}</span>
+                      <button
+                        type="button"
+                        aria-label="Remove filter ${chip.label}"
+                        @click=${() => this.emit('remove-filter-chip', { key: chip.key })}
+                      >×</button>
+                    </span>
+                  `
+                )}
+                ${this.activeFilterChips.length > 1
+                  ? html`<button type="button" class="link-btn" @click=${() => this.emit('clear-all-filters')}>Clear all</button>`
+                  : ''}
+              </div>
+            `
+          : ''}
         ${this.searchQuery.trim()
           ? html`<span class="pill accent" title=${`Filtered by "${this.searchQuery.trim()}"`}>Filtered</span>`
           : ''}
         <span style="flex:1;"></span>
-        <div class="layout-toggle" role="group" aria-label="Commit list layout">
-          <button
-            type="button"
-            aria-label="Horizontal commit list layout"
-            aria-pressed=${layout === 'horizontal' ? 'true' : 'false'}
-            title="Horizontal: commit list above details"
-            @click=${() => this.emit('commit-list-layout-change', { layout: 'horizontal' })}
-          >${shellIcon('list-tree', 'ic')} Horizontal</button>
-          <button
-            type="button"
-            aria-label="Vertical commit list layout"
-            aria-pressed=${layout === 'vertical' ? 'true' : 'false'}
-            title="Vertical: commit list beside details"
-            @click=${() => this.emit('commit-list-layout-change', { layout: 'vertical' })}
-          >${shellIcon('list-tree', 'ic')} Vertical</button>
-        </div>
         ${!this.hideSearchInput
           ? html`
               <select
@@ -1869,30 +1921,70 @@ export class SpectreGitGraph extends LitElement {
         ${this.compareSha
           ? html`<button type="button" class="btn xs" @click=${() => this.emit('commit-clear-compare')}>Clear compare</button>`
           : ''}
+        <div class="layout-toggle" role="group" aria-label="Commit list layout">
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Horizontal commit list layout"
+            aria-pressed=${layout === 'horizontal' ? 'true' : 'false'}
+            title="Horizontal: commit list above details"
+            @click=${() => this.emit('commit-list-layout-change', { layout: 'horizontal' })}
+          >
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M3 10h18"></path>
+              <path d="M8 7h5M8 14h7"></path>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Vertical commit list layout"
+            aria-pressed=${layout === 'vertical' ? 'true' : 'false'}
+            title="Vertical: commit list beside details"
+            @click=${() => this.emit('commit-list-layout-change', { layout: 'vertical' })}
+          >
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M10 4v16"></path>
+              <path d="M5.5 8h2M12.5 8h5"></path>
+            </svg>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="Commit actions"
+          title=${this.detail ? 'Commit actions' : 'Select a commit for actions'}
+          ?disabled=${!this.detail}
+          @click=${(e: MouseEvent) => {
+            e.stopPropagation();
+            if (!this.detail) return;
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            this.openCommitMenu(rect.right - 180, rect.bottom + 4, this.detail.commit.sha, this.detail.commit.shortSha);
+          }}
+        >
+          ${shellIcon('more', 'ic')}
+        </button>
+        <button
+          type="button"
+          class="icon-btn ${this.detailExpanded ? 'is-active' : ''}"
+          aria-label=${this.detailExpanded ? focusExitLabel : focusEnterLabel}
+          title=${this.detailExpanded ? 'Exit focus view (Esc)' : focusEnterLabel}
+          aria-pressed=${this.detailExpanded ? 'true' : 'false'}
+          ?disabled=${focusDisabled}
+          @click=${(e: MouseEvent) => {
+            e.stopPropagation();
+            this.setDetailExpanded(!this.detailExpanded);
+          }}
+        >
+          ${this.detailExpanded
+            ? html`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"></path></svg>`
+            : shellIcon('fullscreen', 'ic')}
+        </button>
       </div>
 
-      ${this.activeFilterChips.length > 0
-        ? html`
-            <div class="filter-chips-bar" role="status" aria-label="Active commit filters">
-              <span style="color:var(--text-3);font-weight:600;">Filtered:</span>
-              ${this.activeFilterChips.map(
-                (chip) => html`
-                  <span class="filter-chip">
-                    <span>${chip.label}</span>
-                    <button
-                      type="button"
-                      aria-label="Remove filter ${chip.label}"
-                      @click=${() => this.emit('remove-filter-chip', { key: chip.key })}
-                    >×</button>
-                  </span>
-                `
-              )}
-              <button type="button" class="link-btn" @click=${() => this.emit('clear-all-filters')}>Clear all</button>
-            </div>
-          `
-        : ''}
-
-      <div class="split">
+      <div class="split ${this.graphOnly ? 'graph-only' : ''}">
         <div class="list" role="listbox" aria-label="Commit history">
           ${this.renderColumnHeader()}
           ${visible.length === 0
@@ -1922,6 +2014,7 @@ export class SpectreGitGraph extends LitElement {
                     }}
                     @dblclick=${() => {
                       this.emit('commit-select', { sha: c.sha });
+                      this.graphOnly = false;
                       this.setDetailExpanded(true);
                     }}
                   >
@@ -1932,7 +2025,7 @@ export class SpectreGitGraph extends LitElement {
                             <div class="graph-v-top">
                               <span class="author" title=${c.author}>
                                 <span class="avatar" style="background:${hueColor}">${c.initials || c.author.slice(0, 2).toUpperCase()}</span>
-                                <span style="overflow:hidden;text-overflow:ellipsis;">${c.author}</span>
+                                <span class="author-text">${c.author}</span>
                               </span>
                               <span class="time">${c.relativeTime}</span>
                               <span class="sha mono">${c.shortSha}</span>
@@ -1964,87 +2057,6 @@ export class SpectreGitGraph extends LitElement {
 
         <div class="detail">
           ${this.renderCompareHeader()}
-          ${this.detail
-            ? (() => {
-                const c = this.detail.commit;
-                return html`
-                  <div class="commit-context">
-                    <span class="commit-context-sha mono" title=${c.sha}>${c.shortSha}</span>
-                    <span class="commit-context-subject" title=${c.subject}>${c.subject}</span>
-                    <span class="commit-context-meta" title=${`${c.author} · ${c.dateLabel}`}>
-                      ${c.author}${c.relativeTime ? ` · ${c.relativeTime}` : c.dateLabel ? ` · ${c.dateLabel}` : ''}
-                    </span>
-                    ${c.refs.length > 0
-                      ? html`<span class="commit-context-refs">
-                          ${c.refs.slice(0, 3).map(
-                            (r) => html`<span class="pill ${r.kind === 'main' ? 'accent' : r.kind === 'tag' ? 'warn' : ''}">${r.label}</span>`
-                          )}
-                        </span>`
-                      : ''}
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      aria-label="Copy full SHA"
-                      title="Copy full SHA"
-                      @click=${() => void copyPlainText(c.sha).then((ok) => showToast(ok ? `Copied ${c.shortSha}` : 'Copy failed', ok ? 'success' : 'error'))}
-                    >${shellIcon('copy', 'ic')}</button>
-                  </div>
-                `;
-              })()
-            : ''}
-          <div class="strip">
-            <div class="git-tabs" role="tablist" aria-label="Commit details tabs">
-              <button
-                type="button"
-                role="tab"
-                class="git-tab"
-                aria-selected=${this.detailTab === 'commit' ? 'true' : 'false'}
-                @click=${() => (this.detailTab = 'commit')}
-              >Commit</button>
-              <button
-                type="button"
-                role="tab"
-                class="git-tab"
-                aria-selected=${this.detailTab === 'changes' ? 'true' : 'false'}
-                @click=${() => (this.detailTab = 'changes')}
-              >
-                Changes ${this.detail ? html`<span class="pill mono">${this.detail.files.length}</span>` : ''}
-              </button>
-            </div>
-            <span style="flex:1;"></span>
-            ${this.detail
-              ? html`
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    aria-label="Commit actions"
-                    title="Commit actions"
-                    @click=${(e: MouseEvent) => {
-                      e.stopPropagation();
-                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                      this.openCommitMenu(rect.right - 180, rect.bottom + 4, this.detail!.commit.sha, this.detail!.commit.shortSha);
-                    }}
-                  >
-                    ${shellIcon('more', 'ic')}
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn ${this.detailExpanded ? 'is-active' : ''}"
-                    aria-label=${this.detailExpanded ? 'Exit focused commit details' : 'Focus commit details'}
-                    title=${this.detailExpanded ? 'Exit focus view (Esc)' : 'Focus commit details'}
-                    aria-pressed=${this.detailExpanded ? 'true' : 'false'}
-                    @click=${(e: MouseEvent) => {
-                      e.stopPropagation();
-                      this.setDetailExpanded(!this.detailExpanded);
-                    }}
-                  >
-                    ${this.detailExpanded
-                      ? html`<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"></path></svg>`
-                      : shellIcon('fullscreen', 'ic')}
-                  </button>
-                `
-              : ''}
-          </div>
           <div class="detail-body ${this.detailTab === 'changes' ? 'changes-mode' : ''}">
             ${this.detail
               ? this.renderDetailBody(this.detail)

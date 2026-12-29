@@ -105,7 +105,7 @@ export class FolderTree extends LitElement {
       background: transparent;
     }
     .tree-content::-webkit-scrollbar-thumb {
-      background: transparent;
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent);
       border: 2px solid transparent;
       border-radius: 999px;
       background-clip: padding-box;
@@ -113,18 +113,18 @@ export class FolderTree extends LitElement {
     .tree-content:hover::-webkit-scrollbar-thumb,
     .tree-content:focus-within::-webkit-scrollbar-thumb,
     .tree-content.is-scrolling::-webkit-scrollbar-thumb {
-      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent);
       background-clip: padding-box;
     }
     @supports (-moz-appearance: none) {
       .tree-content {
         scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent) transparent;
       }
       .tree-content:hover,
       .tree-content:focus-within,
       .tree-content.is-scrolling {
-        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent) transparent;
       }
     }
 

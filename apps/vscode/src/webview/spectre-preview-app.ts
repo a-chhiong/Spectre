@@ -118,23 +118,25 @@ export class SpectrePreviewApp extends LitElement {
     viewMode: { state: true },
     _dbmlBreadcrumb: { state: true },
     _diagramZoom: { state: true },
+    _outlineOpen: { state: true },
     placeholderKind: { state: true },
     unsupportedFile: { state: true },
     workspaceReady: { state: true }
   };
 
-  activeFile: WorkspaceFile | null;
-  files: WorkspaceFile[];
-  theme: string;
-  contentType: string;
-  projectName: string;
-  viewMode: string;
-  _dbmlBreadcrumb: DbmlBreadcrumb | null;
-  _diagramZoom: number;
-  placeholderKind: PlaceholderKind;
-  unsupportedFile: string;
+  declare activeFile: WorkspaceFile | null;
+  declare files: WorkspaceFile[];
+  declare theme: string;
+  declare contentType: string;
+  declare projectName: string;
+  declare viewMode: string;
+  declare _dbmlBreadcrumb: DbmlBreadcrumb | null;
+  declare _diagramZoom: number;
+  declare _outlineOpen: boolean;
+  declare placeholderKind: PlaceholderKind;
+  declare unsupportedFile: string;
   truncated: boolean;
-  workspaceReady: boolean;
+  declare workspaceReady: boolean;
 
   private _lastPath = '';
   private _yjvSummary: { key: string; ok: boolean; nodeCount: number } = {
@@ -157,6 +159,7 @@ export class SpectrePreviewApp extends LitElement {
     this.viewMode = 'document';
     this._dbmlBreadcrumb = null;
     this._diagramZoom = 100;
+    this._outlineOpen = false;
     this.placeholderKind = 'loading';
     this.unsupportedFile = '';
     this.truncated = false;
@@ -167,6 +170,7 @@ export class SpectrePreviewApp extends LitElement {
     super.connectedCallback();
     this.addEventListener('click', this._handleClick);
     this.addEventListener('open-tab', this._handleOpenTab);
+    this.addEventListener('outline-open-change', this._handleOutlineOpenChange);
     window.addEventListener('keydown', this._diagramKeyHandler);
   }
 
@@ -174,6 +178,7 @@ export class SpectrePreviewApp extends LitElement {
     super.disconnectedCallback();
     this.removeEventListener('click', this._handleClick);
     this.removeEventListener('open-tab', this._handleOpenTab);
+    this.removeEventListener('outline-open-change', this._handleOutlineOpenChange);
     window.removeEventListener('keydown', this._diagramKeyHandler);
   }
 
@@ -198,6 +203,7 @@ export class SpectrePreviewApp extends LitElement {
       this.viewMode = 'document';
       this._dbmlBreadcrumb = null;
       this._diagramZoom = 100;
+      this._outlineOpen = false;
       this._lastPath = '';
       setShimActiveFile(null);
       const unsupported =
@@ -231,6 +237,7 @@ export class SpectrePreviewApp extends LitElement {
       this.viewMode = 'document';
       this._dbmlBreadcrumb = null;
       this._diagramZoom = 100;
+      this._outlineOpen = false;
       void this.updateComplete.then(() => {
         this.getYamlJsonViewer()?.resetView?.();
       });
@@ -287,6 +294,23 @@ export class SpectrePreviewApp extends LitElement {
     const anchor = target.closest('a[href]') as HTMLAnchorElement | null;
     if (anchor) {
       const href = anchor.getAttribute('href') || '';
+      if (href.startsWith('#')) {
+        e.preventDefault();
+        let id = href.slice(1);
+        try {
+          id = decodeURIComponent(id);
+        } catch {
+          // keep raw id
+        }
+        const container = this.querySelector('#previewer-target');
+        const heading = id && container
+          ? Array.from(container.querySelectorAll<HTMLElement>('[id]')).find((el) => el.id === id)
+          : null;
+        if (heading && typeof heading.scrollIntoView === 'function') {
+          heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+        return;
+      }
       if (/^(https?:|mailto:)/i.test(href)) {
         e.preventDefault();
         postToHost({ type: 'open-external', href });
@@ -299,6 +323,20 @@ export class SpectrePreviewApp extends LitElement {
     if (detail?.path) {
       postToHost({ type: 'open-file', path: detail.path });
     }
+  };
+
+  private _handleOutlineOpenChange = (e: Event): void => {
+    const open = Boolean((e as CustomEvent<{ open?: boolean }>).detail?.open);
+    this._outlineOpen = open;
+  };
+
+  private _handleOutlineToggle = (): void => {
+    this._outlineOpen = !this._outlineOpen;
+  };
+
+  private _handleViewModeChange = (e: CustomEvent<{ mode: string }>): void => {
+    this.viewMode = e.detail.mode;
+    if (this.viewMode === 'diagram') this._outlineOpen = false;
   };
 
   private _diagramKeyHandler = (e: KeyboardEvent): void => {
@@ -631,6 +669,7 @@ export class SpectrePreviewApp extends LitElement {
           .activeFile=${this.activeFile}
           .files=${this.files}
           .theme=${this.theme}
+          .outlineOpen=${this._outlineOpen}
         ></markdown-viewer>
       `;
     }
@@ -685,6 +724,7 @@ export class SpectrePreviewApp extends LitElement {
           .files=${this.files}
           .theme=${this.theme}
           .viewMode=${this.viewMode}
+          .outlineOpen=${this._outlineOpen}
           @breadcrumb-change=${(e: CustomEvent<DbmlBreadcrumb>) => {
             this._dbmlBreadcrumb = e.detail;
           }}
@@ -758,6 +798,7 @@ export class SpectrePreviewApp extends LitElement {
           .fileKey=${isStructured ? this.activeFile.path || '' : ''}
           .contentType=${this.contentType}
           .viewMode=${this.viewMode}
+          .outlineOpen=${this._outlineOpen}
           .zoomPercent=${this._diagramZoom}
           .breadcrumb=${this._dbmlBreadcrumb}
           .yjvNodeCount=${yjvSummary.nodeCount}
@@ -770,9 +811,8 @@ export class SpectrePreviewApp extends LitElement {
               viewer.handleBreadcrumbNavigation(e.detail);
             }
           }}
-          @view-mode-change=${(e: CustomEvent<{ mode: string }>) => {
-            this.viewMode = e.detail.mode;
-          }}
+          @view-mode-change=${this._handleViewModeChange}
+          @outline-toggle=${this._handleOutlineToggle}
           @yjv-filter-change=${this.handleYjvFilterChange}
           @yjv-expand-all=${this.handleYjvExpandAll}
           @yjv-collapse-all=${this.handleYjvCollapseAll}

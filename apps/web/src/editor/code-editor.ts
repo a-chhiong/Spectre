@@ -170,7 +170,7 @@ export class CodeEditor extends LitElement {
     }
 
     .editor-container .cm-scroller::-webkit-scrollbar-thumb {
-      background: transparent;
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent);
       border: 2px solid transparent;
       border-radius: 999px;
       background-clip: padding-box;
@@ -179,20 +179,20 @@ export class CodeEditor extends LitElement {
     .editor-container .cm-scroller:hover::-webkit-scrollbar-thumb,
     .editor-container .cm-scroller:focus-within::-webkit-scrollbar-thumb,
     .editor-container .cm-scroller.is-scrolling::-webkit-scrollbar-thumb {
-      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent);
+      background-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent);
       background-clip: padding-box;
     }
 
     @supports (-moz-appearance: none) {
       .editor-container .cm-scroller {
         scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 30%, transparent) transparent;
       }
 
       .editor-container .cm-scroller:hover,
       .editor-container .cm-scroller:focus-within,
       .editor-container .cm-scroller.is-scrolling {
-        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 60%, transparent) transparent;
+        scrollbar-color: color-mix(in srgb, var(--text-secondary, #5b6471) 62%, transparent) transparent;
       }
     }
   `;

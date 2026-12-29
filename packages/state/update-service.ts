@@ -1,6 +1,9 @@
 import { BehaviorSubject } from 'rxjs';
 import { DEFAULT_LATEST_RELEASE_URL, isNewerVersion, sanitizeReleaseUrl } from '../core/shared/semver';
 import { projectManager } from './project-manager';
+import packageJson from '../../package.json';
+
+export const APP_VERSION = packageJson.version;
 
 export interface UpdateInfo {
   currentVersion: string;
