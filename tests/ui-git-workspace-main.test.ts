@@ -1053,11 +1053,32 @@ describe('spectre-git-workspace', () => {
         /@media\s*\(max-width:\s*820px\)[\s\S]*?\.git-splitter\s*\{[^}]*display:\s*none/
       );
       expect(css).toMatch(
-        /@media\s*\(max-width:\s*820px\)[\s\S]*?grid-template-rows:\s*minmax\(220px,\s*42%\)\s+minmax\(0,\s*1fr\)/
+        /@media\s*\(max-width:\s*820px\)[\s\S]*?\.shell\s*\{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)/
+      );
+      expect(css).toMatch(
+        /\.shell\.view-changes:not\(\.hide-sidebar\):not\(\.is-detail-focused\)\s*\{[^}]*grid-template-rows:\s*minmax\(180px,\s*36%\)\s+minmax\(0,\s*1fr\)/
       );
       expect(css).toMatch(
         /@media\s*\(max-width:\s*820px\)[\s\S]*?\.nav-list\s*\{[^}]*flex-direction:\s*row/
       );
+      // Refs collapse into a short horizontal ribbon instead of consuming 42% height.
+      expect(css).toMatch(
+        /@media\s*\(max-width:\s*820px\)[\s\S]*?\.shell:not\(\.view-changes\):not\(\.hide-sidebar\)\s+\.side-scroll\s*\{[^}]*flex-direction:\s*row/
+      );
+      expect(css).toMatch(
+        /\.shell:not\(\.view-changes\):not\(\.hide-sidebar\)\s+\.side-scroll\s*\{[^}]*max-height:\s*112px/
+      );
+    });
+
+    it('tags the shell with the active Git view for narrow-layout rules', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      expect(query<HTMLElement>(el, '.shell').classList.contains('view-changes')).toBe(true);
+      (el as unknown as { setGitView: (view: string) => void }).setGitView('graph');
+      await el.updateComplete;
+      const shell = query<HTMLElement>(el, '.shell');
+      expect(shell.classList.contains('view-graph')).toBe(true);
+      expect(shell.classList.contains('view-changes')).toBe(false);
     });
 
     it('logs console output with a helpful error when no provider is attached', async () => {

@@ -943,12 +943,21 @@ export class SpectreGitWorkspace extends LitElement {
       @media (max-width: 820px) {
         .shell {
           grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
+          grid-template-rows: auto minmax(0, 1fr);
+        }
+        /* Local Changes still needs both file trees; cap it so the diff keeps
+           the majority of the workspace height. */
+        .shell.view-changes:not(.hide-sidebar):not(.is-detail-focused) {
+          grid-template-rows: minmax(180px, 36%) minmax(0, 1fr);
         }
         /* The column splitter has no meaning in the stacked layout and would
            otherwise take a grid row as a blank gap between sidebar and main. */
         .git-splitter { display: none; }
-        .sidebar { border-right: 0; border-bottom: 1px solid var(--border, #e3e6ea); }
+        .sidebar {
+          min-height: 0;
+          border-right: 0;
+          border-bottom: 1px solid var(--border, #e3e6ea);
+        }
         .nav-list {
           flex-direction: row;
           gap: 4px;
@@ -963,6 +972,36 @@ export class SpectreGitWorkspace extends LitElement {
         .sidebar-filter { padding: 4px 6px; }
         .file-row,
         .tree-folder { height: 32px; }
+
+        /* Refs are secondary in the narrow all-commits/stash views. Lay the
+           section tree out as a short horizontal ribbon instead of a tall
+           stacked sidebar that starves the graph below. */
+        .shell:not(.view-changes):not(.hide-sidebar) .side-scroll {
+          flex: 0 1 auto;
+          flex-direction: row;
+          align-items: flex-start;
+          gap: 10px;
+          max-height: 112px;
+          padding: 4px 6px 6px;
+          overflow-x: auto;
+          overflow-y: hidden;
+          overscroll-behavior: contain;
+        }
+        .shell:not(.view-changes):not(.hide-sidebar) .side-scroll > div {
+          flex: 0 0 auto;
+          min-width: 104px;
+          max-width: 240px;
+          max-height: 100px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+        }
+        .shell:not(.view-changes):not(.hide-sidebar) .side-scroll > div + div {
+          padding-left: 9px;
+          border-left: 1px solid var(--border, #e3e6ea);
+        }
       }
       /* Focused commit review: hide the changes sidebar + list and let the
          commit detail/diff fill the entire Git workspace on any screen size. */
@@ -2761,7 +2800,7 @@ export class SpectreGitWorkspace extends LitElement {
             </div>
           `
         : ''}
-      <div class="shell ${this.detailFocused ? 'is-detail-focused' : ''} ${this.hideSidebar ? 'hide-sidebar' : ''}" style="--git-sidebar-w:${this.sidebarWidth}px" @click=${() => this.closeAllPopovers()}>
+      <div class="shell view-${this.gitView} ${this.detailFocused ? 'is-detail-focused' : ''} ${this.hideSidebar ? 'hide-sidebar' : ''}" style="--git-sidebar-w:${this.sidebarWidth}px" @click=${() => this.closeAllPopovers()}>
         <aside class="sidebar">
           <div class="strip">
             <div class="repo-toolbar" role="toolbar" aria-label="Repository actions">

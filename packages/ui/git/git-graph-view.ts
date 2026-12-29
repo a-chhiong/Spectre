@@ -136,6 +136,7 @@ export class SpectreGitGraph extends LitElement {
         flex: 1;
         min-height: 0;
         min-width: 0;
+        container-type: inline-size;
         background: var(--bg-editor, #ffffff);
       }
       .split {
@@ -213,15 +214,16 @@ export class SpectreGitGraph extends LitElement {
         border-right: 1px solid var(--border, #e3e6ea);
       }
       .layout-toggle .ic { width: 14px; height: 14px; }
-      @media (max-width: 820px) {
-        :host(.list-vertical) .split {
-          flex-direction: column;
-        }
+      /* Respond to the graph pane's own width, not the viewport: with a wide
+         sidebar or an embedded webview the main pane can be narrow even on a
+         desktop-sized window. */
+      @container (max-width: 720px) {
+        :host(.list-vertical) .split { flex-direction: column; }
         :host(.list-vertical) .list {
           flex: var(--graph-top-flex, 0.52) 1 0;
           width: 100%;
           min-width: 0;
-          min-height: 110px;
+          min-height: max(200px, 42%);
           height: auto;
         }
         :host(.list-vertical) .detail {
@@ -235,13 +237,43 @@ export class SpectreGitGraph extends LitElement {
           height: 1px;
           cursor: row-resize;
         }
-        :host(.list-vertical) .graph-h-splitter::before {
-          inset: -4px 0;
+        :host(.list-vertical) .graph-h-splitter::before { inset: -4px 0; }
+
+        .list {
+          min-height: max(200px, 42%);
+          overflow-x: hidden;
         }
-        .commit-context-meta,
-        .commit-context-refs {
-          display: none;
+        /* Graph-only must still fill the pane in narrow vertical mode; the
+           stacked vertical rule above would otherwise cap it at 42% height
+           and leave an empty void under the first couple of rows. */
+        :host(.list-vertical) .split.graph-only .list,
+        .split.graph-only .list {
+          flex: 1 1 0;
+          width: 100%;
+          height: auto;
+          min-height: 0;
         }
+        /* Drop secondary metadata columns instead of forcing a horizontal
+           scrollbar in the narrow commit list. Metadata stays in Details. */
+        .row:not(.vertical) {
+          grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
+          min-width: 0;
+          height: 32px;
+        }
+        .row:not(.vertical) > [data-col="author"],
+        .row:not(.vertical) > [data-col="date"],
+        .row:not(.vertical) > [data-col="sha"] { display: none; }
+        .row:not(.vertical) > [data-col="graph"] { grid-column: 1; grid-row: 1; }
+        .row:not(.vertical) > [data-col="description"] { grid-column: 2; grid-row: 1; }
+        .graph-header:not(.vertical) {
+          grid-template-columns: var(--graph-graph-w, 78px) minmax(0, 1fr);
+          min-width: 0;
+        }
+        .graph-header:not(.vertical) > .col-author,
+        .graph-header:not(.vertical) > .col-date,
+        .graph-header:not(.vertical) > .col-sha { display: none; }
+        .graph-header:not(.vertical) > .col-graph { grid-column: 1; }
+        .graph-header:not(.vertical) > .col-description { grid-column: 2; }
       }
       .strip-filters {
         display: inline-flex;
@@ -376,6 +408,22 @@ export class SpectreGitGraph extends LitElement {
         display: grid;
         grid-template-columns: var(--git-changes-tree-w, 248px) 1px minmax(0, 1fr);
         overflow: hidden;
+      }
+      /* Keep the diff usable next to the changed-files tree in narrow panes. */
+      @container (max-width: 720px) {
+        .commit-changes {
+          grid-template-columns: min(var(--git-changes-tree-w, 248px), 38%) 1px minmax(0, 1fr);
+        }
+      }
+      /* Phone-width Changes tab: stack the file tree above the diff so the
+         diff toolbar and code keep the full pane width. */
+      @container (max-width: 520px) {
+        .commit-changes {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(88px, 32%) minmax(0, 1fr);
+        }
+        .changes-tree-splitter { display: none; }
+        .commit-diff-pane { border-top: 1px solid var(--border, #e3e6ea); }
       }
       .changes-tree-pane {
         display: flex;
@@ -1194,7 +1242,7 @@ export class SpectreGitGraph extends LitElement {
         ${this.columnOrder.map(
           (id) => html`
             <div
-              class="col-head ${this.dragColId === id ? 'dragging' : ''} ${this.dragOverColId === id && this.dragColId !== id ? 'drag-over' : ''}"
+              class="col-head col-${id} ${this.dragColId === id ? 'dragging' : ''} ${this.dragOverColId === id && this.dragColId !== id ? 'drag-over' : ''}"
               role="columnheader"
               draggable="true"
               title="Drag to swap columns"
@@ -1245,10 +1293,10 @@ export class SpectreGitGraph extends LitElement {
   private renderCell(id: GraphColId, c: GitCommit, lane: GitGraphLaneRow | undefined): TemplateResult {
     switch (id) {
       case 'graph':
-        return html`<span class="cell-graph">${this.renderLaneSvg(lane)}</span>`;
+        return html`<span class="cell-graph" data-col="graph">${this.renderLaneSvg(lane)}</span>`;
       case 'description':
         return html`
-          <div class="msg-cell">
+          <div class="msg-cell" data-col="description">
             ${c.refs.slice(0, 3).map(
               (r) => html`<span class="pill ${r.kind === 'main' ? 'accent' : r.kind === 'tag' ? 'warn' : ''}">${r.label}</span>`
             )}
@@ -1258,16 +1306,16 @@ export class SpectreGitGraph extends LitElement {
       case 'author': {
         const hueColor = LANE_COLORS[(c.author.charCodeAt(0) || 0) % LANE_COLORS.length];
         return html`
-          <span class="author" title=${c.author}>
+          <span class="author" title=${c.author} data-col="author">
             <span class="avatar" style="background:${hueColor}">${c.initials || c.author.slice(0, 2).toUpperCase()}</span>
             <span class="author-text">${c.author}</span>
           </span>
         `;
       }
       case 'date':
-        return html`<span class="time">${c.relativeTime}</span>`;
+        return html`<span class="time" data-col="date">${c.relativeTime}</span>`;
       default:
-        return html`<span class="sha mono">${c.shortSha}</span>`;
+        return html`<span class="sha mono" data-col="sha">${c.shortSha}</span>`;
     }
   }
 

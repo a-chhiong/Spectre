@@ -760,6 +760,47 @@ describe('spectre-git-graph interactions', () => {
     expect(css).not.toMatch(/:host\([^)]*\):not\(/);
   });
 
+  it('compacts horizontal commit rows in narrow panes without horizontal scrolling', async () => {
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail
+    });
+    const styles = (customElements.get('spectre-git-graph') as unknown as { styles?: unknown }).styles;
+    const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+    expect(css).toMatch(/:host\s*\{[^}]*container-type:\s*inline-size/);
+    expect(css).toMatch(/@container\s*\(max-width:\s*720px\)/);
+    expect(css).toMatch(
+      /@container\s*\(max-width:\s*720px\)[\s\S]*?\.list\s*\{[^}]*min-height:\s*max\(200px,\s*42%\)[^}]*overflow-x:\s*hidden/
+    );
+    expect(css).toMatch(
+      /@container\s*\(max-width:\s*720px\)[\s\S]*?:host\(\.list-vertical\)\s+\.split\.graph-only\s+\.list[\s\S]*?flex:\s*1 1 0/
+    );
+    expect(css).toMatch(
+      /@container\s*\(max-width:\s*720px\)[\s\S]*?\.row:not\(\.vertical\)\s*\{[^}]*grid-template-columns:\s*var\(--graph-graph-w,\s*78px\)\s+minmax\(0,\s*1fr\)/
+    );
+    expect(css).toMatch(
+      /\.row:not\(\.vertical\)\s*>\s*\[data-col="author"\][\s\S]*?display:\s*none/
+    );
+    expect(css).toMatch(
+      /\.graph-header:not\(\.vertical\)\s*>\s*\.col-sha\s*\{[^}]*display:\s*none/
+    );
+    expect(css).toMatch(
+      /\.commit-changes\s*\{[^}]*min\(var\(--git-changes-tree-w,\s*248px\),\s*38%\)/
+    );
+    expect(css).toMatch(
+      /@container\s*\(max-width:\s*520px\)[\s\S]*?\.commit-changes\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/
+    );
+
+    const row = el.renderRoot.querySelector<HTMLElement>('.row')!;
+    expect(row.querySelector('[data-col="graph"]')).not.toBeNull();
+    expect(row.querySelector('[data-col="description"]')).not.toBeNull();
+    expect(row.querySelector('[data-col="author"]')).not.toBeNull();
+    expect(row.querySelector('[data-col="date"]')).not.toBeNull();
+    expect(row.querySelector('[data-col="sha"]')).not.toBeNull();
+    expect(el.renderRoot.querySelector('.graph-header .col-description')).not.toBeNull();
+  });
+
   it('supports equal focus mode on all three tabs and keeps layout operable while focused', async () => {
     const el = await mountGraph({
       commits: DEFAULT_COMMITS,
