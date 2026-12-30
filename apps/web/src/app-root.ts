@@ -11,17 +11,24 @@ import { showToast } from '../../../packages/ui/toast';
 import { createTauriGitProvider } from '../../../packages/state/git/tauri-git-provider';
 import { findPointerLine } from '../../../packages/core/workspace/symbol-refs';
 import { resolvePath } from '../../../packages/core/workspace/path-utils';
-import { gotoLineWhenReady } from './editor/editor-tools';
 import type { DialogOptions } from '../../../packages/ui/app-dialog';
 import type { WorkspaceFile } from '../../../packages/core/types/workspace';
 import type { TableStyle } from '../../../packages/core/markdown/markdown-render';
 import './layout/activity-rail';
-import './layout/workspace-sidebar';
 import './layout/workspace-status-bar';
-import './editor/format-toolbar';
 import './layout/command-palette';
-import './explorer/project-manager-view';
-import './explorer/workspace-search-panel';
+
+function gotoLineWhenReady(path: string, line: number, column = 1): void {
+  const dispatch = () => {
+    window.dispatchEvent(
+      new CustomEvent('spectre-editor-command', {
+        detail: { command: 'goto-line', line, column, path }
+      })
+    );
+  };
+  dispatch();
+  setTimeout(dispatch, 60);
+}
 
 const LAYOUTS = ['split', 'editor', 'preview'] as const;
 const EXPLORER_VIEWS = ['files', 'search', 'projects', 'git'] as const;
@@ -96,6 +103,8 @@ export class AppRoot extends LitElement {
   private _unlistenClose: (() => void) | null = null;
   private _updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
   private _gitWorkspaceLoaded = false;
+  private _workspaceSurfaceLoaded = true;
+  private _workspaceSurfacePromise: Promise<void> | null = null;
   private _destroyed = false;
   private _isHandlingClose = false;
 
@@ -143,6 +152,11 @@ export class AppRoot extends LitElement {
     this.files = [];
     this._focusRestore = null;
     this._phoneMq = null;
+    this._workspaceSurfaceLoaded = !(
+      typeof window !== 'undefined' &&
+      (window as typeof window & { __SPECTRE_DEFER_WORKSPACE_SURFACE__?: boolean })
+        .__SPECTRE_DEFER_WORKSPACE_SURFACE__
+    );
 
     this.subs = [];
     this._commandDisposers = [];
@@ -310,6 +324,30 @@ export class AppRoot extends LitElement {
 
   firstUpdated(): void {
     document.getElementById('boot-splash')?.remove();
+  }
+
+  updated(): void {
+    if (!this._workspaceSurfaceLoaded && this.explorerView !== 'git') {
+      void this.ensureWorkspaceSurfaceLoaded();
+    }
+  }
+
+  private ensureWorkspaceSurfaceLoaded(): Promise<void> {
+    if (this._workspaceSurfaceLoaded) return Promise.resolve();
+    if (!this._workspaceSurfacePromise) {
+      this._workspaceSurfacePromise = import('./workspace-surface')
+        .then(() => {
+          this._workspaceSurfaceLoaded = true;
+          this.requestUpdate();
+        })
+        .catch((err) => {
+          console.error('Failed to load workspace surface:', err);
+        })
+        .finally(() => {
+          this._workspaceSurfacePromise = null;
+        });
+    }
+    return this._workspaceSurfacePromise;
   }
 
   private get gitAvailable(): boolean {
@@ -940,26 +978,34 @@ export class AppRoot extends LitElement {
           .gitAvailable=${this.gitAvailable}
         ></activity-rail>
 
-        <workspace-layout
-          ?hidden=${gitViewActive}
-          .treeVisible=${this.treeVisible}
-          .editorVisible=${editorVisible}
-          .previewVisible=${previewVisible}
-          .phoneMode=${this.phoneMode}
-        >
-          <workspace-sidebar slot="tree" .activeView=${this.explorerView}>
-            <folder-tree slot="files" .suspended=${gitViewActive}></folder-tree>
-            <workspace-search-panel slot="search"></workspace-search-panel>
-            <project-manager-view slot="projects"></project-manager-view>
-          </workspace-sidebar>
+        ${this._workspaceSurfaceLoaded
+          ? html`
+              <workspace-layout
+                ?hidden=${gitViewActive}
+                .treeVisible=${this.treeVisible}
+                .editorVisible=${editorVisible}
+                .previewVisible=${previewVisible}
+                .phoneMode=${this.phoneMode}
+              >
+                <workspace-sidebar slot="tree" .activeView=${this.explorerView}>
+                  <folder-tree slot="files" .suspended=${gitViewActive}></folder-tree>
+                  <workspace-search-panel slot="search"></workspace-search-panel>
+                  <project-manager-view slot="projects"></project-manager-view>
+                </workspace-sidebar>
 
-          <div slot="editor" class="editor-pane">
-            <tab-bar></tab-bar>
-            <code-editor style="flex: 1; overflow: hidden;" .suspended=${gitViewActive}></code-editor>
-          </div>
+                <div slot="editor" class="editor-pane">
+                  <tab-bar></tab-bar>
+                  <code-editor style="flex: 1; overflow: hidden;" .suspended=${gitViewActive}></code-editor>
+                </div>
 
-          <code-viewer slot="preview" .suspended=${gitViewActive}></code-viewer>
-        </workspace-layout>
+                <code-viewer slot="preview" .suspended=${gitViewActive}></code-viewer>
+              </workspace-layout>
+            `
+          : gitViewActive
+            ? ''
+            : html`<div
+                style="flex:1;display:grid;place-items:center;color:var(--text-3,#8a93a0);font-size:12px;"
+              >Loading workspace…</div>`}
 
         ${gitViewActive
           ? html`<spectre-git-workspace></spectre-git-workspace>`

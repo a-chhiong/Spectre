@@ -1,4 +1,3 @@
-import './app-root.js';
 import { isTauri } from '../../../packages/state/storage/runtime';
 
 if (typeof document !== 'undefined' && isTauri()) {
@@ -7,21 +6,25 @@ if (typeof document !== 'undefined' && isTauri()) {
 
 // Styles
 import '../../../packages/ui/styles/main.css';
-import 'swagger-ui-dist/swagger-ui.css';
-
-// Shared viewers
-import '../../../packages/preview/viewers/markdown-viewer';
-import '../../../packages/preview/viewers/diagram-viewer.js';
-import '../../../packages/preview/code-viewer';
-
-// Web editor & shell components
-import './editor/code-editor';
-import './editor/tab-bar.js';
-import './explorer/folder-header';
-import './explorer/folder-tree.js';
-import './layout/workspace-layout.js';
-import './layout/activity-rail';
 import '../../../packages/ui/app-dialog';
+
+// The authoring workspace (editor + preview viewers + CodeMirror) lives in a
+// separate chunk. When a desktop cold start lands directly in the Git
+// workspace, keep that chunk off the startup critical path and load it on
+// demand when the user opens Files/Search/Projects.
+let initialExplorerView = '';
+try {
+  initialExplorerView = localStorage.getItem('spectre_explorer_view') || '';
+} catch {
+  // ignore storage failures
+}
+const deferWorkspaceSurface = isTauri() && initialExplorerView === 'git';
+if (deferWorkspaceSurface) {
+  (window as typeof window & { __SPECTRE_DEFER_WORKSPACE_SURFACE__?: boolean }).__SPECTRE_DEFER_WORKSPACE_SURFACE__ = true;
+} else {
+  await import('./workspace-surface');
+}
+await import('./app-root.js');
 
 // Mark light-DOM scroll containers with `.is-scrolling` briefly so the
 // auto-hiding scrollbar thumb stays visible while scrolling (matches md-table-scroll).

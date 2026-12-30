@@ -15,6 +15,7 @@ vi.mock('../apps/web/src/editor/format-toolbar', () => ({}));
 vi.mock('../apps/web/src/layout/command-palette', () => ({}));
 vi.mock('../apps/web/src/explorer/project-manager-view', () => ({}));
 vi.mock('../apps/web/src/explorer/workspace-search-panel', () => ({}));
+vi.mock('../apps/web/src/workspace-surface', () => ({}));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: vi.fn()
 }));
@@ -365,6 +366,56 @@ describe('app-root', () => {
     );
     expect(el.querySelector('spectre-git-workspace')).toBeNull();
     expect(openTab).toHaveBeenCalledWith('docs/readme.md');
+  });
+
+  it('defers the heavy workspace surface chunk on cold Git startup until another view opens', async () => {
+    (projectManager as unknown as { isTauri: boolean }).isTauri = true;
+    getCurrentWindowMock.mockReturnValue(fakeTauriWindow(vi.fn()) as never);
+    localStorage.setItem('spectre_explorer_view', 'git');
+    (window as typeof window & { __SPECTRE_DEFER_WORKSPACE_SURFACE__?: boolean })
+      .__SPECTRE_DEFER_WORKSPACE_SURFACE__ = true;
+    projectManager.projects$.next([
+      {
+        key: 'proj-git',
+        name: 'Spectre',
+        mode: 'physical',
+        rootPath: 'D:\\GitHub\\Spectre',
+        locked: true,
+        activeFile: '',
+        openTabs: [],
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ]);
+    projectManager.currentProjectKey$.next('proj-git');
+    try {
+      const el = createRoot();
+      document.body.appendChild(el);
+      await vi.waitFor(() => expect(initSpy).toHaveBeenCalled());
+      await el.updateComplete;
+      expect(el.explorerView).toBe('git');
+      // Workspace layout/editor/viewer DOM is not mounted during cold Git boot.
+      expect(el.querySelector('workspace-layout')).toBeNull();
+      expect(el.querySelector('code-viewer')).toBeNull();
+      await vi.waitFor(() => expect(el.querySelector('spectre-git-workspace')).not.toBeNull());
+
+      el.showExplorerView('files');
+      expect(el.explorerView).toBe('files');
+      await vi.waitFor(() => expect(el.querySelector('code-viewer')).not.toBeNull());
+      await el.updateComplete;
+      expect(el.querySelector('folder-tree')).not.toBeNull();
+      expect(el.querySelector('code-editor')).not.toBeNull();
+      await vi.waitFor(() =>
+        expect((el.querySelector('code-viewer') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+          false
+        )
+      );
+    } finally {
+      delete (window as typeof window & { __SPECTRE_DEFER_WORKSPACE_SURFACE__?: boolean })
+        .__SPECTRE_DEFER_WORKSPACE_SURFACE__;
+      projectManager.projects$.next([]);
+      projectManager.currentProjectKey$.next('');
+    }
   });
 
   it('routes explorer-view-request and the explorer.git command to the Git view', async () => {
