@@ -873,6 +873,40 @@ describe('spectre-git-graph interactions', () => {
     expect(el.detailExpanded).toBe(false);
   });
 
+  it('toggles the commit actions three-dot menu closed on a second click', async () => {
+    const el = await mountGraph({
+      commits: DEFAULT_COMMITS,
+      selectedSha: DEFAULT_COMMITS[0].sha,
+      detail
+    });
+    const actions = () => el.renderRoot.querySelector<HTMLButtonElement>('button[aria-label="Commit actions"]')!;
+    expect(actions().getAttribute('aria-expanded')).toBe('false');
+
+    actions().click();
+    await el.updateComplete;
+    expect(el.contextMenu).not.toBeNull();
+    expect(el.contextMenu?.anchor).toBe('button');
+    expect(el.renderRoot.querySelector('.ctx-menu')).not.toBeNull();
+    expect(actions().getAttribute('aria-expanded')).toBe('true');
+
+    actions().click();
+    await el.updateComplete;
+    expect(el.contextMenu).toBeNull();
+    expect(el.renderRoot.querySelector('.ctx-menu')).toBeNull();
+    expect(actions().getAttribute('aria-expanded')).toBe('false');
+
+    // Right-click opens at the pointer; the toolbar button then opens its own
+    // anchored menu instead of treating the pointer menu as its toggle.
+    const row = el.renderRoot.querySelector<HTMLElement>('.row')!;
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 60 }));
+    await el.updateComplete;
+    expect(el.contextMenu?.anchor).toBe('pointer');
+    actions().click();
+    await el.updateComplete;
+    expect(el.contextMenu?.anchor).toBe('button');
+    expect(el.renderRoot.querySelector('.ctx-menu')).not.toBeNull();
+  });
+
   it('keeps context actions in fixed slots and disables them without a selected commit', async () => {
     const el = await mountGraph({
       commits: DEFAULT_COMMITS,

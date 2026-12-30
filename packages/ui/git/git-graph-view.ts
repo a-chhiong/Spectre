@@ -91,7 +91,13 @@ export class SpectreGitGraph extends LitElement {
   declare colWidths: Record<GraphColId, number>;
   declare dragColId: GraphColId | null;
   declare dragOverColId: GraphColId | null;
-  declare contextMenu: { x: number; y: number; sha: string; shortSha: string } | null;
+  declare contextMenu: {
+    x: number;
+    y: number;
+    sha: string;
+    shortSha: string;
+    anchor?: 'button' | 'pointer';
+  } | null;
   private _onWindowClick?: () => void;
   private _onWindowKeydown?: (e: KeyboardEvent) => void;
 
@@ -1103,10 +1109,16 @@ export class SpectreGitGraph extends LitElement {
     this.emit('detail-focus-change', { expanded });
   }
 
-  private openCommitMenu(x: number, y: number, sha: string, shortSha: string): void {
+  private openCommitMenu(
+    x: number,
+    y: number,
+    sha: string,
+    shortSha: string,
+    anchor: 'button' | 'pointer' = 'pointer'
+  ): void {
     const cx = Math.min(x, Math.max(8, window.innerWidth - 196));
     const cy = Math.min(y, Math.max(8, window.innerHeight - 230));
-    this.contextMenu = { x: cx, y: cy, sha, shortSha };
+    this.contextMenu = { x: cx, y: cy, sha, shortSha, anchor };
   }
 
   private loadColumnPrefs(): void {
@@ -2015,13 +2027,20 @@ export class SpectreGitGraph extends LitElement {
           type="button"
           class="icon-btn"
           aria-label="Commit actions"
+          aria-haspopup="menu"
+          aria-expanded=${this.contextMenu?.anchor === 'button' && this.contextMenu.sha === this.detail?.commit.sha ? 'true' : 'false'}
           title=${this.detail ? 'Commit actions' : 'Select a commit for actions'}
           ?disabled=${!this.detail}
           @click=${(e: MouseEvent) => {
             e.stopPropagation();
             if (!this.detail) return;
+            const { sha, shortSha } = this.detail.commit;
+            if (this.contextMenu?.anchor === 'button' && this.contextMenu.sha === sha) {
+              this.contextMenu = null;
+              return;
+            }
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            this.openCommitMenu(rect.right - 180, rect.bottom + 4, this.detail.commit.sha, this.detail.commit.shortSha);
+            this.openCommitMenu(rect.right - 180, rect.bottom + 4, sha, shortSha, 'button');
           }}
         >
           ${shellIcon('more', 'ic')}
