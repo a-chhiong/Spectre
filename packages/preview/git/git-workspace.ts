@@ -697,7 +697,7 @@ export class SpectreGitWorkspace extends LitElement {
         align-items: center;
         gap: 6px;
         height: 25px;
-        padding: 0 6px;
+        padding: 0 6px 0 22px;
         border: 0;
         background: transparent;
         color: inherit;
@@ -706,6 +706,7 @@ export class SpectreGitWorkspace extends LitElement {
         text-align: left;
         cursor: pointer;
       }
+      .ref-row-main.ref-indent-2 { padding-left: 40px; }
       .ref-action-btn {
         display: inline-grid;
         place-items: center;
@@ -2533,8 +2534,7 @@ export class SpectreGitWorkspace extends LitElement {
       >
         <button
           type="button"
-          class="ref-row-main"
-          style=${indent ? 'padding-left:20px;' : ''}
+          class="ref-row-main ${indent ? 'ref-indent-2' : ''}"
           title=${b.isCurrent ? `${b.name} · Current branch · Click to inspect` : `${b.name} · Double-click to checkout · Right-click for actions`}
           @click=${() => {
             this.setGitView('graph');
@@ -2625,8 +2625,7 @@ export class SpectreGitWorkspace extends LitElement {
                               <div class="ref-row">
                                 <button
                                   type="button"
-                                  class="ref-row-main"
-                                  style="padding-left:28px;"
+                                  class="ref-row-main ref-indent-2"
                                   title="${b.name} · Remote branch · Click to inspect"
                                   @click=${() => {
                                     this.setGitView('graph');

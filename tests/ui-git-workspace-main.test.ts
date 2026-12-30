@@ -1256,6 +1256,19 @@ describe('spectre-git-workspace', () => {
       expect(el.gitView).toBe('graph');
     });
 
+    it('indents sidebar ref rows under section headers with nested rows one level deeper', async () => {
+      const provider = createFakeGitProvider();
+      const el = await attachAndMount(provider);
+      el.showGitView('graph');
+      await el.updateComplete;
+      const styles = (el.constructor as { styles?: unknown }).styles;
+      const css = Array.isArray(styles) ? styles.map(String).join('') : String(styles ?? '');
+      expect(css).toMatch(/\.ref-row-main\s*\{[^}]*padding:\s*0\s+6px\s+0\s+22px/);
+      expect(css).toMatch(/\.ref-row-main\.ref-indent-2\s*\{[^}]*padding-left:\s*40px/);
+      expect(query(el, '.ref-row-main.ref-indent-2')).not.toBeNull();
+      expect(query(el, '.ref-section-btn')).not.toBeNull();
+    });
+
     it('persists ref sidebar section collapse state across mounts', async () => {
       const provider = createFakeGitProvider();
       const el = await attachAndMount(provider);
