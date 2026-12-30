@@ -453,29 +453,64 @@ describe('spectre-git-workspace', () => {
       expect(el.dialogError).toBeNull();
     });
 
-    it('tracks fetch/pull/push dialogs with remoteBusy for the footer loader', async () => {
+    it('closes fetch/pull/push/clone dialogs immediately, keeps remoteBusy for the footer loader, and toasts failures', async () => {
       const provider = createFakeGitProvider();
-      let resolveFetch!: (value: string) => void;
-      provider.fetchRemote.mockImplementationOnce(
-        () => new Promise<string>((resolve) => { resolveFetch = resolve; })
-      );
       const el = await attachAndMount(provider);
       const dialogs = query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+      let resolveRemote!: (value: unknown) => void;
+      const pending = () => new Promise<unknown>((resolve) => { resolveRemote = resolve; });
+
+      const cases: Array<{ kind: 'fetch' | 'pull' | 'push' | 'clone'; mock: any; detail: Record<string, unknown> }> = [
+        {
+          kind: 'fetch',
+          mock: provider.fetchRemote,
+          detail: { kind: 'fetch', remote: 'origin', all: false, prune: false }
+        },
+        {
+          kind: 'pull',
+          mock: provider.pullRemote,
+          detail: { kind: 'pull', remote: 'origin', branch: 'main', rebase: false, autostash: false }
+        },
+        {
+          kind: 'push',
+          mock: provider.pushRemote,
+          detail: { kind: 'push', remote: 'origin', branch: 'main', forceWithLease: false, pushTags: false }
+        },
+        {
+          kind: 'clone',
+          mock: provider.cloneRepo,
+          detail: { kind: 'clone', url: 'https://example.test/repo.git', dir: 'repo', branch: '', shallow: false, submodules: false }
+        }
+      ];
+
+      for (const testCase of cases) {
+        const promise = pending();
+        testCase.mock.mockImplementationOnce(() => promise);
+        el.dialogKind = testCase.kind;
+        await el.updateComplete;
+        dispatchWindowEvent(dialogs, 'dialog-submit', testCase.detail);
+        // Closed synchronously on submit, while the provider call is still pending.
+        expect(el.dialogKind).toBeNull();
+        expect(gitService.remoteBusy$.value).toBe(true);
+        expect(testCase.mock).toHaveBeenCalledTimes(1);
+        resolveRemote(testCase.kind === 'clone' ? undefined : 'done');
+        await vi.waitFor(() => expect(gitService.remoteBusy$.value).toBe(false));
+      }
+      expect(provider.fetchRemote).toHaveBeenCalledWith('origin', false, false);
+
+      (provider.fetchRemote as any).mockRejectedValueOnce(new Error('network down'));
       el.dialogKind = 'fetch';
       await el.updateComplete;
-
       dispatchWindowEvent(dialogs, 'dialog-submit', {
         kind: 'fetch',
         remote: 'origin',
         all: false,
         prune: false
       });
-      await vi.waitFor(() => expect(gitService.remoteBusy$.value).toBe(true));
-      expect(provider.fetchRemote).toHaveBeenCalledWith('origin', false, false);
-
-      resolveFetch('Fetched origin');
+      expect(el.dialogKind).toBeNull();
       await vi.waitFor(() => expect(gitService.remoteBusy$.value).toBe(false));
-      await vi.waitFor(() => expect(el.dialogKind).toBeNull());
+      await vi.waitFor(() => expect(toastText()).toContain('network down'));
+      expect(el.dialogError).toBeNull();
     });
   });
 

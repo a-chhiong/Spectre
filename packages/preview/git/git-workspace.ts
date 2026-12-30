@@ -2089,15 +2089,22 @@ export class SpectreGitWorkspace extends LitElement {
       this.dialogKind = null;
       await gitService.refreshAll();
     };
+    const closesImmediately =
+      d.kind === 'fetch' || d.kind === 'pull' || d.kind === 'push' || d.kind === 'clone';
     try {
       this.dialogError = null;
-      if (d.kind === 'fetch' || d.kind === 'pull' || d.kind === 'push' || d.kind === 'clone') {
+      if (closesImmediately) {
+        // Remote operations can take a while; dismiss the dialog right away
+        // and let the footer loader + toast report progress/result.
+        this.dialogKind = null;
         await gitService.runRemoteAction(execute);
       } else {
         await execute();
       }
     } catch (err) {
-      this.dialogError = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (closesImmediately) showToast(msg, 'error');
+      else this.dialogError = msg;
     }
   }
 
