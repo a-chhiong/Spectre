@@ -913,6 +913,7 @@ export class SpectreGitWorkspace extends LitElement {
         top: 34px;
         right: 6px;
         width: 240px;
+        max-width: calc(100% - 12px);
         padding: 6px;
         border: 1px solid var(--git-border-strong);
         border-radius: 9px;

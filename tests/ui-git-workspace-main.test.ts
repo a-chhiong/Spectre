@@ -1073,6 +1073,11 @@ describe('spectre-git-workspace', () => {
       expect(css).toMatch(
         /\.shell:not\(\.view-changes\):not\(\.hide-sidebar\)\s+\.side-scroll\s*\{[^}]*max-height:\s*112px/
       );
+      // Popovers stay inside the sidebar when it is dragged down to 200px,
+      // instead of overflowing left and clipping their icons/labels.
+      expect(css).toMatch(
+        /\.popover\s*\{[^}]*max-width:\s*calc\(100%\s*-\s*12px\)/
+      );
     });
 
     it('tags the shell with the active Git view for narrow-layout rules', async () => {
