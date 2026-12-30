@@ -35,6 +35,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   if (handleVsCodeGitMessage(message as Record<string, unknown>)) return;
   switch (message.type) {
     case 'save-result':
+    case 'git-secret-result':
       resolveHostRequest(message);
       break;
     case 'active':

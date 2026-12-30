@@ -14,6 +14,8 @@ interface WebviewMessage {
   optionalLocks?: boolean;
   path?: string;
   content?: string;
+  accountId?: string;
+  token?: string;
 }
 
 export class GitPanel {
@@ -23,6 +25,7 @@ export class GitPanel {
 
   private readonly panel: vscode.WebviewPanel;
   private readonly cwd: string;
+  private readonly secrets?: vscode.SecretStorage;
   private readonly disposables: vscode.Disposable[] = [];
   private disposed = false;
 
@@ -36,7 +39,7 @@ export class GitPanel {
     }
   }
 
-  public static createOrShow(extensionUri: vscode.Uri): void {
+  public static createOrShow(extensionUri: vscode.Uri, secrets?: vscode.SecretStorage): void {
     const activeUri = vscode.window.activeTextEditor?.document.uri;
     const folder =
       (activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined) ??
@@ -62,12 +65,18 @@ export class GitPanel {
       }
     );
 
-    GitPanel.current = new GitPanel(panel, extensionUri, folder.uri.fsPath);
+    GitPanel.current = new GitPanel(panel, extensionUri, folder.uri.fsPath, secrets);
   }
 
-  private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, cwd: string) {
+  private constructor(
+    panel: vscode.WebviewPanel,
+    extensionUri: vscode.Uri,
+    cwd: string,
+    secrets?: vscode.SecretStorage
+  ) {
     this.panel = panel;
     this.cwd = cwd;
+    this.secrets = secrets;
     const settings = getSpectreSettings();
     this.panel.webview.html = buildWebviewHtml(panel.webview, extensionUri, settings, {
       mode: 'git',
@@ -126,6 +135,51 @@ export class GitPanel {
         requestId: msg.requestId,
         result: res
       });
+      return;
+    }
+    if (
+      (msg.type === 'git-secret-get' || msg.type === 'git-secret-set' || msg.type === 'git-secret-delete') &&
+      msg.requestId &&
+      typeof msg.accountId === 'string' &&
+      msg.accountId.trim()
+    ) {
+      const key = `spectre.git.account.${msg.accountId.trim()}`;
+      try {
+        if (!this.secrets) throw new Error('VS Code SecretStorage is unavailable.');
+        if (msg.type === 'git-secret-get') {
+          const value = await this.secrets.get(key);
+          await this.panel.webview.postMessage({
+            type: 'git-secret-result',
+            requestId: msg.requestId,
+            ok: true,
+            value: value ?? null
+          });
+        } else if (msg.type === 'git-secret-set') {
+          if (typeof msg.token !== 'string' || !msg.token.trim()) {
+            throw new Error('Token cannot be empty.');
+          }
+          await this.secrets.store(key, msg.token.trim());
+          await this.panel.webview.postMessage({
+            type: 'git-secret-result',
+            requestId: msg.requestId,
+            ok: true
+          });
+        } else {
+          await this.secrets.delete(key);
+          await this.panel.webview.postMessage({
+            type: 'git-secret-result',
+            requestId: msg.requestId,
+            ok: true
+          });
+        }
+      } catch (err) {
+        await this.panel.webview.postMessage({
+          type: 'git-secret-result',
+          requestId: msg.requestId,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
       return;
     }
     if (msg.type === 'git-open-terminal') {

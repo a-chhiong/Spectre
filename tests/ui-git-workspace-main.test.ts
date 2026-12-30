@@ -8,6 +8,7 @@ import type { SpectreGitDiff } from '../packages/ui/git/git-diff-view';
 import type { SpectreGitGraph } from '../packages/ui/git/git-graph-view';
 import type { SpectreGitHistory } from '../packages/ui/git/git-history-view';
 import { gitService } from '../packages/state/git/git-service';
+import { gitAccounts } from '../packages/state/git/git-accounts';
 import { projectManager } from '../packages/state/project-manager';
 import {
   DEFAULT_BRANCHES,
@@ -82,6 +83,7 @@ describe('spectre-git-workspace', () => {
     projectManager.files$.next([]);
     projectManager.currentProjectKey$.next('');
     resetGitService();
+    gitAccounts.reset();
     // jsdom lacks pointer capture APIs used by splitters.
     HTMLElement.prototype.setPointerCapture = vi.fn();
     HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -92,6 +94,7 @@ describe('spectre-git-workspace', () => {
     projectManager.files$.next([]);
     projectManager.currentProjectKey$.next('');
     localStorage.clear();
+    gitAccounts.reset();
     vi.restoreAllMocks();
   });
 
@@ -271,6 +274,112 @@ describe('spectre-git-workspace', () => {
       buttonByText(query(el, '.popover'), 'New branch…').click();
       await el.updateComplete;
       expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('branch');
+    });
+
+    it('manages Git accounts, secure tokens, notifications, and provider add flow', async () => {
+      const provider = createFakeGitProvider({ mode: 'disk' });
+      const el = await attachAndMount(provider);
+
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      let menu = query<HTMLElement>(el, '.popover');
+      expect(menu.textContent).toContain('Accounts');
+      expect(menu.textContent).toContain('No account connected');
+      expect(menu.textContent).toContain('Add account…');
+      buttonByText(menu, 'No account connected').click();
+      await el.updateComplete;
+
+      let modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal).not.toBeNull();
+      expect(modal.getAttribute('aria-label')).toBe('Accounts');
+      expect(modal.textContent).toContain('No accounts yet');
+      buttonByAria(modal, 'Add account').click();
+      await el.updateComplete;
+
+      modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal.getAttribute('aria-label')).toBe('Add Account');
+      const providerLabels = Array.from(modal.querySelectorAll('.provider-tile .provider-label')).map(
+        (label) => label.textContent?.trim()
+      );
+      expect(providerLabels).toEqual([
+        'Bitbucket',
+        'Bitbucket Server',
+        'Gitea',
+        'GitHub',
+        'GitHub Enterprise Server',
+        'GitLab',
+        'GitLab Server'
+      ]);
+
+      // Select GitHub, fill username + token, then submit.
+      (Array.from(modal.querySelectorAll<HTMLButtonElement>('.provider-tile')).find((b) =>
+        b.textContent?.includes('GitHub') && !b.textContent?.includes('Enterprise')
+      ) as HTMLButtonElement).click();
+      await el.updateComplete;
+      modal = query<HTMLElement>(el, '.accounts-modal');
+      const userInput = modal.querySelector<HTMLInputElement>('#new-account-username')!;
+      userInput.value = 'octocat';
+      userInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const tokenInput = modal.querySelector<HTMLInputElement>('#new-account-token')!;
+      tokenInput.value = 'ghp_ui_secret';
+      tokenInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.newAccountUsername).toBe('octocat');
+      expect(el.newAccountToken).toBe('ghp_ui_secret');
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Add account').click();
+      await vi.waitFor(() => expect(el.accounts).toHaveLength(1));
+      await el.updateComplete;
+
+      modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal).not.toBeNull();
+      expect(modal.textContent).toContain('octocat');
+      expect(modal.textContent).toContain('Online');
+      expect(el.accounts).toHaveLength(1);
+      expect(el.accounts[0].status).toBe('online');
+      expect(localStorage.getItem('spectre_git_accounts_v1') || '').not.toContain('ghp_ui_secret');
+      expect(localStorage.getItem('spectre_git_accounts_v1') || '').not.toContain('"token"');
+
+      // Notifications toggle.
+      const notify = modal.querySelector<HTMLInputElement>('#account-notifications')!;
+      notify.checked = true;
+      notify.dispatchEvent(new Event('change', { bubbles: true }));
+      await el.updateComplete;
+      expect(el.accounts[0].notifications).toBe(true);
+
+      // Repositories tab.
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Repositories').click();
+      await el.updateComplete;
+      expect(query<HTMLElement>(el, '.accounts-modal').textContent).toContain(
+        'No repositories are linked'
+      );
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Account').click();
+      await el.updateComplete;
+
+      // Update token flow.
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Update token…').click();
+      await el.updateComplete;
+      const rotateInput = query<HTMLInputElement>(el, '#account-token-input');
+      expect(rotateInput).not.toBeNull();
+      rotateInput.value = 'ghp_rotated';
+      rotateInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Save token').click();
+      await flushUi();
+      await el.updateComplete;
+      expect(el.accounts[0].status).toBe('online');
+      expect(localStorage.getItem('spectre_git_accounts_v1') || '').not.toContain('ghp_rotated');
+
+      buttonByText(query<HTMLElement>(el, '.accounts-modal'), 'Close').click();
+      await el.updateComplete;
+      expect(query(el, '.accounts-modal')).toBeNull();
+
+      // Repository menu now shows the active account.
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      menu = query<HTMLElement>(el, '.popover');
+      expect(menu.textContent).toContain('octocat');
+      expect(menu.textContent).toContain('GitHub · Online');
+      expect(menu.textContent).toContain('Accounts…');
     });
 
     it('toggles the console, clears unread errors on activity, and routes console child events', async () => {

@@ -793,6 +793,74 @@ async fn check_for_update() -> Result<UpdateCheckResult, String> {
     .map_err(|e| format!("Update check task failed: {e}"))?
 }
 
+const ACCOUNT_KEYRING_SERVICE: &str = "com.spectre.git-accounts";
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+fn account_keyring_entry(account_id: &str) -> Result<keyring::Entry, String> {
+  if account_id.trim().is_empty() {
+    return Err("Account id is required.".into());
+  }
+  keyring::Entry::new(ACCOUNT_KEYRING_SERVICE, account_id.trim())
+    .map_err(|e| format!("OS keychain unavailable: {e}"))
+}
+
+/// Stores a Git account access token in the OS keychain (never on disk in app data).
+#[tauri::command]
+fn git_account_token_set(account_id: String, token: String) -> Result<(), String> {
+  if token.trim().is_empty() {
+    return Err("Token cannot be empty.".into());
+  }
+  #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+  {
+    let entry = account_keyring_entry(&account_id)?;
+    return entry
+      .set_password(token.trim())
+      .map_err(|e| format!("Failed to store token in OS keychain: {e}"));
+  }
+  #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+  {
+    let _ = (account_id, token);
+    Err("OS keychain storage is not supported on this platform.".into())
+  }
+}
+
+/// Reads a Git account access token from the OS keychain.
+#[tauri::command]
+fn git_account_token_get(account_id: String) -> Result<Option<String>, String> {
+  #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+  {
+    let entry = account_keyring_entry(&account_id)?;
+    return match entry.get_password() {
+      Ok(token) => Ok(Some(token)),
+      Err(keyring::Error::NoEntry) => Ok(None),
+      Err(e) => Err(format!("Failed to read token from OS keychain: {e}")),
+    };
+  }
+  #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+  {
+    let _ = account_id;
+    Err("OS keychain storage is not supported on this platform.".into())
+  }
+}
+
+/// Removes a Git account access token from the OS keychain.
+#[tauri::command]
+fn git_account_token_delete(account_id: String) -> Result<(), String> {
+  #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+  {
+    let entry = account_keyring_entry(&account_id)?;
+    return match entry.delete_credential() {
+      Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+      Err(e) => Err(format!("Failed to remove token from OS keychain: {e}")),
+    };
+  }
+  #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+  {
+    let _ = account_id;
+    Err("OS keychain storage is not supported on this platform.".into())
+  }
+}
+
 /// Opens an allow-listed Spectre GitHub Releases URL in the default browser.
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
@@ -837,6 +905,9 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       move_to_trash,
       git_exec,
+      git_account_token_set,
+      git_account_token_get,
+      git_account_token_delete,
       open_native_terminal,
       check_for_update,
       open_external_url,

@@ -1,6 +1,13 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import type { Subscription } from 'rxjs';
 import { gitService } from '../../state/git/git-service';
+import {
+  GIT_ACCOUNT_PROVIDERS,
+  gitAccounts,
+  providerInfo,
+  type GitAccount,
+  type GitAccountServer
+} from '../../state/git/git-accounts';
 import { projectManager } from '../../state/project-manager';
 import type {
   GitBlameLine,
@@ -119,7 +126,20 @@ export class SpectreGitWorkspace extends LitElement {
     hideSidebar: { type: Boolean },
     busy: { type: Boolean, state: true },
     gitError: { type: String, state: true },
-    collapsedDirs: { type: Object, state: true }
+    collapsedDirs: { type: Object, state: true },
+    accounts: { type: Array, state: true },
+    activeAccountId: { type: String, state: true },
+    accountsOpen: { type: Boolean, state: true },
+    selectedAccountId: { type: String, state: true },
+    accountsTab: { type: String, state: true },
+    addingAccount: { type: Boolean, state: true },
+    newAccountServer: { type: String, state: true },
+    newAccountHost: { type: String, state: true },
+    newAccountUsername: { type: String, state: true },
+    newAccountToken: { type: String, state: true },
+    accountFormError: { type: String, state: true },
+    tokenEditing: { type: Boolean, state: true },
+    tokenDraft: { type: String, state: true }
   };
 
   declare mode: GitMode;
@@ -194,6 +214,19 @@ export class SpectreGitWorkspace extends LitElement {
   declare busy: boolean;
   declare gitError: string;
   declare collapsedDirs: Record<string, boolean>;
+  declare accounts: GitAccount[];
+  declare activeAccountId: string;
+  declare accountsOpen: boolean;
+  declare selectedAccountId: string;
+  declare accountsTab: 'account' | 'repos';
+  declare addingAccount: boolean;
+  declare newAccountServer: GitAccountServer;
+  declare newAccountHost: string;
+  declare newAccountUsername: string;
+  declare newAccountToken: string;
+  declare accountFormError: string;
+  declare tokenEditing: boolean;
+  declare tokenDraft: string;
 
   private subs: Subscription[] = [];
 
@@ -914,6 +947,8 @@ export class SpectreGitWorkspace extends LitElement {
         right: 6px;
         width: 240px;
         max-width: calc(100% - 12px);
+        max-height: calc(100% - 44px);
+        overflow-y: auto;
         padding: 6px;
         border: 1px solid var(--git-border-strong);
         border-radius: 9px;
@@ -941,6 +976,401 @@ export class SpectreGitWorkspace extends LitElement {
       }
       .menu-item:hover:not(:disabled) { background: var(--git-row-hover); }
       .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+      /* Git accounts (repository menu + Accounts modal) */
+      .repo-account-row { gap: 8px; padding: 6px 8px; }
+      .account-avatar {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        flex: 0 0 22px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+      .account-avatar .ic { width: 13px; height: 13px; }
+      .account-avatar.lg { width: 36px; height: 36px; flex-basis: 36px; font-size: 15px; }
+      .account-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--git-success, #10b981);
+        box-shadow: 0 0 0 1.5px var(--bg-raised, #ffffff);
+      }
+      .account-dot.offline { background: var(--git-warn, #d97706); }
+      .repo-account-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .repo-account-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11.5px;
+        font-weight: 600;
+      }
+      .repo-account-meta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text-3, #8a93a0);
+        font-size: 10px;
+      }
+      .repo-account-action {
+        flex-shrink: 0;
+        color: var(--accent-fg, #087f8c);
+        font-size: 10.5px;
+        font-weight: 600;
+      }
+
+      .accounts-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: rgba(15, 23, 42, 0.45);
+      }
+      .modal.accounts-modal {
+        width: min(760px, 100%);
+        max-height: min(620px, calc(100vh - 48px));
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+        border: 1px solid var(--git-border-strong, #cfd4db);
+        border-radius: 12px;
+        background: var(--bg-raised, #ffffff);
+        box-shadow: var(--shadow-pop, 0 18px 45px rgba(0, 0, 0, 0.25));
+        color: var(--text, #1c2026);
+        overflow: hidden;
+      }
+      .modal.accounts-modal.is-adding { width: min(640px, 100%); }
+      .accounts-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border, #e3e6ea);
+      }
+      .accounts-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .accounts-title .ic { color: var(--text-2, #5b6471); }
+      .accounts-body {
+        display: grid;
+        grid-template-columns: 216px minmax(0, 1fr);
+        min-height: 360px;
+        max-height: min(500px, calc(100vh - 170px));
+        overflow: hidden;
+      }
+      .accounts-side {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border-right: 1px solid var(--border, #e3e6ea);
+        background: var(--bg-chrome, #f7f8fa);
+      }
+      .accounts-side-title {
+        padding: 10px 12px 6px;
+        color: var(--text-3, #8a93a0);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.045em;
+        text-transform: uppercase;
+      }
+      .accounts-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 0 6px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .accounts-empty {
+        padding: 10px 8px;
+        color: var(--text-3, #8a93a0);
+        font-size: 11px;
+        line-height: 1.45;
+      }
+      .account-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text, #1c2026);
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .account-row:hover { background: var(--git-row-hover, #ebeef2); }
+      .account-row.active { background: var(--accent, #0ea5b4); color: var(--on-accent, #ffffff); }
+      .account-row.active .account-row-server { color: color-mix(in srgb, var(--on-accent, #ffffff) 72%, transparent); }
+      .account-row-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .account-row-server { color: var(--text-3, #8a93a0); font-size: 10px; line-height: 1.2; }
+      .account-row-name {
+        max-width: 132px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      .account-row .account-avatar { width: 26px; height: 26px; flex-basis: 26px; font-size: 12px; }
+      .accounts-side-foot {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 6px;
+        border-top: 1px solid var(--border, #e3e6ea);
+      }
+      .accounts-side-foot .icon-btn-plain {
+        display: inline-grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 1px solid var(--border, #e3e6ea);
+        border-radius: 6px;
+        background: var(--bg-raised, #ffffff);
+        color: var(--text, #1c2026);
+        cursor: pointer;
+      }
+      .accounts-side-foot .icon-btn-plain:hover:not(:disabled) {
+        background: var(--git-row-hover, #ebeef2);
+      }
+      .accounts-side-foot .icon-btn-plain:disabled { opacity: 0.4; cursor: not-allowed; }
+      .accounts-detail {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow-y: auto;
+        background: var(--bg-raised, #ffffff);
+      }
+      .accounts-empty-detail {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px;
+        color: var(--text-2, #5b6471);
+        font-size: 11.5px;
+        text-align: center;
+      }
+      .account-hero {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px 10px;
+      }
+      .account-hero-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .account-hero-name { font-size: 13px; font-weight: 600; }
+      .account-hero-link {
+        color: var(--accent-fg, #087f8c);
+        font-size: 11.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .account-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--border, #e3e6ea);
+      }
+      .account-tab {
+        height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--text-2, #5b6471);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        margin-bottom: -1px;
+        cursor: pointer;
+      }
+      .account-tab:hover { color: var(--text, #1c2026); }
+      .account-tab.active { color: var(--text, #1c2026); border-bottom-color: var(--accent-fg, #087f8c); }
+      .account-pane { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 4px; }
+      .account-fields {
+        display: grid;
+        grid-template-columns: 128px minmax(0, 1fr);
+        row-gap: 9px;
+        column-gap: 12px;
+        align-items: center;
+        max-width: 420px;
+        font-size: 11.5px;
+      }
+      .account-fields dt { color: var(--text-2, #5b6471); text-align: right; }
+      .account-fields dd { margin: 0; display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .account-fields dd .ic { color: var(--text-3, #8a93a0); }
+      .status-pill { display: inline-flex; align-items: center; gap: 6px; }
+      .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--git-success, #10b981); }
+      .status-pill.offline .dot { background: var(--git-warn, #d97706); }
+      .status-pill.offline { color: var(--git-warn, #d97706); }
+      .account-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+      .token-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 8px;
+        border: 1px solid var(--border, #e3e6ea);
+        border-radius: 7px;
+        background: var(--bg-chrome, #f7f8fa);
+        max-width: 420px;
+      }
+      .token-form input,
+      .add-account-form input {
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--border-strong, #cfd4db);
+        border-radius: 6px;
+        background: var(--bg-input, #ffffff);
+        color: var(--text, #1c2026);
+        font-family: inherit;
+        font-size: 12px;
+        outline: none;
+      }
+      .token-form input { flex: 1; min-width: 140px; height: 26px; font-size: 11.5px; }
+      .token-form input:focus,
+      .add-account-form input:focus {
+        border-color: var(--accent, #0ea5b4);
+        box-shadow: 0 0 0 2px var(--accent-ring, rgba(14, 165, 180, 0.18));
+      }
+      .check-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text, #1c2026);
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .check-label input { margin: 0; accent-color: var(--accent, #0ea5b4); }
+      .account-hint {
+        color: var(--text-3, #8a93a0);
+        font-size: 10.5px;
+        line-height: 1.5;
+        max-width: 440px;
+      }
+      .account-repos { display: flex; flex-direction: column; gap: 6px; }
+      .account-repo-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border: 1px solid var(--border, #e3e6ea);
+        border-radius: 8px;
+        background: var(--bg-chrome, #f7f8fa);
+        font-size: 11.5px;
+      }
+      .account-repo-row .ic { color: var(--text-3, #8a93a0); }
+      .account-repo-name {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .account-repo-meta { margin-left: auto; color: var(--text-3, #8a93a0); font-size: 10.5px; white-space: nowrap; }
+      .accounts-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--border, #e3e6ea);
+        background: var(--bg-chrome, #f7f8fa);
+      }
+      .accounts-add-body {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px 18px;
+        overflow-y: auto;
+      }
+      .account-provider-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .provider-tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 7px;
+        min-height: 82px;
+        padding: 10px 6px 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text, #1c2026);
+        font-family: inherit;
+        font-size: 11px;
+        line-height: 1.3;
+        text-align: center;
+        cursor: pointer;
+      }
+      .provider-tile:hover { background: var(--git-row-hover, #ebeef2); }
+      .provider-tile.active {
+        border-color: var(--accent, #0ea5b4);
+        background: var(--accent-soft, rgba(14, 165, 180, 0.1));
+      }
+      .provider-badge {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .provider-label { max-width: 100%; }
+      .add-account-form { display: flex; flex-direction: column; gap: 10px; max-width: 440px; }
+      .add-account-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        color: var(--text-2, #5b6471);
+        font-size: 11px;
+      }
+      .account-error { color: var(--git-danger, #d14343); font-size: 11px; }
+      @media (max-width: 680px) {
+        .accounts-body { grid-template-columns: 1fr; max-height: none; overflow-y: auto; }
+        .accounts-side { border-right: 0; border-bottom: 1px solid var(--border, #e3e6ea); max-height: 170px; }
+        .account-provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
       @media (max-width: 820px) {
         .shell {
           grid-template-columns: minmax(0, 1fr);
@@ -1091,6 +1521,19 @@ export class SpectreGitWorkspace extends LitElement {
     this.busy = false;
     this.gitError = '';
     this.collapsedDirs = {};
+    this.accounts = gitAccounts.accounts$.value;
+    this.activeAccountId = gitAccounts.activeAccountId$.value;
+    this.accountsOpen = false;
+    this.selectedAccountId = '';
+    this.accountsTab = 'account';
+    this.addingAccount = false;
+    this.newAccountServer = 'GitHub';
+    this.newAccountHost = 'github.com';
+    this.newAccountUsername = '';
+    this.newAccountToken = '';
+    this.accountFormError = '';
+    this.tokenEditing = false;
+    this.tokenDraft = '';
   }
 
   private static readSidebarSections(): Record<string, boolean> {
@@ -1189,6 +1632,106 @@ export class SpectreGitWorkspace extends LitElement {
     this.branchContextMenu = null;
   }
 
+  private get activeAccountInfo(): GitAccount | undefined {
+    return this.accounts.find((a) => a.id === this.activeAccountId) || this.accounts[0];
+  }
+
+  private get selectedAccountInfo(): GitAccount | undefined {
+    return this.accounts.find((a) => a.id === this.selectedAccountId) || this.accounts[0];
+  }
+
+  private openAccountsModal(): void {
+    this.repoMenuOpen = false;
+    const selected = this.activeAccountInfo;
+    this.selectedAccountId = selected?.id || '';
+    this.accountsTab = 'account';
+    this.addingAccount = false;
+    this.tokenEditing = false;
+    this.tokenDraft = '';
+    this.accountFormError = '';
+    this.accountsOpen = true;
+  }
+
+  private closeAccountsModal(): void {
+    this.accountsOpen = false;
+    this.addingAccount = false;
+    this.tokenEditing = false;
+    this.tokenDraft = '';
+    this.newAccountToken = '';
+    this.accountFormError = '';
+  }
+
+  private openAddAccountForm(): void {
+    const info = providerInfo('GitHub');
+    this.addingAccount = true;
+    this.tokenEditing = false;
+    this.tokenDraft = '';
+    this.newAccountServer = info.server;
+    this.newAccountHost = info.host;
+    this.newAccountUsername = '';
+    this.newAccountToken = '';
+    this.accountFormError = '';
+  }
+
+  private selectAccountProvider(server: string): void {
+    const info = providerInfo(server as GitAccountServer);
+    this.newAccountServer = info.server;
+    this.newAccountHost = info.host;
+    this.accountFormError = '';
+  }
+
+  private async submitAddAccount(): Promise<void> {
+    try {
+      const account = await gitAccounts.addAccount({
+        server: this.newAccountServer,
+        host: this.newAccountHost,
+        username: this.newAccountUsername,
+        token: this.newAccountToken
+      });
+      this.selectedAccountId = account.id;
+      this.addingAccount = false;
+      this.newAccountToken = '';
+      this.newAccountUsername = '';
+      this.tokenEditing = false;
+      this.tokenDraft = '';
+      this.accountFormError = '';
+      this.accountsTab = 'account';
+      showToast(`Added ${account.server} account ${account.username}`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.accountFormError = msg;
+      showToast(msg, 'error');
+    }
+  }
+
+  private async saveAccountToken(): Promise<void> {
+    const account = this.selectedAccountInfo;
+    if (!account) return;
+    try {
+      await gitAccounts.updateToken(account.id, this.tokenDraft);
+      this.tokenEditing = false;
+      this.tokenDraft = '';
+      showToast(`${account.username} is online`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(msg, 'error');
+    }
+  }
+
+  private async removeSelectedAccount(): Promise<void> {
+    if (this.accounts.length <= 1) {
+      showToast('Keep at least one account', 'info');
+      return;
+    }
+    const account = this.selectedAccountInfo;
+    if (!account) return;
+    await gitAccounts.removeAccount(account.id);
+    this.selectedAccountId = gitAccounts.activeAccountId$.value || this.accounts[0]?.id || '';
+    this.tokenEditing = false;
+    this.tokenDraft = '';
+    showToast(`Removed ${account.username}`, 'info');
+  }
+
   private static readSidebarWidth(): number {
     try {
       const raw = Number(localStorage.getItem('spectre_git_sidebar_w'));
@@ -1274,8 +1817,17 @@ export class SpectreGitWorkspace extends LitElement {
       gitService.reflog$.subscribe((r) => (this.reflog = r)),
       gitService.remotes$.subscribe((r) => (this.remotes = r)),
       gitService.logs$.subscribe((l) => (this.logs = l)),
-      gitService.hasUnreadLogError$.subscribe((v) => (this.hasUnreadLogError = v))
+      gitService.hasUnreadLogError$.subscribe((v) => (this.hasUnreadLogError = v)),
+      gitAccounts.accounts$.subscribe((accounts) => {
+        this.accounts = accounts;
+        if (this.selectedAccountId && !accounts.some((a) => a.id === this.selectedAccountId)) {
+          this.selectedAccountId = accounts[0]?.id || '';
+        }
+      }),
+      gitAccounts.activeAccountId$.subscribe((id) => (this.activeAccountId = id))
     );
+    void gitAccounts.load();
+    window.addEventListener('keydown', this.onAccountsKeydown);
   }
 
   private static readCommitListLayout(): 'horizontal' | 'vertical' {
@@ -1364,7 +1916,15 @@ export class SpectreGitWorkspace extends LitElement {
     super.disconnectedCallback();
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
+    window.removeEventListener('keydown', this.onAccountsKeydown);
   }
+
+  private onAccountsKeydown = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && this.accountsOpen) {
+      e.preventDefault();
+      this.closeAccountsModal();
+    }
+  };
 
   private async runAction(label: string, fn: () => Promise<void>): Promise<void> {
     try {
@@ -2709,6 +3269,329 @@ export class SpectreGitWorkspace extends LitElement {
     `;
   }
 
+  private renderAccountRepos(account: GitAccount): TemplateResult {
+    return html`
+      <div class="account-pane">
+        ${account.repos.length > 0
+          ? html`
+              <div class="account-repos">
+                ${account.repos.map(
+                  (repo) => html`
+                    <div class="account-repo-row">
+                      ${shellIcon(repo.visibility === 'Private' ? 'lock' : 'cloud', 'ic')}
+                      <span class="account-repo-name">${repo.name}</span>
+                      <span class="account-repo-meta">${repo.visibility} · ${repo.access}</span>
+                    </div>
+                  `
+                )}
+              </div>
+            `
+          : html`<div class="account-hint">No repositories are linked to this account yet. Your saved token stays in secure storage.</div>`}
+        <div class="account-hint">
+          Repositories ${account.username} can access with this ${account.authType.toLowerCase()}. Push / pull availability follows the access level.
+        </div>
+      </div>
+    `;
+  }
+
+  private renderAccountDetail(account: GitAccount): TemplateResult {
+    return html`
+      <section class="accounts-detail">
+        <div class="account-hero">
+          <span class="account-avatar lg" style="background:${account.color}">
+            ${account.username.slice(0, 1).toUpperCase()}
+          </span>
+          <div class="account-hero-text">
+            <span class="account-hero-name">${account.username}</span>
+            <span class="account-hero-link">https://${account.host}/${account.username}</span>
+          </div>
+        </div>
+        <div class="account-tabs" role="tablist" aria-label="Account details">
+          <button
+            type="button"
+            class="account-tab ${this.accountsTab === 'account' ? 'active' : ''}"
+            role="tab"
+            aria-selected=${this.accountsTab === 'account' ? 'true' : 'false'}
+            @click=${() => {
+              this.accountsTab = 'account';
+              this.tokenEditing = false;
+              this.tokenDraft = '';
+            }}
+          >Account</button>
+          <button
+            type="button"
+            class="account-tab ${this.accountsTab === 'repos' ? 'active' : ''}"
+            role="tab"
+            aria-selected=${this.accountsTab === 'repos' ? 'true' : 'false'}
+            @click=${() => {
+              this.accountsTab = 'repos';
+              this.tokenEditing = false;
+              this.tokenDraft = '';
+            }}
+          >Repositories</button>
+        </div>
+        ${this.accountsTab === 'repos'
+          ? this.renderAccountRepos(account)
+          : html`
+              <div class="account-pane">
+                <dl class="account-fields">
+                  <dt>Server Type</dt>
+                  <dd>${shellIcon('git', 'ic')} ${account.server}</dd>
+                  <dt>Authentication Type</dt>
+                  <dd>${account.authType}</dd>
+                  <dt>Username</dt>
+                  <dd>${account.username}</dd>
+                  <dt>Status</dt>
+                  <dd>
+                    <span class="status-pill ${account.status === 'online' ? '' : 'offline'}">
+                      <span class="dot"></span>
+                      ${account.status === 'online' ? 'Online' : 'Offline — token needs updating'}
+                    </span>
+                  </dd>
+                </dl>
+                <div class="account-actions">
+                  ${this.tokenEditing
+                    ? html`
+                        <div class="token-form">
+                          <input
+                            id="account-token-input"
+                            type="password"
+                            placeholder="Paste a new personal access token…"
+                            autocomplete="off"
+                            aria-label="New personal access token"
+                            .value=${this.tokenDraft}
+                            @input=${(e: Event) => {
+                              this.tokenDraft = (e.target as HTMLInputElement).value;
+                            }}
+                          />
+                          <button type="button" class="btn xs primary" @click=${() => void this.saveAccountToken()}>
+                            Save token
+                          </button>
+                          <button
+                            type="button"
+                            class="btn xs"
+                            @click=${() => {
+                              this.tokenEditing = false;
+                              this.tokenDraft = '';
+                            }}
+                          >Cancel</button>
+                        </div>
+                      `
+                    : html`
+                        <button
+                          type="button"
+                          class="btn xs"
+                          style="align-self:flex-start;"
+                          @click=${() => {
+                            this.tokenEditing = true;
+                            this.tokenDraft = '';
+                          }}
+                        >Update token…</button>
+                      `}
+                  <label class="check-label">
+                    <input
+                      id="account-notifications"
+                      type="checkbox"
+                      .checked=${account.notifications}
+                      @change=${(e: Event) =>
+                        gitAccounts.setNotifications(account.id, (e.target as HTMLInputElement).checked)}
+                    />
+                    Enable Notifications
+                  </label>
+                  <div class="account-hint">
+                    Tokens are stored in the OS keychain on Desktop (Tauri) and VS Code SecretStorage in the extension — never localStorage or IndexedDB.
+                  </div>
+                </div>
+              </div>
+            `}
+      </section>
+    `;
+  }
+
+  private renderAddAccountPanel(): TemplateResult {
+    return html`
+      <div class="accounts-add-body">
+        <div class="account-provider-grid" role="radiogroup" aria-label="Git provider">
+          ${GIT_ACCOUNT_PROVIDERS.map(
+            (provider) => html`
+              <button
+                type="button"
+                class="provider-tile ${this.newAccountServer === provider.server ? 'active' : ''}"
+                role="radio"
+                aria-checked=${this.newAccountServer === provider.server ? 'true' : 'false'}
+                @click=${() => this.selectAccountProvider(provider.server)}
+              >
+                <span class="provider-badge" style="background:${provider.color}">${provider.badge}</span>
+                <span class="provider-label">${provider.label}</span>
+              </button>
+            `
+          )}
+        </div>
+        <div class="add-account-form">
+          <label>
+            Server host
+            <input
+              id="new-account-host"
+              type="text"
+              placeholder="github.com"
+              autocomplete="off"
+              .value=${this.newAccountHost}
+              @input=${(e: Event) => {
+                this.newAccountHost = (e.target as HTMLInputElement).value;
+              }}
+            />
+          </label>
+          <label>
+            Username
+            <input
+              id="new-account-username"
+              type="text"
+              placeholder="e.g. a-chhiong"
+              autocomplete="off"
+              .value=${this.newAccountUsername}
+              @input=${(e: Event) => {
+                this.newAccountUsername = (e.target as HTMLInputElement).value;
+              }}
+            />
+          </label>
+          <label>
+            Access token
+            <input
+              id="new-account-token"
+              type="password"
+              placeholder="Personal access token (leave empty to add offline)"
+              autocomplete="off"
+              .value=${this.newAccountToken}
+              @input=${(e: Event) => {
+                this.newAccountToken = (e.target as HTMLInputElement).value;
+              }}
+            />
+          </label>
+          ${this.accountFormError
+            ? html`<div class="account-error" role="alert">${this.accountFormError}</div>`
+            : ''}
+          <div class="account-hint">
+            Tokens are stored in the OS keychain on Desktop (Tauri) and VS Code SecretStorage in the extension — never localStorage or IndexedDB.
+          </div>
+        </div>
+      </div>
+      <div class="accounts-foot">
+        <button
+          type="button"
+          class="btn"
+          @click=${() => {
+            this.addingAccount = false;
+            this.accountFormError = '';
+            this.newAccountToken = '';
+          }}
+        >Cancel</button>
+        <button type="button" class="btn primary" @click=${() => void this.submitAddAccount()}>
+          Add account
+        </button>
+      </div>
+    `;
+  }
+
+  private renderAccountsModal(): TemplateResult {
+    const selected = this.selectedAccountInfo;
+    const accounts = this.accounts;
+    return html`
+      <div
+        class="accounts-overlay"
+        @click=${(e: Event) => {
+          if (e.target === e.currentTarget) this.closeAccountsModal();
+        }}
+      >
+        <div
+          class="modal accounts-modal ${this.addingAccount ? 'is-adding' : ''}"
+          role="dialog"
+          aria-modal="true"
+          aria-label=${this.addingAccount ? 'Add Account' : 'Accounts'}
+          @click=${(e: Event) => e.stopPropagation()}
+        >
+          <div class="modal-head accounts-head">
+            <div class="accounts-title">${shellIcon('user', 'ic')}<span>${this.addingAccount ? 'Add Account' : 'Accounts'}</span></div>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="Close accounts"
+              title="Close"
+              @click=${() => this.closeAccountsModal()}
+            >${shellIcon('close', 'ic')}</button>
+          </div>
+          ${this.addingAccount
+            ? this.renderAddAccountPanel()
+            : html`
+                <div class="accounts-body">
+                  <aside class="accounts-side">
+                    <div class="accounts-side-title">Accounts</div>
+                    <div class="accounts-list">
+                      ${accounts.length === 0
+                        ? html`<div class="accounts-empty">No accounts yet. Use + to connect a Git provider.</div>`
+                        : accounts.map(
+                            (account) => html`
+                              <button
+                                type="button"
+                                class="account-row ${account.id === selected?.id ? 'active' : ''}"
+                                @click=${() => {
+                                  gitAccounts.setActive(account.id);
+                                  this.selectedAccountId = account.id;
+                                  this.tokenEditing = false;
+                                  this.tokenDraft = '';
+                                }}
+                              >
+                                <span class="account-avatar" style="background:${account.color}">
+                                  ${account.username.slice(0, 1).toUpperCase()}
+                                  <span class="account-dot ${account.status === 'online' ? '' : 'offline'}"></span>
+                                </span>
+                                <span class="account-row-text">
+                                  <span class="account-row-server">${account.server}</span>
+                                  <span class="account-row-name" title=${account.username}>${account.username}</span>
+                                </span>
+                              </button>
+                            `
+                          )}
+                    </div>
+                    <div class="accounts-side-foot">
+                      <button
+                        type="button"
+                        class="icon-btn-plain"
+                        title="Add account"
+                        aria-label="Add account"
+                        @click=${() => this.openAddAccountForm()}
+                      >${shellIcon('plus', 'ic')}</button>
+                      <button
+                        type="button"
+                        class="icon-btn-plain"
+                        title=${accounts.length <= 1 ? 'Keep at least one account' : 'Remove selected account'}
+                        aria-label="Remove selected account"
+                        ?disabled=${accounts.length <= 1}
+                        @click=${() => void this.removeSelectedAccount()}
+                      >${shellIcon('minus', 'ic')}</button>
+                    </div>
+                  </aside>
+                  ${selected
+                    ? this.renderAccountDetail(selected)
+                    : html`
+                        <section class="accounts-detail">
+                          <div class="accounts-empty-detail">
+                            <span>Connect a Git provider account to manage tokens and notifications.</span>
+                            <button type="button" class="btn xs primary" @click=${() => this.openAddAccountForm()}>
+                              Add account…
+                            </button>
+                          </div>
+                        </section>
+                      `}
+                </div>
+                <div class="accounts-foot">
+                  <button type="button" class="btn" @click=${() => this.closeAccountsModal()}>Close</button>
+                </div>
+              `}
+        </div>
+      </div>
+    `;
+  }
+
   render(): TemplateResult {
     const q = this.fileFilter.trim().toLowerCase();
     const filterFn = (f: GitFileEntry) => !q || f.path.toLowerCase().includes(q);
@@ -2718,6 +3601,7 @@ export class SpectreGitWorkspace extends LitElement {
     const unstaged = unstagedAll.filter(filterFn);
     const staged = stagedAll.filter(filterFn);
     const remoteEnabled = this.capabilities.remotes && this.repoInitialized;
+    const activeAccount = this.activeAccountInfo;
     const localMode = this.gitView === 'changes';
     const graphMode = this.gitView === 'graph';
     const graphCommitList = this.filteredGraphCommits();
@@ -3000,6 +3884,37 @@ export class SpectreGitWorkspace extends LitElement {
                         ${shellIcon('terminal', 'ic')} Open native terminal
                       </button>`
                     : ''}
+                  ${this.mode !== 'sandbox'
+                    ? html`
+                        <div class="ctx-sep"></div>
+                        <div class="section-head"><span>Accounts</span></div>
+                        <button
+                          type="button"
+                          class="menu-item repo-account-row"
+                          title=${activeAccount
+                            ? `Accounts — ${activeAccount.server} · ${activeAccount.username} · ${activeAccount.status === 'online' ? 'Online' : 'Offline'}`
+                            : 'Accounts — connect a Git provider'}
+                          @click=${() => this.openAccountsModal()}
+                        >
+                          <span
+                            class="account-avatar"
+                            style="background:${activeAccount ? activeAccount.color : 'var(--text-3, #8a93a0)'}"
+                          >
+                            ${activeAccount ? activeAccount.username.slice(0, 1).toUpperCase() : shellIcon('user', 'ic')}
+                            ${activeAccount
+                              ? html`<span class="account-dot ${activeAccount.status === 'online' ? '' : 'offline'}"></span>`
+                              : ''}
+                          </span>
+                          <span class="repo-account-text">
+                            <span class="repo-account-name">${activeAccount ? activeAccount.username : 'No account connected'}</span>
+                            <span class="repo-account-meta">${activeAccount
+                              ? `${activeAccount.server} · ${activeAccount.status === 'online' ? 'Online' : 'Offline'}${this.accounts.length > 1 ? ` · ${this.accounts.length} accounts` : ''}`
+                              : 'Add a Git provider account'}</span>
+                          </span>
+                          <span class="repo-account-action">${activeAccount ? 'Accounts…' : 'Add account…'}</span>
+                        </button>
+                      `
+                    : ''}
                 </div>
               `
             : ''}
@@ -3257,6 +4172,8 @@ export class SpectreGitWorkspace extends LitElement {
         @dialog-close=${() => { this.dialogKind = null; this.dialogError = null; }}
         @dialog-submit=${(e: CustomEvent) => void this.handleDialogSubmit(e)}
       ></spectre-git-dialogs>
+
+      ${this.accountsOpen ? this.renderAccountsModal() : ''}
     `;
   }
 }

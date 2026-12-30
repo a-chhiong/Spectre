@@ -72,7 +72,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await PreviewPanel.createOrShow(context.extensionUri, resourceUri);
     }),
     vscode.commands.registerCommand('spectre.openGit', () => {
-      GitPanel.createOrShow(context.extensionUri);
+      GitPanel.createOrShow(context.extensionUri, context.secrets);
     }),
     vscode.workspace.onDidSaveTextDocument(() => scheduleRefresh(true)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => scheduleRefresh(true)),
