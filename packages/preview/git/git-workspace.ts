@@ -2023,8 +2023,7 @@ export class SpectreGitWorkspace extends LitElement {
     const provider = gitService.provider$.value;
     if (!provider) return;
     const d = e.detail;
-    try {
-      this.dialogError = null;
+    const execute = async (): Promise<void> => {
       switch (d.kind) {
         case 'branch':
           await provider.createBranch(d.name, d.startRef, d.checkout);
@@ -2089,6 +2088,14 @@ export class SpectreGitWorkspace extends LitElement {
       }
       this.dialogKind = null;
       await gitService.refreshAll();
+    };
+    try {
+      this.dialogError = null;
+      if (d.kind === 'fetch' || d.kind === 'pull' || d.kind === 'push' || d.kind === 'clone') {
+        await gitService.runRemoteAction(execute);
+      } else {
+        await execute();
+      }
     } catch (err) {
       this.dialogError = err instanceof Error ? err.message : String(err);
     }
@@ -2144,15 +2151,19 @@ export class SpectreGitWorkspace extends LitElement {
       this.commitMenuOpen = false;
       this.commitFileDiffs = {};
       if (opts.pushAfter && this.capabilities.remotes) {
-        const msg = await provider.pushRemote({
-          remote: this.remotes[0]?.name || 'origin',
-          branch: this.status.branch || 'main'
+        const msg = await gitService.runRemoteAction(async () => {
+          const pushed = await provider.pushRemote({
+            remote: this.remotes[0]?.name || 'origin',
+            branch: this.status.branch || 'main'
+          });
+          await gitService.refreshAll();
+          return pushed;
         });
         showToast(`Committed ${sha.slice(0, 7)} · ${msg}`, 'success');
       } else {
         showToast(`Committed ${sha.slice(0, 7)}`, 'success');
+        await gitService.refreshAll();
       }
-      await gitService.refreshAll();
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err), 'error');
     }

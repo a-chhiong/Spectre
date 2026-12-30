@@ -33,6 +33,7 @@ export class WorkspaceStatusBar extends LitElement {
     gitDetachedSha: { type: String },
     gitAhead: { type: Number },
     gitBehind: { type: Number },
+    gitBusy: { type: Boolean },
     updateInfo: { type: Object },
     dismissedVersion: { type: String },
     cursorLine: { type: Number },
@@ -52,6 +53,7 @@ export class WorkspaceStatusBar extends LitElement {
   declare gitDetachedSha: string;
   declare gitAhead: number;
   declare gitBehind: number;
+  declare gitBusy: boolean;
   declare updateInfo: UpdateInfo | null;
   declare dismissedVersion: string;
   declare cursorLine: number;
@@ -94,6 +96,48 @@ export class WorkspaceStatusBar extends LitElement {
     :host-context(html[data-theme='dark']) .bar {
       background: #0b4f57;
       color: #e6f4f6;
+    }
+    /* Material-style indeterminate linear progress while fetch/pull/push runs. */
+    .status-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 3px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .status-progress::before,
+    .status-progress::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #ffffff;
+      border-radius: 999px;
+    }
+    .status-progress::before {
+      animation: status-progress-primary 1.6s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
+    }
+    .status-progress::after {
+      animation: status-progress-secondary 1.6s cubic-bezier(0.165, 0.84, 0.44, 1) infinite;
+      animation-delay: 1.1s;
+    }
+    @keyframes status-progress-primary {
+      0% { left: -35%; right: 100%; }
+      60%, 100% { left: 100%; right: -90%; }
+    }
+    @keyframes status-progress-secondary {
+      0% { left: -200%; right: 100%; }
+      60%, 100% { left: 107%; right: -8%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .status-progress::before,
+      .status-progress::after {
+        animation-duration: 3.2s;
+      }
     }
     .slot {
       height: 100%;
@@ -425,6 +469,7 @@ export class WorkspaceStatusBar extends LitElement {
     this.gitDetachedSha = '';
     this.gitAhead = 0;
     this.gitBehind = 0;
+    this.gitBusy = false;
     this.updateInfo = null;
     this.dismissedVersion = '';
     this.cursorLine = 1;
@@ -457,6 +502,7 @@ export class WorkspaceStatusBar extends LitElement {
         this.gitAhead = st.ahead;
         this.gitBehind = st.behind;
       }),
+      gitService.remoteBusy$.subscribe((v) => (this.gitBusy = v)),
       updateService.updateInfo$.subscribe((info) => (this.updateInfo = info)),
       updateService.dismissedVersion$.subscribe((v) => (this.dismissedVersion = v))
     );
@@ -687,7 +733,14 @@ export class WorkspaceStatusBar extends LitElement {
     const linesLabel = this.formatCount(stats.lines);
 
     return html`
-      <div class="bar" role="contentinfo" aria-label="Workspace status bar">
+      <div class="bar" role="contentinfo" aria-label="Workspace status bar" aria-busy=${this.gitBusy ? 'true' : 'false'}>
+        ${this.gitBusy
+          ? html`<div
+              class="status-progress"
+              role="progressbar"
+              aria-label="Git remote operation in progress"
+            ></div>`
+          : ''}
         <button
           type="button"
           class="slot status-slot"

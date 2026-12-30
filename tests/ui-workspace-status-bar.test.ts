@@ -95,6 +95,34 @@ describe('workspace-status-bar — unified thin footer', () => {
     expect(css).toMatch(/\.stats-wrap\s*\{[^}]*width:\s*74px/);
   });
 
+  it('shows a Material-style indeterminate footer loader during remote Git actions', async () => {
+    const el = await mountBar();
+    expect(q(el, '.status-progress')).toBeNull();
+    expect(q(el, '.bar').getAttribute('aria-busy')).toBe('false');
+
+    let finish!: () => void;
+    const pending = gitService.runRemoteAction(
+      () => new Promise<void>((resolve) => { finish = resolve; })
+    );
+    await el.updateComplete;
+    const progress = q<HTMLElement>(el, '.status-progress');
+    expect(progress).not.toBeNull();
+    expect(progress.getAttribute('role')).toBe('progressbar');
+    expect(progress.getAttribute('aria-label')).toContain('remote');
+    expect(q(el, '.bar').getAttribute('aria-busy')).toBe('true');
+    const css = String((el.constructor as typeof WorkspaceStatusBar).styles);
+    expect(css).toMatch(/\.status-progress\s*\{[^}]*height:\s*3px/);
+    expect(css).toMatch(/@keyframes status-progress-primary/);
+    expect(css).toMatch(/@keyframes status-progress-secondary/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+
+    finish();
+    await pending;
+    await el.updateComplete;
+    expect(q(el, '.status-progress')).toBeNull();
+    expect(q(el, '.bar').getAttribute('aria-busy')).toBe('false');
+  });
+
   it('shows icon-only Sandbox/Disk mode with save-state text (no verbose mode words)', async () => {
     const el = await mountBar();
     const status = q<HTMLButtonElement>(el, '.status-slot');

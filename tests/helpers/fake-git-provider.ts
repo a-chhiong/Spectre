@@ -498,6 +498,7 @@ export function resetGitService(): void {
   gitService.logs$.next([]);
   gitService.hasUnreadLogError$.next(false);
   gitService.busy$.next(false);
+  gitService.remoteBusy$.next(false);
   gitService.lastError$.next(null);
 }
 

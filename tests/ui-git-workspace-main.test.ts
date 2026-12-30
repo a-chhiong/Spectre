@@ -452,6 +452,31 @@ describe('spectre-git-workspace', () => {
       expect(el.dialogKind).toBeNull();
       expect(el.dialogError).toBeNull();
     });
+
+    it('tracks fetch/pull/push dialogs with remoteBusy for the footer loader', async () => {
+      const provider = createFakeGitProvider();
+      let resolveFetch!: (value: string) => void;
+      provider.fetchRemote.mockImplementationOnce(
+        () => new Promise<string>((resolve) => { resolveFetch = resolve; })
+      );
+      const el = await attachAndMount(provider);
+      const dialogs = query(el, 'spectre-git-dialogs') as SpectreGitDialogs;
+      el.dialogKind = 'fetch';
+      await el.updateComplete;
+
+      dispatchWindowEvent(dialogs, 'dialog-submit', {
+        kind: 'fetch',
+        remote: 'origin',
+        all: false,
+        prune: false
+      });
+      await vi.waitFor(() => expect(gitService.remoteBusy$.value).toBe(true));
+      expect(provider.fetchRemote).toHaveBeenCalledWith('origin', false, false);
+
+      resolveFetch('Fetched origin');
+      await vi.waitFor(() => expect(gitService.remoteBusy$.value).toBe(false));
+      await vi.waitFor(() => expect(el.dialogKind).toBeNull());
+    });
   });
 
   describe('local changes sidebar and diff wiring', () => {

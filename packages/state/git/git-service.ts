@@ -59,8 +59,10 @@ export class GitService {
   readonly logs$ = new BehaviorSubject<GitLogEntry[]>([]);
   readonly hasUnreadLogError$ = new BehaviorSubject<boolean>(false);
   readonly busy$ = new BehaviorSubject<boolean>(false);
+  readonly remoteBusy$ = new BehaviorSubject<boolean>(false);
   readonly lastError$ = new BehaviorSubject<string | null>(null);
 
+  private remoteActionDepth = 0;
   private unsubLog: (() => void) | null = null;
   private bound = false;
   private externalProvider = false;
@@ -143,6 +145,22 @@ export class GitService {
 
   clearUnreadErrors(): void {
     this.hasUnreadLogError$.next(false);
+  }
+
+  /**
+   * Tracks remote-affecting operations (fetch/pull/push/clone) so the footer
+   * can show an indeterminate Material-style progress indicator while the
+   * network/git exchange is in flight.
+   */
+  async runRemoteAction<T>(fn: () => Promise<T>): Promise<T> {
+    this.remoteActionDepth += 1;
+    if (this.remoteActionDepth === 1) this.remoteBusy$.next(true);
+    try {
+      return await fn();
+    } finally {
+      this.remoteActionDepth = Math.max(0, this.remoteActionDepth - 1);
+      if (this.remoteActionDepth === 0) this.remoteBusy$.next(false);
+    }
   }
 
   clearLogs(): void {
