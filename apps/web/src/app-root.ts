@@ -929,6 +929,7 @@ export class AppRoot extends LitElement {
   render(): TemplateResult {
     const editorVisible = this.layout !== 'preview';
     const previewVisible = this.layout !== 'editor';
+    const gitViewActive = this.gitAvailable && this.explorerView === 'git';
     return html`
       <div class="app-shell">
         <activity-rail
@@ -940,27 +941,27 @@ export class AppRoot extends LitElement {
         ></activity-rail>
 
         <workspace-layout
-          ?hidden=${this.gitAvailable && this.explorerView === 'git'}
+          ?hidden=${gitViewActive}
           .treeVisible=${this.treeVisible}
           .editorVisible=${editorVisible}
           .previewVisible=${previewVisible}
           .phoneMode=${this.phoneMode}
         >
           <workspace-sidebar slot="tree" .activeView=${this.explorerView}>
-            <folder-tree slot="files"></folder-tree>
+            <folder-tree slot="files" .suspended=${gitViewActive}></folder-tree>
             <workspace-search-panel slot="search"></workspace-search-panel>
             <project-manager-view slot="projects"></project-manager-view>
           </workspace-sidebar>
 
           <div slot="editor" class="editor-pane">
             <tab-bar></tab-bar>
-            <code-editor style="flex: 1; overflow: hidden;"></code-editor>
+            <code-editor style="flex: 1; overflow: hidden;" .suspended=${gitViewActive}></code-editor>
           </div>
 
-          <code-viewer slot="preview"></code-viewer>
+          <code-viewer slot="preview" .suspended=${gitViewActive}></code-viewer>
         </workspace-layout>
 
-        ${this.gitAvailable && this.explorerView === 'git'
+        ${gitViewActive
           ? html`<spectre-git-workspace></spectre-git-workspace>`
           : ''}
       </div>

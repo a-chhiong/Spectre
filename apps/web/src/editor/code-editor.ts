@@ -14,12 +14,14 @@ export class CodeEditor extends LitElement {
   static properties = {
     activeFile: { type: Object },
     theme: { type: String },
-    visibleLineNumbers: { type: Boolean }
+    visibleLineNumbers: { type: Boolean },
+    suspended: { type: Boolean }
   };
 
   activeFile: WorkspaceFile | null;
   theme: string;
   visibleLineNumbers: boolean;
+  suspended: boolean = false;
   locked: boolean;
   private editorController: EditorController;
   private subs: Subscription[] = [];
@@ -354,6 +356,18 @@ export class CodeEditor extends LitElement {
   }
 
   firstUpdated(): void {
+    if (this.suspended) return;
+    this.ensureEditorInitialized();
+  }
+
+  updated(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has('suspended') && !this.suspended) {
+      this.ensureEditorInitialized();
+    }
+  }
+
+  private ensureEditorInitialized(): void {
+    if (this.editorController.editorView) return;
     const container = this.shadowRoot?.getElementById('editor') || null;
     this.editorController.initializeEditor(container);
   }

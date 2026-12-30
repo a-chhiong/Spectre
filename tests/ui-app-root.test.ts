@@ -331,6 +331,17 @@ describe('app-root', () => {
     await el.updateComplete;
     expect(el.explorerView).toBe('git');
     expect(el.querySelector('workspace-layout')!.hasAttribute('hidden')).toBe(true);
+    // Hidden editor/preview surfaces must be suspended so startup hydration
+    // does not parse/render diagrams the user cannot see yet.
+    expect((el.querySelector('code-viewer') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      true
+    );
+    expect((el.querySelector('folder-tree') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      true
+    );
+    expect((el.querySelector('code-editor') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      true
+    );
     await vi.waitFor(() => expect(el.querySelector('spectre-git-workspace')).not.toBeNull());
 
     el.dispatchEvent(
@@ -343,6 +354,15 @@ describe('app-root', () => {
     await el.updateComplete;
     expect(el.explorerView).toBe('files');
     expect(el.querySelector('workspace-layout')!.hasAttribute('hidden')).toBe(false);
+    expect((el.querySelector('code-viewer') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      false
+    );
+    expect((el.querySelector('folder-tree') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      false
+    );
+    expect((el.querySelector('code-editor') as HTMLElement & { suspended?: boolean })?.suspended).toBe(
+      false
+    );
     expect(el.querySelector('spectre-git-workspace')).toBeNull();
     expect(openTab).toHaveBeenCalledWith('docs/readme.md');
   });

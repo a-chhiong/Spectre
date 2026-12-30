@@ -25,6 +25,7 @@ export class CodeViewer extends LitElement {
     files: { type: Array },
     theme: { type: String },
     viewMode: { type: String },
+    suspended: { type: Boolean },
     _dbmlBreadcrumb: { type: Object, state: true },
     _diagramZoom: { type: Number, state: true },
     _outlineOpen: { type: Boolean, state: true }
@@ -35,6 +36,7 @@ export class CodeViewer extends LitElement {
   theme: string;
   currentContentType: string;
   viewMode: string;
+  suspended: boolean;
   _dbmlBreadcrumb: DbmlBreadcrumb | null;
   _diagramZoom: number;
   _outlineOpen: boolean;
@@ -63,6 +65,7 @@ export class CodeViewer extends LitElement {
     this.theme = 'light';
     this.currentContentType = ''; // 'markdown', 'plantuml', 'mermaid', 'swagger', 'dbml', 'html'
     this.viewMode = 'document'; // default
+    this.suspended = false;
     this._dbmlBreadcrumb = null;
     this._diagramZoom = 100;
     this._outlineOpen = false;
@@ -410,6 +413,10 @@ export class CodeViewer extends LitElement {
   }
 
   render() {
+    // When another workspace surface (e.g. Git) is covering the editor/preview,
+    // keep the heavy viewers unmounted so startup hydration never parses and
+    // lays out diagrams that the user cannot even see yet.
+    if (this.suspended) return html``;
     const filename = this.activeFile ? (this.activeFile.path.split('/').pop() || '') : '';
     const isStructured = this.currentContentType === 'yaml' || this.currentContentType === 'json';
     const yjvSummary = isStructured ? this.getYjvSummary(this.activeFile) : { ok: true, nodeCount: 0 };

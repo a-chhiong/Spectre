@@ -67,7 +67,8 @@ export class FolderTree extends LitElement {
     activeFile: { type: Object },
     collapsedPaths: { type: Object },
     locked: { type: Boolean },
-    dirtyPaths: { type: Array }
+    dirtyPaths: { type: Array },
+    suspended: { type: Boolean }
   };
 
   static styles = css`
@@ -299,6 +300,7 @@ export class FolderTree extends LitElement {
   collapsedPaths: Set<string> = new Set();
   locked = true;
   dirtyPaths: string[] = [];
+  suspended = false;
   private subs: Subscription[] = [];
 
   constructor() {
@@ -571,6 +573,9 @@ export class FolderTree extends LitElement {
   }
 
   render(): TemplateResult {
+    if (this.suspended) {
+      return html`<div class="tree-content" role="tree" aria-label="Workspace files"></div>`;
+    }
     const tree = this.buildTree(this.files);
     return html`
       <div class="tree-content" role="tree" aria-label="Workspace files">
