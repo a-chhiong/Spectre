@@ -210,21 +210,21 @@ describe('Git dialogs', () => {
     const el = await mountDialog({ kind: 'fetch' });
     const remote = el.renderRoot.querySelector<HTMLInputElement>('#dlg-fetch-remote')!;
     expect(remote.value).toBe('origin');
-    // seedDraft sets checkB (prune) true for fetch
-    expect(el.renderRoot.querySelector('.cmd-preview')?.textContent).toBe('git fetch origin --prune');
+    // Both fetch options default to unchecked.
+    expect(el.renderRoot.querySelector('.cmd-preview')?.textContent).toBe('git fetch origin');
     expect(el.renderRoot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0].checked).toBe(false);
-    expect(el.renderRoot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].checked).toBe(true);
+    expect(el.renderRoot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].checked).toBe(false);
 
     setInput(el, '#dlg-fetch-remote', 'upstream');
     setCheckbox(el, 0, true);
     await el.updateComplete;
     expect(el.renderRoot.querySelector<HTMLInputElement>('#dlg-fetch-remote')!.disabled).toBe(true);
-    expect(el.renderRoot.querySelector('.cmd-preview')?.textContent).toBe('git fetch --all --prune');
+    expect(el.renderRoot.querySelector('.cmd-preview')?.textContent).toBe('git fetch --all');
 
     let detail: any = null;
     el.addEventListener('dialog-submit', (e) => { detail = (e as CustomEvent).detail; });
     pressSubmit(el);
-    expect(detail).toEqual({ kind: 'fetch', remote: 'upstream', all: true, prune: true });
+    expect(detail).toEqual({ kind: 'fetch', remote: 'upstream', all: true, prune: false });
   });
 
   it('pull dialog submits remote/branch with rebase and autostash options', async () => {

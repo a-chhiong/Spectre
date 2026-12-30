@@ -256,8 +256,6 @@ export class SpectreGitDialogs extends LitElement {
       this.nameValue = this.state.branchName || this.state.currentBranch;
     } else if (kind === 'stash') {
       this.checkA = true;
-    } else if (kind === 'fetch') {
-      this.checkB = true;
     } else if (kind === 'push') {
       this.nameValue = this.state.currentBranch;
     } else if (kind === 'pull') {

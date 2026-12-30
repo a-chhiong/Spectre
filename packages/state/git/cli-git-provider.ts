@@ -883,7 +883,7 @@ export class CliGitProvider implements GitProvider {
     return parseRemotes(res.stdout);
   }
 
-  async fetchRemote(remote = 'origin', all = false, prune = true): Promise<string> {
+  async fetchRemote(remote = 'origin', all = false, prune = false): Promise<string> {
     const args = ['fetch'];
     if (all) args.push('--all');
     else args.push(remote);
