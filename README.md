@@ -3,7 +3,7 @@
 > *Dual-Mode Persistence (Browser IndexedDB Sandbox + Tauri v2 Disk) • CodeMirror 6 IDE • OpenAPI / DBML / Markdown / Mermaid / PlantUML / HTML*
 
 [![Deploy to GitHub Pages](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml/badge.svg)](https://github.com/a-chhiong/Spectre/actions/workflows/deploy.yml)
-[![Version: v0.3.6](https://img.shields.io/badge/version-v0.3.6-emerald.svg)](./package.json)
+[![Version: v0.3.10](https://img.shields.io/badge/version-v0.3.10-emerald.svg)](./package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 ---
