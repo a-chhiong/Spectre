@@ -2974,23 +2974,6 @@ export class SpectreGitWorkspace extends LitElement {
           ${this.repoMenuOpen
             ? html`
                 <div class="popover" role="menu" @click=${(e: Event) => e.stopPropagation()}>
-                  <div class="section-head"><span>Appearance</span></div>
-                  <div style="padding:2px 8px 4px;font-size:10.5px;font-weight:600;color:var(--text-2);">Commit list layout</div>
-                  <button
-                    type="button"
-                    class="menu-item"
-                    role="menuitemradio"
-                    aria-checked=${this.commitListLayout === 'horizontal' ? 'true' : 'false'}
-                    @click=${() => { this.setCommitListLayout('horizontal'); this.repoMenuOpen = false; }}
-                  ><span style="width:14px;display:inline-flex;">${this.commitListLayout === 'horizontal' ? shellIcon('check', 'ic') : ''}</span>Horizontal · list above details</button>
-                  <button
-                    type="button"
-                    class="menu-item"
-                    role="menuitemradio"
-                    aria-checked=${this.commitListLayout === 'vertical' ? 'true' : 'false'}
-                    @click=${() => { this.setCommitListLayout('vertical'); this.repoMenuOpen = false; }}
-                  ><span style="width:14px;display:inline-flex;">${this.commitListLayout === 'vertical' ? shellIcon('check', 'ic') : ''}</span>Vertical · list beside details</button>
-                  <div class="ctx-sep"></div>
                   <button type="button" class="menu-item" @click=${() => { this.repoMenuOpen = false; void gitService.refreshAll(); }}>
                     ${shellIcon('git-fetch', 'ic')} Refresh status
                   </button>

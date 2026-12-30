@@ -862,44 +862,6 @@
     { name: 'Ticketing DBML', branch: 'feat/dbml-erd', dirty: true }
   ];
 
-  const initialAccounts = [
-    {
-      id: 'acc-1',
-      server: 'GitHub',
-      host: 'github.com',
-      username: 'a-chhiong',
-      authType: 'Access Token',
-      status: 'online',
-      notifications: true,
-      color: '#3b82f6',
-      repos: [
-        { name: 'a-chhiong/Spectre', visibility: 'Private', access: 'Admin' },
-        { name: 'a-chhiong/Spectre-Docs', visibility: 'Private', access: 'Write' },
-        { name: 'a-chhiong/dotfiles', visibility: 'Public', access: 'Read' }
-      ]
-    },
-    {
-      id: 'acc-2',
-      server: 'GitHub',
-      host: 'github.com',
-      username: 'joshlee-sfotmobile',
-      authType: 'Access Token',
-      status: 'offline',
-      notifications: false,
-      color: '#8b5cf6',
-      repos: [
-        { name: 'joshlee-sfotmobile/notes-app', visibility: 'Private', access: 'Admin' },
-        { name: 'joshlee-sfotmobile/site', visibility: 'Public', access: 'Read' }
-      ]
-    }
-  ];
-
-  function serverHost(server) {
-    if (server === 'GitLab') return 'gitlab.com';
-    if (server === 'Bitbucket') return 'bitbucket.org';
-    return 'github.com';
-  }
-
   const INITIAL_BRANCHES = ['main', 'feat/git-ui', 'feat/dbml-erd', 'fix/csp-gate'];
   const INITIAL_TAGS = [
     { label: 'v0.2.1', pushed: true, commitId: 'c6' },
@@ -1381,15 +1343,6 @@
     branchFilters: initialFilters,
     hiddenRefs: [],
     repoMenuOpen: params.get('menu') === 'repo',
-    accountsOpen: params.get('accounts') === '1',
-    activeAccountIdx: 0,
-    selectedAccountIdx: 0,
-    accountsTab: 'account',
-    addingAccount: false,
-    newAccount: { server: 'GitHub', username: '', token: '' },
-    tokenEditing: false,
-    tokenDraft: '',
-    accounts: clone(initialAccounts),
     explorerSelectedFile: initialFile,
     openTabs: initialTabs,
     selectedDiffFile: 'schema.dbml',
@@ -3145,99 +3098,6 @@
 
   function openRepoPrefs() {
     state.prefsOpen = true;
-    render();
-  }
-
-  // ── Accounts / authentication (Fork-style Accounts dialog) ─────────
-  function openAccounts() {
-    state.accountsOpen = true;
-    state.activeAccountIdx = Math.max(0, Math.min(state.activeAccountIdx, state.accounts.length - 1));
-    state.selectedAccountIdx = state.activeAccountIdx;
-    state.accountsTab = 'account';
-    state.addingAccount = false;
-    state.tokenEditing = false;
-    state.tokenDraft = '';
-    state.branchPopoverOpen = false;
-    state.prefsOpen = false;
-    state.repoMenuOpen = false;
-    state.commitMenuOpen = false;
-    render();
-  }
-
-  function closeAccounts() {
-    state.accountsOpen = false;
-    state.tokenEditing = false;
-    state.tokenDraft = '';
-    state.addingAccount = false;
-    render();
-  }
-
-  function selectAccountRow(idx) {
-    state.selectedAccountIdx = idx;
-    state.activeAccountIdx = idx;
-    state.addingAccount = false;
-    state.tokenEditing = false;
-    state.tokenDraft = '';
-    render();
-  }
-
-  function saveAccountToken(acc) {
-    if (!state.tokenDraft.trim()) {
-      showToast('Paste a token first', 'warn');
-      return;
-    }
-    acc.status = 'online';
-    state.tokenEditing = false;
-    state.tokenDraft = '';
-    showToast(`${acc.username} is online`, 'success');
-    render();
-  }
-
-  function addAccount() {
-    const username = state.newAccount.username.trim();
-    const token = state.newAccount.token.trim();
-    if (!username) {
-      showToast('Enter a username', 'warn');
-      const el = document.getElementById('new-account-username');
-      if (el) el.focus();
-      return;
-    }
-    const server = state.newAccount.server;
-    const colors = ['#0ea5b4', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'];
-    const slug = username.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workspace';
-    state.accounts.push({
-      id: 'acc-' + Date.now(),
-      server,
-      host: serverHost(server),
-      username,
-      authType: 'Access Token',
-      status: token ? 'online' : 'offline',
-      notifications: false,
-      color: colors[state.accounts.length % colors.length],
-      repos: [{ name: `${username}/${slug}`, visibility: 'Private', access: 'Admin' }]
-    });
-    state.selectedAccountIdx = state.accounts.length - 1;
-    state.activeAccountIdx = state.selectedAccountIdx;
-    state.addingAccount = false;
-    state.newAccount = { server: 'GitHub', username: '', token: '' };
-    showToast(`Added ${server} account ${username}`, 'success');
-    render();
-  }
-
-  function removeSelectedAccount() {
-    if (state.accounts.length <= 1) {
-      showToast('Keep at least one account', 'warn');
-      return;
-    }
-    const idx = Math.max(0, Math.min(state.selectedAccountIdx, state.accounts.length - 1));
-    const removed = state.accounts.splice(idx, 1)[0];
-    state.selectedAccountIdx = Math.min(idx, state.accounts.length - 1);
-    if (state.activeAccountIdx >= state.accounts.length || state.activeAccountIdx === idx) {
-      state.activeAccountIdx = state.selectedAccountIdx;
-    }
-    state.tokenEditing = false;
-    state.tokenDraft = '';
-    showToast(`Removed ${removed.username}`, 'warn');
     render();
   }
 
@@ -5205,7 +5065,6 @@
   function renderRepositoryMenu() {
     const ab = aheadBehind();
     const sandbox = isSandbox();
-    const activeAcc = state.accounts[state.activeAccountIdx] || state.accounts[0];
     const { totalChanged } = getDirtySummary();
 
     const groups = [
@@ -5302,40 +5161,13 @@
           )
         )
       ]),
-      sandbox
-        ? h('div', { className: 'repo-menu-foot' },
-            h('span', null, 'Browser Sandbox'),
-            h('span', { className: 'repo-menu-foot-path', title: 'IndexedDB · isomorphic-git (local-only)' }, 'IndexedDB · local Git')
-          )
-        : [
-            h('div', { className: 'repo-menu-section' }, 'Accounts'),
-            h('button', {
-              className: 'repo-account-row',
-              type: 'button',
-              role: 'menuitem',
-              title: `Accounts — ${activeAcc.server} · ${activeAcc.username} · ${activeAcc.status === 'online' ? 'Online' : 'Offline'}`,
-              onClick: () => {
-                state.repoMenuOpen = false;
-                openAccounts();
-              }
-            },
-              h('span', { className: 'account-avatar', style: { background: activeAcc.color } },
-                activeAcc.username.slice(0, 1),
-                h('span', { className: `account-dot ${activeAcc.status === 'online' ? '' : 'offline'}` })
-              ),
-              h('span', { className: 'repo-account-text' },
-                h('span', { className: 'repo-account-name' }, activeAcc.username),
-                h('span', { className: 'repo-account-meta' },
-                  `${activeAcc.server} · ${activeAcc.status === 'online' ? 'Online' : 'Offline'}${state.accounts.length > 1 ? ` · ${state.accounts.length} accounts` : ''}`
-                )
-              ),
-              h('span', { className: 'repo-account-action' }, 'Accounts…')
-            ),
-            h('div', { className: 'repo-menu-foot' },
-              h('span', null, 'Local repository'),
-              h('span', { className: 'repo-menu-foot-path', title: 'D:/GitHub/Spectre' }, 'D:/GitHub/Spectre')
-            )
-          ]
+      h('div', { className: 'repo-menu-foot' },
+        h('span', null, sandbox ? 'Browser Sandbox' : 'Local repository'),
+        h('span', {
+          className: 'repo-menu-foot-path',
+          title: sandbox ? 'IndexedDB · isomorphic-git (local-only)' : 'D:/GitHub/Spectre'
+        }, sandbox ? 'IndexedDB · local Git' : 'D:/GitHub/Spectre')
+      )
     );
   }
 
@@ -9165,225 +8997,6 @@
     return renderOne(mode);
   }
 
-  // ════════════════════════════════════════════════════════════════════
-  // 10. Rebase modal
-  // ════════════════════════════════════════════════════════════════════
-  function renderAccountsModal() {
-    const accs = state.accounts;
-    const selIdx = Math.max(0, Math.min(state.selectedAccountIdx, accs.length - 1));
-    const acc = accs[selIdx];
-
-    const side = h('aside', { className: 'accounts-side' },
-      h('div', { className: 'accounts-side-title' }, 'Accounts'),
-      h('div', { className: 'accounts-list', 'data-scroll-key': 'accounts-list' },
-        ...accs.map((a, idx) =>
-          h('button', {
-            className: `account-row ${idx === selIdx && !state.addingAccount ? 'active' : ''}`,
-            onClick: () => selectAccountRow(idx)
-          },
-            h('span', { className: 'account-avatar', style: { background: a.color } },
-              a.username.slice(0, 1),
-              h('span', { className: `account-dot ${a.status === 'online' ? '' : 'offline'}` })
-            ),
-            h('span', { className: 'account-row-text' },
-              h('span', { className: 'account-row-server' }, a.server),
-              h('span', { className: 'account-row-name', title: a.username }, a.username)
-            )
-          )
-        )
-      ),
-      h('div', { className: 'accounts-side-foot' },
-        h('button', {
-          className: 'icon-btn-plain',
-          title: 'Add account',
-          'aria-label': 'Add account',
-          onClick: () => {
-            state.addingAccount = true;
-            state.tokenEditing = false;
-            state.newAccount = { server: 'GitHub', username: '', token: '' };
-            render();
-          }
-        }, '+'),
-        h('button', {
-          className: 'icon-btn-plain',
-          title: accs.length <= 1 ? 'Keep at least one account' : 'Remove selected account',
-          'aria-label': 'Remove selected account',
-          disabled: accs.length <= 1,
-          onClick: removeSelectedAccount
-        }, '−')
-      )
-    );
-
-    let detail;
-    if (state.addingAccount) {
-      detail = renderAddAccountForm();
-    } else if (acc) {
-      const host = acc.host || serverHost(acc.server);
-      const tabBtn = (id, label) =>
-        h('button', {
-          className: `account-tab ${state.accountsTab === id ? 'active' : ''}`,
-          role: 'tab',
-          'aria-selected': state.accountsTab === id ? 'true' : 'false',
-          onClick: () => { state.accountsTab = id; state.tokenEditing = false; state.tokenDraft = ''; render(); }
-        }, label);
-
-      detail = h('section', { className: 'accounts-detail' },
-        h('div', { className: 'account-hero' },
-          h('span', { className: 'account-avatar lg', style: { background: acc.color } }, acc.username.slice(0, 1)),
-          h('div', { className: 'account-hero-text' },
-            h('span', { className: 'account-hero-name' }, acc.username),
-            h('button', {
-              className: 'account-hero-link',
-              onClick: () => showToast(`https://${host}/${acc.username} (demo link)`, 'info')
-            }, `https://${host}/${acc.username}`)
-          )
-        ),
-        h('div', { className: 'account-tabs', role: 'tablist', 'aria-label': 'Account details' },
-          tabBtn('account', 'Account'),
-          tabBtn('repos', 'Repositories')
-        ),
-        state.accountsTab === 'repos'
-          ? h('div', { className: 'account-pane' },
-              h('div', { className: 'account-repos' },
-                ...acc.repos.map((repo) =>
-                  h('div', { className: 'account-repo-row' },
-                    icon(repo.visibility === 'Private' ? 'lock' : 'cloud', 13),
-                    h('span', { className: 'account-repo-name' }, repo.name),
-                    h('span', { className: 'account-repo-meta' }, `${repo.visibility} · ${repo.access}`)
-                  )
-                )
-              ),
-              h('div', { className: 'account-hint' },
-                `Repositories ${acc.username} can access with this ${acc.authType.toLowerCase()}. Push / pull availability follows the access level.`
-              )
-            )
-          : h('div', { className: 'account-pane' },
-              h('dl', { className: 'account-fields' },
-                h('dt', null, 'Server Type'),
-                h('dd', null, icon('git', 13), acc.server),
-                h('dt', null, 'Authentication Type'),
-                h('dd', null, acc.authType),
-                h('dt', null, 'Username'),
-                h('dd', null, acc.username),
-                h('dt', null, 'Status'),
-                h('dd', null,
-                  h('span', { className: `status-pill ${acc.status === 'online' ? '' : 'offline'}` },
-                    h('span', { className: 'dot' }),
-                    acc.status === 'online' ? 'Online' : 'Offline — token needs updating'
-                  )
-                )
-              ),
-              h('div', { className: 'account-actions' },
-                state.tokenEditing
-                  ? h('div', { className: 'token-form' },
-                      h('input', {
-                        id: 'account-token-input',
-                        type: 'password',
-                        placeholder: 'Paste a new personal access token…',
-                        value: state.tokenDraft,
-                        autocomplete: 'off',
-                        'aria-label': 'New personal access token',
-                        onInput: (e) => { state.tokenDraft = e.target.value; }
-                      }),
-                      h('button', { className: 'btn xs primary', onClick: () => saveAccountToken(acc) }, 'Save token'),
-                      h('button', {
-                        className: 'btn xs',
-                        onClick: () => { state.tokenEditing = false; state.tokenDraft = ''; render(); }
-                      }, 'Cancel')
-                    )
-                  : h('button', {
-                      className: 'btn xs',
-                      style: { alignSelf: 'flex-start' },
-                      onClick: () => { state.tokenEditing = true; state.tokenDraft = ''; render(); }
-                    }, 'Update token…'),
-                h('label', { className: 'check-label' },
-                  h('input', {
-                    id: 'account-notifications',
-                    type: 'checkbox',
-                    checked: acc.notifications,
-                    onChange: (e) => { acc.notifications = e.target.checked; render(); }
-                  }),
-                  'Enable Notifications'
-                ),
-                h('div', { className: 'account-hint' },
-                  'Prototype only. Production must keep tokens in the OS keychain (Tauri) or VS Code SecretStorage — never localStorage or IndexedDB.'
-                )
-              )
-            )
-      );
-    }
-
-    return h('div', { className: 'modal-overlay', onClick: closeAccounts },
-      h('div', {
-        className: 'modal accounts-modal',
-        role: 'dialog',
-        'aria-modal': 'true',
-        'aria-label': 'Accounts',
-        onClick: (e) => e.stopPropagation()
-      },
-        h('div', { className: 'modal-head' },
-          h('div', { className: 'modal-title' }, icon('user', 16), 'Accounts'),
-          h('button', {
-            className: 'icon-btn-plain',
-            title: 'Close',
-            'aria-label': 'Close accounts',
-            onClick: closeAccounts
-          }, icon('x', 16))
-        ),
-        h('div', { className: 'accounts-body' }, side, detail),
-        h('div', { className: 'accounts-foot' },
-          h('button', { className: 'btn', onClick: closeAccounts }, 'Close')
-        )
-      )
-    );
-  }
-
-  function renderAddAccountForm() {
-    const f = state.newAccount;
-    return h('section', { className: 'accounts-detail' },
-      h('div', { className: 'modal-title', style: { padding: '14px 18px 0', fontSize: '12.5px' } }, 'Add account'),
-      h('div', { className: 'add-account-form' },
-        h('label', null, 'Server type',
-          h('select', {
-            value: f.server,
-            onChange: (e) => { f.server = e.target.value; render(); }
-          },
-            ...['GitHub', 'GitLab', 'Bitbucket'].map((s) =>
-              h('option', { value: s, selected: f.server === s }, s)
-            )
-          )
-        ),
-        h('label', null, 'Username',
-          h('input', {
-            id: 'new-account-username',
-            type: 'text',
-            placeholder: 'e.g. a-chhiong',
-            value: f.username,
-            autocomplete: 'off',
-            onInput: (e) => { f.username = e.target.value; }
-          })
-        ),
-        h('label', null, 'Access token',
-          h('input', {
-            id: 'new-account-token',
-            type: 'password',
-            placeholder: 'Personal access token (leave empty to add offline)',
-            value: f.token,
-            autocomplete: 'off',
-            onInput: (e) => { f.token = e.target.value; }
-          })
-        ),
-        h('div', { className: 'account-hint' },
-          'Prototype only: tokens are not persisted. Production should use GitHub OAuth device flow or a PAT stored in the OS keychain / SecretStorage.'
-        ),
-        h('div', { className: 'add-account-actions' },
-          h('button', { className: 'btn', onClick: () => { state.addingAccount = false; render(); } }, 'Cancel'),
-          h('button', { className: 'btn primary', onClick: addAccount }, 'Add account')
-        )
-      )
-    );
-  }
-
   // ── Shared Git dialog primitives ───────────────────────────────────
   function gitDialogShell({ type, iconName, title, subtitle, onSubmit, submitLabel, submitDisabled = false, submitTitle = null, children, footerLeft = null }) {
     const titleId = `git-dialog-title-${type}`;
@@ -10456,10 +10069,6 @@
       const cm = renderContextMenu();
       if (cm) root.appendChild(cm);
     }
-    if (state.accountsOpen) {
-      root.appendChild(renderAccountsModal());
-      return;
-    }
     if (state.commitWindowOpen) {
       root.appendChild(renderCommitWindow());
     }
@@ -10577,8 +10186,6 @@
     if (e.key === 'Escape') {
       if (state.contextMenu) {
         closeContextMenu();
-      } else if (state.accountsOpen) {
-        closeAccounts();
       } else if (state.commitWindowOpen) {
         closeCommitWindow();
       } else if (state.gitDialog) {
@@ -10633,7 +10240,7 @@
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       const blockedByConflict = (state.conflictMode && getUnresolvedConflicts().length > 0)
         || Boolean(state.rebasePaused && state.rebasePaused.kind === 'conflict');
-      if (!blockedByConflict && !state.gitDialog && !state.accountsOpen && !state.commitWindowOpen && !(state.consoleOpen && !state.consoleMinimized) && state.railView === 'git' && state.gitView === 'changes') {
+      if (!blockedByConflict && !state.gitDialog && !state.commitWindowOpen && !(state.consoleOpen && !state.consoleMinimized) && state.railView === 'git' && state.gitView === 'changes') {
         e.preventDefault();
         if (state.conflictMode) continueMerge();
         else performCommit();

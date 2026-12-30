@@ -248,6 +248,11 @@ describe('spectre-git-workspace', () => {
       expect(menu.textContent).toContain('Interactive rebase…');
       expect(menu.textContent).toContain('Export ZIP (.git/)…');
       expect(menu.textContent).toContain('Open native terminal');
+      // The commit list layout toggle lives only in the graph toolbar.
+      expect(menu.textContent).not.toContain('Appearance');
+      expect(menu.textContent).not.toContain('Commit list layout');
+      expect(menu.textContent).not.toContain('Horizontal');
+      expect(menu.textContent).not.toContain('Vertical');
 
       buttonByText(menu, 'Export ZIP (.git/)…').click();
       await vi.waitFor(() => expect(provider.exportZipWithGit).toHaveBeenCalled());
@@ -1108,14 +1113,23 @@ describe('spectre-git-workspace', () => {
       expect(graph.listLayout).toBe('vertical');
       expect(graph.hideSearchInput).toBe(true);
 
-      // Repository menu switches layout back to horizontal.
+      // Layout is controlled by the graph toolbar toggle only — the repository
+      // menu no longer duplicates the Appearance / Commit list layout controls.
       buttonByAria(el.renderRoot, 'Repository menu').click();
       await el.updateComplete;
       const repoMenu = query<HTMLElement>(el, '.popover');
-      buttonByText(repoMenu, 'Horizontal').click();
+      expect(repoMenu.textContent).not.toContain('Appearance');
+      expect(repoMenu.textContent).not.toContain('Commit list layout');
+      expect(repoMenu.querySelector('[role="menuitemradio"]')).toBeNull();
+      buttonByAria(el.renderRoot, 'Repository menu').click();
+      await el.updateComplete;
+      graph.renderRoot
+        .querySelector<HTMLButtonElement>('button[aria-label="Horizontal commit list layout"]')!
+        .click();
       await el.updateComplete;
       expect(el.commitListLayout).toBe('horizontal');
       expect(localStorage.getItem('spectre_git_commit_list_layout')).toBe('horizontal');
+      await graph.updateComplete;
       expect(graph.listLayout).toBe('horizontal');
 
       // Embedded host mode (VS Code webview) hides navigation sidebar and shows graph search.
