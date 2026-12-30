@@ -232,61 +232,40 @@ describe('spectre-git-workspace', () => {
       expect(buttonByAria(el.renderRoot, 'Push').disabled).toBe(true);
     });
 
-    it('handles repo menu actions: refresh, new branch, export ZIP, and native terminal capability', async () => {
-      const provider = createFakeGitProvider({ capabilities: { nativeTerminal: true } });
+    it('drops the duplicate repository menu and keeps branch/tag creation first-layer', async () => {
+      const provider = createFakeGitProvider({ mode: 'disk', capabilities: { nativeTerminal: true } });
       const el = await attachAndMount(provider);
-      const createObjectUrl = vi.fn(() => 'blob:zip');
-      const revoke = vi.fn();
-      Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl });
-      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-      buttonByAria(el.renderRoot, 'Repository menu').click();
+      expect(query(el, 'button[aria-label="Repository menu"]')).toBeNull();
+      expect(query(el, '.popover')).toBeNull();
+
+      // New branch stays in the branch switcher popover.
+      el.openBranchSwitcher();
       await el.updateComplete;
-      const menu = query(el, '.popover');
-      expect(menu.textContent).toContain('Refresh status');
-      expect(menu.textContent).toContain('Clone repository…');
-      expect(menu.textContent).toContain('New branch…');
-      expect(menu.textContent).toContain('New tag…');
-      expect(menu.textContent).toContain('Interactive rebase…');
-      expect(menu.textContent).toContain('Export ZIP (.git/)…');
-      expect(menu.textContent).toContain('Open native terminal');
-      // The commit list layout toggle lives only in the graph toolbar.
-      expect(menu.textContent).not.toContain('Appearance');
-      expect(menu.textContent).not.toContain('Commit list layout');
-      expect(menu.textContent).not.toContain('Horizontal');
-      expect(menu.textContent).not.toContain('Vertical');
-
-      buttonByText(menu, 'Export ZIP (.git/)…').click();
-      await vi.waitFor(() => expect(provider.exportZipWithGit).toHaveBeenCalled());
-      expect(createObjectUrl).toHaveBeenCalled();
-      expect(clickSpy).toHaveBeenCalled();
-      expect(revoke).toHaveBeenCalledWith('blob:zip');
-      expect(toastText()).toContain('Exported ZIP including .git/');
-
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
-      buttonByText(query(el, '.popover'), 'Open native terminal').click();
-      expect(provider.openNativeTerminal).toHaveBeenCalled();
-
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
-      buttonByText(query(el, '.popover'), 'New branch…').click();
+      const branchPopover = query<HTMLElement>(el, '.popover.bottom-pop');
+      buttonByText(branchPopover, 'New branch…').click();
       await el.updateComplete;
       expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('branch');
+
+      // New tag is a compact action beside the Tags section header.
+      el.showGitView('graph');
+      await el.updateComplete;
+      buttonByText(el.renderRoot, 'Tags').click();
+      await el.updateComplete;
+      buttonByAria(el.renderRoot, 'New tag').click();
+      await el.updateComplete;
+      expect((query(el, 'spectre-git-dialogs') as SpectreGitDialogs).state.kind).toBe('tag');
     });
 
     it('manages Git accounts, secure tokens, notifications, and provider add flow', async () => {
       const provider = createFakeGitProvider({ mode: 'disk' });
       const el = await attachAndMount(provider);
 
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
-      let menu = query<HTMLElement>(el, '.popover');
-      expect(menu.textContent).toContain('Accounts');
-      expect(menu.textContent).toContain('No account connected');
-      expect(menu.textContent).toContain('Add account…');
-      buttonByText(menu, 'No account connected').click();
+      // First-layer Accounts trigger in the repository toolbar.
+      expect(query(el, 'button[aria-label="Repository menu"]')).toBeNull();
+      const accountsTrigger = buttonByAria(el.renderRoot, 'Accounts');
+      expect(accountsTrigger.querySelector('.account-avatar')).toBeNull();
+      accountsTrigger.click();
       await el.updateComplete;
 
       let modal = query<HTMLElement>(el, '.accounts-modal');
@@ -298,10 +277,10 @@ describe('spectre-git-workspace', () => {
 
       modal = query<HTMLElement>(el, '.accounts-modal');
       expect(modal.getAttribute('aria-label')).toBe('Add Account');
-      const providerLabels = Array.from(modal.querySelectorAll('.provider-tile .provider-label')).map(
-        (label) => label.textContent?.trim()
-      );
-      expect(providerLabels).toEqual([
+      // PAT-first form: compact provider select, no big provider tile grid.
+      expect(modal.querySelector('.account-provider-grid')).toBeNull();
+      let providerSelect = modal.querySelector<HTMLSelectElement>('#new-account-server')!;
+      expect(Array.from(providerSelect.options).map((o) => o.value)).toEqual([
         'Bitbucket',
         'Bitbucket Server',
         'Gitea',
@@ -310,13 +289,27 @@ describe('spectre-git-workspace', () => {
         'GitLab',
         'GitLab Server'
       ]);
+      expect(modal.querySelector('#new-account-host')).toBeNull();
+      expect(modal.textContent).toContain('Personal access token (PAT)');
 
-      // Select GitHub, fill username + token, then submit.
-      (Array.from(modal.querySelectorAll<HTMLButtonElement>('.provider-tile')).find((b) =>
-        b.textContent?.includes('GitHub') && !b.textContent?.includes('Enterprise')
-      ) as HTMLButtonElement).click();
+      // Standard providers show their host inline; custom servers reveal a host field.
+      providerSelect.value = 'GitLab';
+      providerSelect.dispatchEvent(new Event('change', { bubbles: true }));
       await el.updateComplete;
       modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal.querySelector('.account-provider-host')?.textContent).toContain('Server: gitlab.com');
+      providerSelect = modal.querySelector<HTMLSelectElement>('#new-account-server')!;
+      providerSelect.value = 'GitHub Enterprise Server';
+      providerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      await el.updateComplete;
+      modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal.querySelector('#new-account-host')).not.toBeNull();
+      providerSelect = modal.querySelector<HTMLSelectElement>('#new-account-server')!;
+      providerSelect.value = 'GitHub';
+      providerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      await el.updateComplete;
+      modal = query<HTMLElement>(el, '.accounts-modal');
+      expect(modal.querySelector('#new-account-host')).toBeNull();
       const userInput = modal.querySelector<HTMLInputElement>('#new-account-username')!;
       userInput.value = 'octocat';
       userInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -373,13 +366,11 @@ describe('spectre-git-workspace', () => {
       await el.updateComplete;
       expect(query(el, '.accounts-modal')).toBeNull();
 
-      // Repository menu now shows the active account.
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
-      menu = query<HTMLElement>(el, '.popover');
-      expect(menu.textContent).toContain('octocat');
-      expect(menu.textContent).toContain('GitHub · Online');
-      expect(menu.textContent).toContain('Accounts…');
+      // Toolbar Accounts trigger now reflects the active account and status.
+      const activeTrigger = buttonByAria(el.renderRoot, 'Accounts');
+      expect(activeTrigger.querySelector('.account-avatar')?.textContent).toContain('O');
+      expect(activeTrigger.querySelector('.account-dot')).not.toBeNull();
+      expect(activeTrigger.getAttribute('title')).toContain('GitHub · octocat · Online');
     });
 
     it('toggles the console, clears unread errors on activity, and routes console child events', async () => {
@@ -1227,16 +1218,9 @@ describe('spectre-git-workspace', () => {
       expect(graph.listLayout).toBe('vertical');
       expect(graph.hideSearchInput).toBe(true);
 
-      // Layout is controlled by the graph toolbar toggle only — the repository
-      // menu no longer duplicates the Appearance / Commit list layout controls.
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
-      const repoMenu = query<HTMLElement>(el, '.popover');
-      expect(repoMenu.textContent).not.toContain('Appearance');
-      expect(repoMenu.textContent).not.toContain('Commit list layout');
-      expect(repoMenu.querySelector('[role="menuitemradio"]')).toBeNull();
-      buttonByAria(el.renderRoot, 'Repository menu').click();
-      await el.updateComplete;
+      // Layout is controlled by the graph toolbar toggle only; there is no
+      // repository overflow menu duplicating it.
+      expect(query(el, 'button[aria-label="Repository menu"]')).toBeNull();
       graph.renderRoot
         .querySelector<HTMLButtonElement>('button[aria-label="Horizontal commit list layout"]')!
         .click();

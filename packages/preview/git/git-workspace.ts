@@ -112,7 +112,6 @@ export class SpectreGitWorkspace extends LitElement {
     dialogError: { type: String, state: true },
     undoMenuOpen: { type: Boolean, state: true },
     stashMenuOpen: { type: Boolean, state: true },
-    repoMenuOpen: { type: Boolean, state: true },
     branchPopoverOpen: { type: Boolean, state: true },
     branchPopoverFilter: { type: String, state: true },
     branchContextMenu: { type: Object, state: true },
@@ -199,7 +198,6 @@ export class SpectreGitWorkspace extends LitElement {
   declare dialogError: string | null;
   declare undoMenuOpen: boolean;
   declare stashMenuOpen: boolean;
-  declare repoMenuOpen: boolean;
   declare branchPopoverOpen: boolean;
   declare branchPopoverFilter: string;
   declare branchContextMenu: { x: number; y: number; branch: string; isCurrent: boolean } | null;
@@ -682,6 +680,8 @@ export class SpectreGitWorkspace extends LitElement {
         text-align: left;
       }
       .ref-section-btn:hover { background: var(--git-row-hover); color: var(--text, #1c2026); }
+      .ref-section-row { display: flex; align-items: center; gap: 2px; }
+      .ref-section-row .ref-section-btn { flex: 1; min-width: 0; }
       .ref-row {
         display: flex;
         align-items: center;
@@ -977,8 +977,23 @@ export class SpectreGitWorkspace extends LitElement {
       .menu-item:hover:not(:disabled) { background: var(--git-row-hover); }
       .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
 
-      /* Git accounts (repository menu + Accounts modal) */
-      .repo-account-row { gap: 8px; padding: 6px 8px; }
+      /* Git accounts (toolbar trigger + Accounts modal) */
+      .account-trigger {
+        padding: 0;
+        position: relative;
+      }
+      .account-trigger .account-avatar {
+        width: 18px;
+        height: 18px;
+        flex-basis: 18px;
+        font-size: 9px;
+      }
+      .account-trigger .account-dot {
+        width: 7px;
+        height: 7px;
+        right: -2px;
+        bottom: -2px;
+      }
       .account-avatar {
         position: relative;
         width: 22px;
@@ -1005,33 +1020,6 @@ export class SpectreGitWorkspace extends LitElement {
         box-shadow: 0 0 0 1.5px var(--bg-raised, #ffffff);
       }
       .account-dot.offline { background: var(--git-warn, #d97706); }
-      .repo-account-text {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-      }
-      .repo-account-name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 11.5px;
-        font-weight: 600;
-      }
-      .repo-account-meta {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--text-3, #8a93a0);
-        font-size: 10px;
-      }
-      .repo-account-action {
-        flex-shrink: 0;
-        color: var(--accent-fg, #087f8c);
-        font-size: 10.5px;
-        font-weight: 600;
-      }
 
       .accounts-overlay {
         position: fixed;
@@ -1055,7 +1043,7 @@ export class SpectreGitWorkspace extends LitElement {
         color: var(--text, #1c2026);
         overflow: hidden;
       }
-      .modal.accounts-modal.is-adding { width: min(640px, 100%); }
+      .modal.accounts-modal.is-adding { width: min(460px, 100%); }
       .accounts-head {
         display: flex;
         align-items: center;
@@ -1249,7 +1237,8 @@ export class SpectreGitWorkspace extends LitElement {
         max-width: 420px;
       }
       .token-form input,
-      .add-account-form input {
+      .add-account-form input,
+      .add-account-form select {
         height: 28px;
         padding: 0 8px;
         border: 1px solid var(--border-strong, #cfd4db);
@@ -1262,7 +1251,8 @@ export class SpectreGitWorkspace extends LitElement {
       }
       .token-form input { flex: 1; min-width: 140px; height: 26px; font-size: 11.5px; }
       .token-form input:focus,
-      .add-account-form input:focus {
+      .add-account-form input:focus,
+      .add-account-form select:focus {
         border-color: var(--accent, #0ea5b4);
         box-shadow: 0 0 0 2px var(--accent-ring, rgba(14, 165, 180, 0.18));
       }
@@ -1317,47 +1307,12 @@ export class SpectreGitWorkspace extends LitElement {
         padding: 16px 18px;
         overflow-y: auto;
       }
-      .account-provider-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
-      }
-      .provider-tile {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 7px;
-        min-height: 82px;
-        padding: 10px 6px 8px;
-        border: 1px solid transparent;
-        border-radius: 8px;
-        background: transparent;
-        color: var(--text, #1c2026);
-        font-family: inherit;
-        font-size: 11px;
-        line-height: 1.3;
-        text-align: center;
-        cursor: pointer;
-      }
-      .provider-tile:hover { background: var(--git-row-hover, #ebeef2); }
-      .provider-tile.active {
-        border-color: var(--accent, #0ea5b4);
-        background: var(--accent-soft, rgba(14, 165, 180, 0.1));
-      }
-      .provider-badge {
-        display: grid;
-        place-items: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 7px;
-        color: #fff;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.02em;
-      }
-      .provider-label { max-width: 100%; }
       .add-account-form { display: flex; flex-direction: column; gap: 10px; max-width: 440px; }
+      .account-provider-host {
+        color: var(--text-3, #8a93a0);
+        font-size: 10.5px;
+        margin-top: -4px;
+      }
       .add-account-form label {
         display: flex;
         flex-direction: column;
@@ -1369,7 +1324,6 @@ export class SpectreGitWorkspace extends LitElement {
       @media (max-width: 680px) {
         .accounts-body { grid-template-columns: 1fr; max-height: none; overflow-y: auto; }
         .accounts-side { border-right: 0; border-bottom: 1px solid var(--border, #e3e6ea); max-height: 170px; }
-        .account-provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @media (max-width: 820px) {
         .shell {
@@ -1506,7 +1460,6 @@ export class SpectreGitWorkspace extends LitElement {
     this.dialogError = null;
     this.undoMenuOpen = false;
     this.stashMenuOpen = false;
-    this.repoMenuOpen = false;
     this.branchPopoverOpen = false;
     this.branchPopoverFilter = '';
     this.branchContextMenu = null;
@@ -1625,7 +1578,6 @@ export class SpectreGitWorkspace extends LitElement {
   private closeAllPopovers(): void {
     this.undoMenuOpen = false;
     this.stashMenuOpen = false;
-    this.repoMenuOpen = false;
     this.searchMenuOpen = false;
     this.branchPopoverOpen = false;
     this.commitMenuOpen = false;
@@ -1641,7 +1593,6 @@ export class SpectreGitWorkspace extends LitElement {
   }
 
   private openAccountsModal(): void {
-    this.repoMenuOpen = false;
     const selected = this.activeAccountInfo;
     this.selectedAccountId = selected?.id || '';
     this.accountsTab = 'account';
@@ -2064,7 +2015,6 @@ export class SpectreGitWorkspace extends LitElement {
     this.dialogTargetSha = opts.targetSha || '';
     this.dialogBranchName = opts.branchName || '';
     this.dialogError = null;
-    this.repoMenuOpen = false;
     this.undoMenuOpen = false;
   }
 
@@ -2700,10 +2650,22 @@ export class SpectreGitWorkspace extends LitElement {
         : ''}
 
       <div>
-        <button type="button" class="ref-section-btn" aria-expanded=${secOpen('tags') ? 'true' : 'false'} @click=${() => toggleSec('tags')}>
-          ${shellIcon(secOpen('tags') ? 'chev-down' : 'chev-right', 'ic')}
-          <span style="flex:1;">Tags</span>
-        </button>
+        <div class="ref-section-row">
+          <button type="button" class="ref-section-btn" aria-expanded=${secOpen('tags') ? 'true' : 'false'} @click=${() => toggleSec('tags')}>
+            ${shellIcon(secOpen('tags') ? 'chev-down' : 'chev-right', 'ic')}
+            <span style="flex:1;">Tags</span>
+          </button>
+          <button
+            type="button"
+            class="ref-action-btn always-on"
+            title="New tag…"
+            aria-label="New tag"
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.openDialog('tag');
+            }}
+          >${shellIcon('plus', 'ic')}</button>
+        </div>
         ${secOpen('tags')
           ? visibleTags.length > 0
             ? html`
@@ -3409,38 +3371,43 @@ export class SpectreGitWorkspace extends LitElement {
   }
 
   private renderAddAccountPanel(): TemplateResult {
+    const provider = providerInfo(this.newAccountServer);
     return html`
       <div class="accounts-add-body">
-        <div class="account-provider-grid" role="radiogroup" aria-label="Git provider">
-          ${GIT_ACCOUNT_PROVIDERS.map(
-            (provider) => html`
-              <button
-                type="button"
-                class="provider-tile ${this.newAccountServer === provider.server ? 'active' : ''}"
-                role="radio"
-                aria-checked=${this.newAccountServer === provider.server ? 'true' : 'false'}
-                @click=${() => this.selectAccountProvider(provider.server)}
-              >
-                <span class="provider-badge" style="background:${provider.color}">${provider.badge}</span>
-                <span class="provider-label">${provider.label}</span>
-              </button>
-            `
-          )}
-        </div>
         <div class="add-account-form">
           <label>
-            Server host
-            <input
-              id="new-account-host"
-              type="text"
-              placeholder="github.com"
-              autocomplete="off"
-              .value=${this.newAccountHost}
-              @input=${(e: Event) => {
-                this.newAccountHost = (e.target as HTMLInputElement).value;
-              }}
-            />
+            Provider
+            <select
+              id="new-account-server"
+              aria-label="Git provider"
+              .value=${this.newAccountServer}
+              @change=${(e: Event) =>
+                this.selectAccountProvider((e.target as HTMLSelectElement).value)}
+            >
+              ${GIT_ACCOUNT_PROVIDERS.map(
+                (p) => html`
+                  <option value=${p.server} ?selected=${p.server === this.newAccountServer}>${p.label}</option>
+                `
+              )}
+            </select>
           </label>
+          ${provider.customHost
+            ? html`
+                <label>
+                  Server host
+                  <input
+                    id="new-account-host"
+                    type="text"
+                    placeholder="git.example.com"
+                    autocomplete="off"
+                    .value=${this.newAccountHost}
+                    @input=${(e: Event) => {
+                      this.newAccountHost = (e.target as HTMLInputElement).value;
+                    }}
+                  />
+                </label>
+              `
+            : html`<div class="account-provider-host">Server: ${provider.host}</div>`}
           <label>
             Username
             <input
@@ -3455,11 +3422,11 @@ export class SpectreGitWorkspace extends LitElement {
             />
           </label>
           <label>
-            Access token
+            Personal access token (PAT)
             <input
               id="new-account-token"
               type="password"
-              placeholder="Personal access token (leave empty to add offline)"
+              placeholder="ghp_… / glpat-… / personal access token"
               autocomplete="off"
               .value=${this.newAccountToken}
               @input=${(e: Event) => {
@@ -3471,6 +3438,7 @@ export class SpectreGitWorkspace extends LitElement {
             ? html`<div class="account-error" role="alert">${this.accountFormError}</div>`
             : ''}
           <div class="account-hint">
+            Use a personal access token from ${provider.label}. Leave empty to add an offline profile.
             Tokens are stored in the OS keychain on Desktop (Tauri) and VS Code SecretStorage in the extension — never localStorage or IndexedDB.
           </div>
         </div>
@@ -3788,17 +3756,28 @@ export class SpectreGitWorkspace extends LitElement {
                 ${this.hasUnreadLogError ? html`<span class="badge-dot" aria-hidden="true"></span>` : ''}
               </button>
             </div>
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label="Repository menu"
-              @click=${(e: Event) => {
-                e.stopPropagation();
-                const next = !this.repoMenuOpen;
-                this.closeAllPopovers();
-                this.repoMenuOpen = next;
-              }}
-            >${shellIcon('more', 'ic')}</button>
+            ${this.mode !== 'sandbox'
+              ? html`<button
+                  type="button"
+                  class="icon-btn account-trigger"
+                  aria-label="Accounts"
+                  aria-haspopup="dialog"
+                  title=${activeAccount
+                    ? `Accounts — ${activeAccount.server} · ${activeAccount.username} · ${activeAccount.status === 'online' ? 'Online' : 'Offline'}`
+                    : 'Accounts — add a Git provider account'}
+                  @click=${(e: Event) => {
+                    e.stopPropagation();
+                    this.openAccountsModal();
+                  }}
+                >
+                  ${activeAccount
+                    ? html`<span class="account-avatar" style="background:${activeAccount.color}">
+                        ${activeAccount.username.slice(0, 1).toUpperCase()}
+                        <span class="account-dot ${activeAccount.status === 'online' ? '' : 'offline'}"></span>
+                      </span>`
+                    : shellIcon('user', 'ic')}
+                </button>`
+              : ''}
           </div>
 
           ${this.stashMenuOpen
@@ -3856,68 +3835,6 @@ export class SpectreGitWorkspace extends LitElement {
               `
             : ''}
 
-          ${this.repoMenuOpen
-            ? html`
-                <div class="popover" role="menu" @click=${(e: Event) => e.stopPropagation()}>
-                  <button type="button" class="menu-item" @click=${() => { this.repoMenuOpen = false; void gitService.refreshAll(); }}>
-                    ${shellIcon('git-fetch', 'ic')} Refresh status
-                  </button>
-                  ${this.capabilities.remotes
-                    ? html`<button type="button" class="menu-item" @click=${() => this.openDialog('clone')}>${shellIcon('git-pull', 'ic')} Clone repository…</button>`
-                    : ''}
-                  ${this.repoInitialized
-                    ? html`
-                        <button type="button" class="menu-item" @click=${() => this.openDialog('branch')}>${shellIcon('branch', 'ic')} New branch…</button>
-                        <button type="button" class="menu-item" @click=${() => this.openDialog('tag')}>${shellIcon('tag', 'ic')} New tag…</button>
-                        ${this.capabilities.interactiveRebase
-                          ? html`<button type="button" class="menu-item" @click=${() => this.openDialog('rebase')}>${shellIcon('rebase', 'ic')} Interactive rebase…</button>`
-                          : ''}
-                      `
-                    : ''}
-                  ${this.capabilities.exportZipWithGit && this.repoInitialized
-                    ? html`<button type="button" class="menu-item" @click=${() => { this.repoMenuOpen = false; void this.handleExportZip(); }}>
-                        ${shellIcon('export', 'ic')} Export ZIP (.git/)…
-                      </button>`
-                    : ''}
-                  ${this.capabilities.nativeTerminal
-                    ? html`<button type="button" class="menu-item" @click=${() => { this.repoMenuOpen = false; void gitService.provider$.value?.openNativeTerminal?.(); }}>
-                        ${shellIcon('terminal', 'ic')} Open native terminal
-                      </button>`
-                    : ''}
-                  ${this.mode !== 'sandbox'
-                    ? html`
-                        <div class="ctx-sep"></div>
-                        <div class="section-head"><span>Accounts</span></div>
-                        <button
-                          type="button"
-                          class="menu-item repo-account-row"
-                          title=${activeAccount
-                            ? `Accounts — ${activeAccount.server} · ${activeAccount.username} · ${activeAccount.status === 'online' ? 'Online' : 'Offline'}`
-                            : 'Accounts — connect a Git provider'}
-                          @click=${() => this.openAccountsModal()}
-                        >
-                          <span
-                            class="account-avatar"
-                            style="background:${activeAccount ? activeAccount.color : 'var(--text-3, #8a93a0)'}"
-                          >
-                            ${activeAccount ? activeAccount.username.slice(0, 1).toUpperCase() : shellIcon('user', 'ic')}
-                            ${activeAccount
-                              ? html`<span class="account-dot ${activeAccount.status === 'online' ? '' : 'offline'}"></span>`
-                              : ''}
-                          </span>
-                          <span class="repo-account-text">
-                            <span class="repo-account-name">${activeAccount ? activeAccount.username : 'No account connected'}</span>
-                            <span class="repo-account-meta">${activeAccount
-                              ? `${activeAccount.server} · ${activeAccount.status === 'online' ? 'Online' : 'Offline'}${this.accounts.length > 1 ? ` · ${this.accounts.length} accounts` : ''}`
-                              : 'Add a Git provider account'}</span>
-                          </span>
-                          <span class="repo-account-action">${activeAccount ? 'Accounts…' : 'Add account…'}</span>
-                        </button>
-                      `
-                    : ''}
-                </div>
-              `
-            : ''}
 
           ${this.repoInitialized
             ? html`
