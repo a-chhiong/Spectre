@@ -18,6 +18,7 @@ import {
   computeThreeWayMerge,
   isConflictBlockResolved
 } from '../packages/core/git/merge';
+import type { GitCommit } from '../packages/core/git/types';
 import {
   computeGraphLanes,
   normalizeRepoPath,
@@ -178,6 +179,24 @@ describe('packages/core/git parsers & security validators', () => {
     expect(lanes[0].bottomLanes).toEqual([0]);
     expect(lanes[1].topLanes).toEqual([0]);
     expect(lanes[1].bottomLanes).toEqual([]);
+
+    const commit = (sha: string, parents: string[]) =>
+      ({ sha, shortSha: sha, parents, subject: sha, body: '', author: 'A', authorEmail: 'a@x', initials: 'A', timestampMs: 0, relativeTime: '', dateLabel: '', refs: [] }) as unknown as GitCommit;
+    const mergeLanes = computeGraphLanes([
+      commit('a', ['m']),
+      commit('m', ['x', 'f']),
+      commit('f', ['r']),
+      commit('x', ['y']),
+      commit('y', ['r']),
+      commit('r', [])
+    ]);
+    expect(mergeLanes.map((row) => row.lane)).toEqual([0, 0, 1, 0, 0, 0]);
+    expect(mergeLanes[1].outgoingEdges).toEqual([{ fromLane: 0, toLane: 1, colorIndex: 1 }]);
+    expect(mergeLanes[1].bottomLanes).toEqual([0, 1]);
+    expect(mergeLanes[2].topLanes).toEqual([0, 1]);
+    expect(mergeLanes[5].topLanes).toEqual([0, 1]);
+    expect(mergeLanes[5].incomingEdges).toEqual([{ fromLane: 1, toLane: 0, colorIndex: 1 }]);
+    expect(mergeLanes[5].bottomLanes).toEqual([]);
 
     const branches = parseBranches(
       '*\x1fmain\x1faaaa\x1forigin/main\x1f[ahead 2]\x1finit\x1frefs/heads/main\x1f\n' +

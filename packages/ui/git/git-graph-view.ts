@@ -1293,7 +1293,7 @@ export class SpectreGitGraph extends LitElement {
   private renderCell(id: GraphColId, c: GitCommit, lane: GitGraphLaneRow | undefined): TemplateResult {
     switch (id) {
       case 'graph':
-        return html`<span class="cell-graph" data-col="graph">${this.renderLaneSvg(lane)}</span>`;
+        return html`<span class="cell-graph" data-col="graph">${this.renderLaneSvg(lane, 30, c.parents.length > 1)}</span>`;
       case 'description':
         return html`
           <div class="msg-cell" data-col="description">
@@ -1430,7 +1430,7 @@ export class SpectreGitGraph extends LitElement {
     });
   }
 
-  private renderLaneSvg(lane: GitGraphLaneRow | undefined, height = 30): TemplateResult {
+  private renderLaneSvg(lane: GitGraphLaneRow | undefined, height = 30, isMerge = false): TemplateResult {
     if (!lane) return html`<span></span>`;
     const spacing = 14;
     const width = this.colWidths.graph;
@@ -1438,16 +1438,25 @@ export class SpectreGitGraph extends LitElement {
     const nodeColor = LANE_COLORS[lane.colorIndex % LANE_COLORS.length];
     const topLanes = lane.topLanes ?? lane.activeLanes;
     const bottomLanes = lane.bottomLanes ?? lane.activeLanes;
-    const incoming = lane.incomingEdges ?? [];
-    const outgoing = lane.outgoingEdges ?? lane.mergeEdges;
+    const incoming = (lane.incomingEdges ?? []).filter((edge) => edge.fromLane !== edge.toLane);
+    const outgoing = (lane.outgoingEdges ?? lane.mergeEdges).filter((edge) => edge.fromLane !== edge.toLane);
+    const topSet = new Set(topLanes);
+    const incomingSources = new Set(incoming.map((edge) => edge.fromLane));
+    // Lanes consumed by a collapse edge curve into the node instead of also
+    // drawing a straight stub; newly-created parent lanes start with the
+    // outgoing curve rather than an extra vertical segment.
+    const visibleTopLanes = topLanes.filter((lIdx) => !incomingSources.has(lIdx));
+    const visibleBottomLanes = bottomLanes.filter(
+      (lIdx) => lIdx === lane.lane || (topSet.has(lIdx) && !incomingSources.has(lIdx))
+    );
     const mid = height / 2;
     return html`
-      <svg class="lane-svg" width=${width} height=${height} viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" aria-hidden="true">
-        ${topLanes.map((lIdx) => {
+      <svg class="lane-svg" width=${width} height=${height} viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision" aria-hidden="true" data-merge=${isMerge ? 'true' : 'false'}>
+        ${visibleTopLanes.map((lIdx) => {
           const x = xOf(lIdx);
           return svg`<line x1=${x} y1="0" x2=${x} y2=${mid} stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
         })}
-        ${bottomLanes.map((lIdx) => {
+        ${visibleBottomLanes.map((lIdx) => {
           const x = xOf(lIdx);
           return svg`<line x1=${x} y1=${mid} x2=${x} y2=${height} stroke=${LANE_COLORS[lIdx % LANE_COLORS.length]} stroke-width="2" opacity="0.72" />`;
         })}
@@ -1461,6 +1470,9 @@ export class SpectreGitGraph extends LitElement {
           const x2 = xOf(edge.toLane);
           return svg`<path d="M ${x1} ${mid} C ${x1} ${mid + (height - mid) * 0.6}, ${x2} ${mid + (height - mid) * 0.4}, ${x2} ${height}" fill="none" stroke=${LANE_COLORS[edge.colorIndex % LANE_COLORS.length]} stroke-width="2" opacity="0.88" />`;
         })}
+        ${isMerge
+          ? svg`<circle cx=${xOf(lane.lane)} cy=${mid} r="6.2" fill="none" stroke=${nodeColor} stroke-width="1.4" opacity="0.5" />`
+          : ''}
         ${svg`<circle cx=${xOf(lane.lane)} cy=${mid} r="4.5" fill=${nodeColor} stroke="var(--bg-editor, #ffffff)" stroke-width="1.5" />`}
       </svg>
     `;
@@ -2068,7 +2080,7 @@ export class SpectreGitGraph extends LitElement {
                   >
                     ${layout === 'vertical'
                       ? html`
-                          <span class="cell-graph">${this.renderLaneSvg(lanes[idx], 48)}</span>
+                          <span class="cell-graph">${this.renderLaneSvg(lanes[idx], 48, c.parents.length > 1)}</span>
                           <div class="graph-v-content">
                             <div class="graph-v-top">
                               <span class="author" title=${c.author}>

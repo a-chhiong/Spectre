@@ -167,6 +167,7 @@ describe('Git UI Lit components', () => {
     expect(el.renderRoot.querySelectorAll('.row')).toHaveLength(2);
     expect(el.renderRoot.querySelector('.lane-svg circle')).not.toBeNull();
     expect(el.renderRoot.querySelector('.filter-chip')?.textContent).toContain('main');
+    expect(el.renderRoot.querySelector('.lane-svg[data-merge="true"]')).toBeNull();
     expect(el.renderRoot.querySelector('.graph-h-splitter')).not.toBeNull();
     const graphStyles = (el.constructor as { styles?: unknown }).styles;
     const graphCss = Array.isArray(graphStyles)
@@ -276,6 +277,60 @@ describe('Git UI Lit components', () => {
       'contextDelta',
       'entireFile'
     ]);
+  });
+
+  it('draws clean merge/collapse curves without duplicate lane stubs and marks merge nodes', async () => {
+    const el = document.createElement('spectre-git-graph') as SpectreGitGraph;
+    const mk = (sha: string, parents: string[], subject: string) => ({
+      id: sha,
+      sha,
+      shortSha: sha.slice(0, 7),
+      subject,
+      body: '',
+      author: 'Alice',
+      authorEmail: 'a@x.com',
+      initials: 'AL',
+      timestampMs: Date.now(),
+      relativeTime: 'now',
+      dateLabel: '2026-12-30',
+      parents,
+      refs: []
+    });
+    el.commits = [
+      mk('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ['mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm'], 'A'),
+      mk('mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm', [
+        'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+        'ffffffffffffffffffffffffffffffffffffffff'
+      ], "Merge branch 'main' into Aaron"),
+      mk('ffffffffffffffffffffffffffffffffffffffff', ['rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr'], 'fix'),
+      mk('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', ['yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'], 'X'),
+      mk('yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy', ['rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr'], 'Y'),
+      mk('rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr', [], 'root')
+    ];
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const rows = Array.from(el.renderRoot.querySelectorAll<HTMLElement>('.row'));
+    expect(rows).toHaveLength(6);
+    const svgs = rows.map((row) => row.querySelector<SVGSVGElement>('.lane-svg')!);
+
+    // Merge commit: merged-in parent curves from the node to the next lane;
+    // it must not also paint a detached vertical stub in that new lane.
+    expect(svgs[1].getAttribute('data-merge')).toBe('true');
+    expect(svgs[1].querySelectorAll('circle')).toHaveLength(2);
+    expect(svgs[1].querySelectorAll('path')).toHaveLength(1);
+    const mergeLines = Array.from(svgs[1].querySelectorAll('line'));
+    expect(mergeLines).toHaveLength(2);
+    expect(mergeLines.map((line) => line.getAttribute('x1'))).toEqual(['12', '12']);
+
+    // Common ancestor: the side lane collapses into the node with a curve, not
+    // a straight top stub duplicated on the old lane.
+    expect(svgs[5].getAttribute('data-merge')).toBe('false');
+    expect(svgs[5].querySelectorAll('circle')).toHaveLength(1);
+    expect(svgs[5].querySelectorAll('path')).toHaveLength(1);
+    const collapseLines = Array.from(svgs[5].querySelectorAll('line'));
+    expect(collapseLines).toHaveLength(1);
+    expect(collapseLines[0].getAttribute('x1')).toBe('12');
   });
 
   it('supports 2-step discard confirmation, gap rows, readOnly mode, and unwrapped side-by-side hunk jump', async () => {
